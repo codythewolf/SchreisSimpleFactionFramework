@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RestorePackagesPath>$(MSBuildThisFileDirectory).local/packages</RestorePackagesPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Pixnop.Atlas.XUnit" Version="0.16.1" />
+    <Reference Include="VintagestoryAPI"><HintPath>$(VINTAGE_STORY)/VintagestoryAPI.dll</HintPath></Reference>
+    <Reference Include="VintagestoryLib"><HintPath>$(VINTAGE_STORY)/VintagestoryLib.dll</HintPath></Reference>
+    <Reference Include="0Harmony"><HintPath>$(VINTAGE_STORY)/Lib/0Harmony.dll</HintPath><Private>false</Private></Reference>
+    <ProjectReference Include="../SchreisSimpleFactionFramework/SchreisSimpleFactionFramework.csproj"><AtlasMod>true</AtlasMod></ProjectReference>
+    <None Update="Fixtures/ModConfig/factionframework.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CheckGameInstall" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(VINTAGE_STORY)/VintagestoryAPI.dll') Or !Exists('$(VINTAGE_STORY)/VintagestoryLib.dll')" Text="Set VINTAGE_STORY to the installed game's directory, then restart Visual Studio." />
+  </Target>
+</Project>
+

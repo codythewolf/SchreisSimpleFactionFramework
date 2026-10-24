@@ -1,0 +1,91 @@
+# Faction command arguments
+
+All `/faction` commands now use space-separated arguments. Enclose **each individual value containing spaces** in straight double quotes (`"`). Single-word values may be quoted or unquoted. Apostrophes are ordinary characters, so `"Captain's Guard"` is one name.
+
+```text
+/faction create province "New Province"
+/faction createchild town "New Town" "New Province"
+/faction info "New Town"
+/faction invite PlayerOne "New Town"
+/faction accept "New Town"
+/faction rank "New Town" create "Guard Captain" 500
+/faction setrank "New Town" PlayerOne "Guard Captain"
+/faction config "New Town" description "A settlement beside the river"
+```
+
+Quotes group one value, not the entire argument list. `"New Town PlayerOne Guard Captain"` is one argument, not three. Quotes must start at the beginning of an argument and be followed by whitespace or the end of the command when closed.
+
+Quoted descriptions and charter text retain the whitespace received from the game rather than being trimmed by the mod. The installed game's `CmdArgs` tokenizer collapses repeated spaces before custom parsers run, including spaces inside quotes. The mod does not patch that global behavior. Padding around faction/rank identifiers is trimmed before configuration or lookup; faction names also collapse repeated ordinary spaces, matching founding and lookup rules.
+
+Inside a quoted value, `\"` represents a literal double quote and `\\` represents one backslash. Other backslashes are retained literally. Empty quotes represent an empty value; each command still validates whether an empty value is appropriate. Smart/curly quotation marks and single quotes are not grouping delimiters.
+
+```text
+/faction config "New Town" description "Our \"common\" hall | trading post"
+```
+
+The pipe character is now ordinary text **inside quotes**. An unquoted pipe is rejected with a migration message; the old pipe-separated command syntax is not supported. Unclosed quotes, characters attached after closing quotes, missing required arguments and extra arguments are rejected before the command changes state.
+
+## Relationships
+
+```text
+/faction parent "New Town" "New Province"
+/faction approveparent "New Town" "New Province"
+/faction revokeparent "New Town" "New Province"
+/faction separate "New Town"
+/faction separate "New Town" leaveparents
+/faction approveseparation "New Town"
+/faction revokeseparation "New Town"
+/faction secede "New Town"
+/faction traitor "New Province"
+/faction cleartraitor "New Province"
+/faction secessionpolicy true 168 true
+/faction nominateleader PlayerOne "New Town" leave
+/faction approvechild PlayerOne town "New Province"
+/faction revokechildapproval PlayerOne town "New Province"
+/faction approveaffiliation "Trade Guild" "New Town"
+/faction affiliate "Trade Guild" "New Town"
+/faction unaffiliate "Trade Guild" "New Town"
+/faction revokeaffiliation "Trade Guild" "New Town"
+```
+
+`separate` now requires immediate-parent approval and preview confirmation. `secede` previews unilateral membership resolution, Mutiny and configured traitor consequences. Both print a quoted confirmation command; copy it to commit. A faction must separate before acquiring another parent. See `FACTION-SEPARATION.md` for the membership rules and global policy.
+
+## Rank and policy options
+
+```text
+/faction ranks "New Town"
+/faction rank "New Town" rename "Guard Captain" "Watch Commander"
+/faction rank "New Town" permission "Watch Commander" Invite true
+/faction rank "New Town" assignable officer "member,initiate,Watch Commander"
+/faction rank "New Town" previewdelete "Watch Commander" member
+/faction access "New Town" PlayerOne
+/faction audit "New Town" 2
+/faction childleader "New Province" preview officer
+/faction approvechildleader "New Town"
+/faction revokechildleader "New Town"
+/faction promotion "New Town" membershipminutes 60
+/faction promotion "New Town" item game:gear-rusty 2 consume
+/faction promotion "New Town" enabled true
+/faction submitpromotion "New Town"
+```
+
+Deletion and child-leader policy previews generate correctly quoted confirmation commands. Copy the displayed command, including its token. Commas inside the single `assignable` list argument still separate rank references; quoting preserves spaces within those rank names.
+
+## Inspection and default targets
+
+```text
+/faction members "New Town" 2
+/faction tree "New Province" 2
+/faction members
+/faction members "" 2
+```
+
+The final example uses the ordinary default-faction selection and asks for page 2. It still requires an unambiguous default target. A single numeric argument is interpreted as a faction name, so numeric faction names remain usable without ambiguity. Use the empty quoted first argument when requesting another page for a default target.
+
+## API integration
+
+The installed Vintage Story 1.22.7 `CmdArgs.PopWord`/`WordArgParser` split on spaces without grouping double quotes. The API's `All` parser consumes the remaining text rather than parsing individual quoted values. The mod therefore supplies `ArgumentParserBase` implementations through the normal `.WithArgs(...)` registration mechanism: one parser per declared fixed argument, and a shared options parser for variable rank/policy actions. Lexical parsing and reply formatting share `FactionCommandArguments`.
+
+This uses the game's command dispatch and help infrastructure. No native command, global tokenizer, world-save schema or faction record is patched. The native-parser baseline is checked against the installed assembly in `CommandArgumentTests`; quoted handlers and copied reply commands are exercised through Atlas.
+
+References: [official argument parser source](https://github.com/anegostudios/vsapi/blob/master/Common/API/ChatCommand/CommandArgumentParsers.cs), [official CmdArgs source](https://github.com/anegostudios/vsapi/blob/master/Common/API/ChatCommand/CmdArgs.cs).

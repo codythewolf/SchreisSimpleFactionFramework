@@ -1,0 +1,274 @@
+# Atlas multiplayer tests
+
+This project runs the faction mod inside an isolated, headless Vintage Story server. It is a sibling of the production project and is included in both solution files. Atlas is installed only here, as a pinned NuGet dependency (`Pixnop.Atlas.XUnit` 0.16.1).
+
+## Visual Studio
+
+1. Open or reload `SchreisSimpleFactionFramework.sln` or `.slnx` from the parent directory. Accept the reload if Visual Studio notices external solution changes.
+2. Restore NuGet packages and build the test project. Use a Visual Studio installation with .NET 10 support.
+3. Open **Test → Test Explorer**. The faction and currency scenarios and fast validation cases should appear under `SchreisSimpleFactionFramework.Tests`.
+4. Select **Run** or **Debug** for the desired test. Breakpoints in mod source can be used while debugging the test.
+
+The test runner boots the server and players. F5 on the normal game project remains the manual game workflow; it does not run these scenarios.
+
+`VINTAGE_STORY` must point to the game installation directory containing `VintagestoryAPI.dll` and `VintagestoryLib.dll`. It was already set on this computer. If you change it, restart Visual Studio so the process inherits the new value. Do not point it at VintagestoryData.
+
+## Command line
+
+From PowerShell in this test project's folder:
+
+```powershell
+.\Run-AtlasTests.ps1
+```
+
+Or run a specific scenario:
+
+```powershell
+.\Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~FactionLifecycleScenarios'
+```
+
+The script restores, builds, runs the tests, and writes a Visual Studio-readable report to `TestResults/atlas.trx`. A zero exit code means success. It sets the documented test-host shutdown timeout for Atlas 0.16.x so the engine has time to finish its own shutdown and scratch cleanup. In Visual Studio, failed scenarios retain a scratch folder and the server log path is reported in the test output.
+
+## What the tests do
+
+- `TwoPlayersConnectAndReceiveFactionCommandReplies` loads the mod and its fixture config, connects two distinct players in Playing state, and checks both receive replies through the real chat-command path. It also checks boot diagnostics for errors.
+- `TwoOrdinaryPlayersCompleteInvitationLeadershipTransferAndSeparation` assigns ordinary survival-player roles, explicitly denies server-control privileges, and asserts those permissions before testing:
+  - Found a province and child town using actual rusty-gear inventory requirements.
+  - Invite the second player and accept.
+  - Check town and inherited province native memberships.
+  - Nominate the second player, require acceptance, and check native ownership and member ranks.
+  - Reject separation while the former leader holds conflicting direct residences.
+  - Let the former leader leave, then separate successfully and verify inherited group access is removed.
+  - Reject unapproved rejoining, approve it as the destination's leader, and rejoin successfully.
+
+Each scenario uses a fresh world. xUnit parallelization is disabled because Atlas hosts one server per process. The fixture in `Fixtures/ModConfig/factionframework.json` is an independent snapshot of the project's two-type configuration; edits to your live game config are not picked up automatically.
+
+## Separation and ownership coverage
+
+`SeparationScenarios` covers:
+
+- Ordinary dual members retain ancestors; separating and descendant owners retain departing ownership.
+- Preview changes nothing, and changing faction state invalidates its confirmation.
+- Friendly approval is restricted to the immediate parent and invalidated by Leader changes.
+- An owner of a former ancestor cannot initiate unilateral secession; friendly departure remains available after ownership conflicts are resolved.
+- Mutiny transfers multiple sibling factions to the separating Leader, removes former owners entirely, and reconciles native ownership with the former owners offline.
+- Explicit `nominateleader ... leave` permits relinquishing a sibling ownership without retaining a conflicting ordinary membership.
+- Originating/inherited tag status, admission direction, founding/admission beneath tagged parents, leaving a tagged parent, global effect changes and administrative clearing.
+- A failed authoritative save changes no memberships, relationship or tag; retry succeeds.
+- Schema 5 migrates without changing rank floors, membership clocks or existing admission consent.
+
+Run the entire `SeparationRestartScenarios` class in order: its two stages verify an originating tag's original expiry, derived child inheritance, friendly approval and native groups across a real server restart. It uses isolated restart seeds. `OwnershipMembershipTests` checks sibling ownership, required ancestor memberships, ordinary sibling rejection, independent-tree rejection and absolute tag expiry boundaries. The governance expiry scenario also checks friendly separation approval against the real clock.
+
+See the production `FACTION-SEPARATION.md` for command syntax and the agreed gameplay rules. Fines and diplomatic relationships are deferred.
+
+Verified on 2026-10-19: `TestResults/atlas-membership-regression.trx` passed 84/84 cases. After final review changes, `TestResults/atlas-membership-final.trx` passed 15/15 focused cases, including the added migration, expiry, ownership-departure and dissolution checks. Together the reports cover all 87 distinct current tests. The final production build completed without warnings or errors.
+
+## Isolation and scope
+
+The server uses Atlas scratch storage under the system temporary directory. The tests do not open your normal saves, write your live faction config, or require extra game accounts. They load the installed game's base assets and the staged build of this mod. Keep unrelated third-party mods out of the game's installation-level Mods folder, since the engine searches that folder too.
+
+The test project references the mod one way, using `AtlasMod=true` so Atlas stages the built assembly, modinfo, and assets. The production project has no test-package references, and test code is outside its source tree.
+
+These tests exercise real server commands, player records, inventories, native groups, and server-to-client group-list packets. They do not render the client UI. The restart class performs two genuine graceful server restarts with the saved world and native player/group files carried forward. Forced process termination, power loss, and graphical client behaviour remain outside its coverage.
+
+## Verified setup
+
+On 2026-10-19, the complete suite passed together against the installed Vintage Story **1.22.7** and .NET SDK **10.0.402**: **58 passed, 0 failed** (`TestResults/atlas-promotion-regression.trx`). This includes eight rank scenarios, six automatic-promotion scenarios, four fast validation tests, six affiliation scenarios, the extended two-restart persistence workflow, the client VTML parser regression, existing governance and membership scenarios, and real expiry/retry timers. Gameplay actors explicitly lack administrator privileges; tests needing configuration or administrative access use a separate administrator.
+
+Final strengthened time-boundary and exact timestamp-persistence assertions also passed: **5 passed, 0 failed** (`TestResults/atlas-promotion-final.trx`). This includes both restart stages and a policy edit where faction duration is satisfied but server tenure independently blocks promotion. The final production/test rebuild completed without compiler warnings or errors. The corrected post-login check also passed with both restarts in `TestResults/atlas-promotion-reconnect.trx` (4 passed).
+
+References:
+
+- https://github.com/Pixnop/Atlas
+- https://github.com/Pixnop/Atlas/wiki/Getting-Started
+- https://github.com/Pixnop/Atlas/wiki/Mod-Staging
+- https://github.com/Pixnop/Atlas/wiki/Writing-Scenarios
+
+## Additional multiplayer regression scenarios
+
+All gameplay actors below are ordinary players with server-control privileges explicitly denied. Only the capacity scenario uses a separate administrator to configure its isolated fixture limits.
+
+1. **Invitation privacy and cancellation** — only the recipient receives the notification; another player cannot accept it; declining or leader revocation removes the invitation and prevents joining.
+2. **Eligibility changes after invitation** — an invitee who subsequently founds an unrelated residence cannot accept; the invitation remains available and succeeds after the conflicting faction is removed.
+3. **Child-founding approval** — a different founder needs parent consent; approval is specific to that player, can be revoked, and is consumed by one successful founding.
+4. **Overlapping direct and inherited access** — ambiguous departure requires a faction name; leaving direct province membership retains access inherited through the town, without granting leadership; native `/group leave` cannot bypass the framework; leaving the town then removes both inherited group access and town access.
+5. **Leadership nomination and consent** — inherited-only members cannot lead the ancestor; ordinary members cannot nominate; replacing a nominee prevents the former nominee accepting; the current nominee can decline; accepting changes only that faction's leader and native ranks.
+6. **Leadership change invalidates prior consent** — the old leader's pending invitations and child-side parent admission approval are cleared; the new leader must obtain fresh destination approval before parenting.
+7. **Dissolution with multiple members** — an ordinary member cannot dissolve the faction; a parent with a child cannot be removed; that rejection leaves commands usable; dissolving the child cleans both players' native memberships and inherited access while preserving the parent's direct member, after which the parent can be removed.
+8. **Capacity at acceptance** — two invitations may compete for one remaining slot; accepting the first blocks the second without consuming its invitation; departure frees the slot; inherited province members do not consume its direct-member capacity.
+
+The source is `DeferredMultiplayerScenarios.cs`. Each scenario has its own fresh world and uses real chat commands, serialized faction data, and native group state. Assertions on rejection replies examine only messages received after that command.
+
+## Member removal scenarios
+
+`KickScenarios.cs` adds six scenarios through the real command path:
+
+1. **Direct removal and inherited access:** ordinary members cannot remove others; kicking a direct province member preserves their town membership and inherited province access, clears their pending nomination, and notifies them. Names containing spaces are exercised.
+2. **Parent authority:** a province leader can remove an ordinary member from both province and town even when another player leads the town. Other members and the town leader remain.
+3. **Inherited-only removal and subtree boundaries:** `kick` rejects inherited-only membership; `kickdown` removes its descendant source. Another town and its members remain intact, and targeting a town preserves the removed player's direct province membership.
+4. **Leadership protection and atomic rejection:** a target who leads a descendant blocks the whole operation, preserving the serialized faction data byte for byte. Administrators cannot bypass this protection. A narrower direct removal remains possible when it does not remove leadership.
+5. **Offline administrator removal:** disconnect a member, remove their province and town memberships as a separate administrator, and verify both authoritative rosters and saved native-group memberships are cleaned while the founder remains.
+
+6. **Multiple hierarchy levels and independent association:** create a realm above a province and town, remove a member through the realm, and verify all three native memberships disappear while the same player's independent guild membership and leadership remain.
+
+Run only these scenarios with `./Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~KickScenarios'`.
+
+## Restart, reconnect, and synchronization stability
+
+`StabilityScenarios.cs` adds seven scenarios:
+
+- `RestartPersistenceScenarios.S01`: found a province and town, transfer town leadership, remove a disconnected member, and issue an offline invitation. Disconnect everyone and wait for the engine's native player/group writers before preparing the restart.
+- `RestartPersistenceScenarios.S02`: restart the engine against the saved world and the engine-written native player/group files; verify owner/member ranks, inherited access, removed access, and invitation reminders in real client packets. Accept the invitation, transfer leadership again, and record a departure.
+- `RestartPersistenceScenarios.S03`: perform a second restart; verify the new owner and departure persist, then leave and dissolve the town successfully.
+- Reconnect with the same player UID after an offline invitation and after removal; check reminders and the complete client group listing.
+- Let the actual 30-second retry and native file writer finish a leadership recovery journal, without manual synchronization or a forced save, then nominate another successor.
+- Temporarily remove a native group from the server registry, save a member removal, and confirm both the removal and refresh replies report incomplete synchronization. Restore that same group and let the periodic retry remove access without recreating the group.
+- Inject an unexplained native owner mismatch, verify reconciliation does not silently change ownership or grant the unexpected owner access, then restore the original owner and let the periodic retry finish the saved removal.
+
+**Run the entire `RestartPersistenceScenarios` class**, rather than an individual stage. Its three deliberately ordered stages share one world. In Test Explorer select the class and Run; on the command line use `./Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~RestartPersistenceScenarios'`. Running a later stage alone intentionally fails with setup instructions.
+
+Atlas's restart carries the world database into a new scratch directory. The restart fixture additionally carries the two engine-written `Playerdata/playerdata.json` and `Playerdata/playergroups.json` files, the edited `ModConfig/factionframework.json` and generated faction audit files through a temporary `RestartSeeds` folder inside the test output. This preserves faction types created during the scenario and administrative history. The class fixture seeds its initial config from the test fixture and clears its generated files before and after the class. No normal game save or native player/group file is read or modified. The test assembly's fixed location is used because the engine changes the application base directory while running.
+
+## Additional governance boundaries
+
+`GovernanceBoundaryScenarios.cs` adds five fresh-world scenarios:
+
+- **Real expiry:** configure one-minute lifetimes, wait for real time to expire, and reject invitation acceptance, leadership acceptance, parent admission, and child founding without changing membership.
+- **Moving between parents:** require the destination leader's approval while verifying that the former parent cannot veto the move; migrate both players' inherited access.
+- **Parent leadership changes:** invalidate both admission and child-founding approvals issued under the previous parent leader, then accept fresh consent from the new leader.
+- **Safe configuration rejection:** reject cyclic type rules, reducing an in-use member limit below the current roster, changing an in-use category, and removing a required parent permission. Verify the config file remains byte-for-byte unchanged and a valid child can still be founded.
+- **Independent native groups:** create, invite, accept, and leave an ordinary native group alongside a faction; the framework guard still blocks direct departure from the managed group.
+
+The expiry scenario intentionally waits about one minute. The retry scenarios intentionally wait for the actual 30-second listener. These use live timing rather than accelerating clocks or editing saved timestamps.
+
+## Hierarchy and effective-member inspection
+
+`InspectionScenarios.cs` contains six fresh-world scenarios:
+
+- **Client text parsing:** reproduce `testProv` with child `testTown2` and pass its font-wrapped tree reply through the game's actual VTML parser. Assert the parent-to-child path survives as text and no formatting errors are logged. This test failed against the original literal `>` separator; the fixed tree uses `→`. Every tree reply in the other inspection scenarios also passes through the parser, including paginated and multi-level results.
+
+- **Membership sources and roles:** show direct, inherited, and combined membership once per player; identify the sources; retain offline names; show child leaders as ordinary members in an ancestor. Inherited inspection access does not grant invitation authority.
+- **Visibility:** allow ancestor inspection and descendant tree metadata; reject unrelated trees and rosters, including a child's own roster when the caller belongs only to its parent; allow administrators to inspect any faction. `/faction info` uses the same visibility rules.
+- **Default targets:** choose the player's single direct faction, reject ambiguous defaults, and allow an administrator without memberships to default only when one faction exists.
+- **Pagination:** use twelve real players/factions to verify alphabetical order, ten entries per page, no duplicate or omitted rows, names containing spaces, next-page hints, unnamed default targets, and invalid or out-of-range page rejection.
+- **Multiple levels and associations:** show both direct source factions for inherited access across several levels while keeping independent association membership separate.
+
+The inspection scenarios also compare saved faction data before and after queries to verify the commands are read-only. In-game syntax and visibility rules are documented in the mod project's `FACTION-INSPECTION.md`.
+
+## Association affiliations
+
+`AffiliationScenarios.cs` adds six fresh-world scenarios:
+
+- **Two-leader consent and isolation:** require residence approval and association acceptance, consume the matching approval, show both directions in info, and verify memberships, native groups, chat access, roster permissions, and residential trees remain independent.
+- **Scoped multi-residence consent:** prevent one pair's approval being used for another, allow revocation and several independent links, reject duplicates and unauthorized removal, and let either leader end links even when the type is disabled.
+- **Authority and categories:** allow a shared leader or administrator to establish a link, deny ordinary members even when they belong to both endpoints, and reject invalid categories, identical endpoints, and malformed arguments.
+- **Leadership changes:** invalidate pending approval when either endpoint changes leader, preserve established links, and require fresh consent from the new leaders.
+- **Dissolution:** block removal of either linked endpoint without leaving removal pending; allow deletion with only pending approvals, clear those approvals, and prevent a newly founded faction with the old name reusing consent.
+- **Real expiry and configuration:** validate lifetime bounds, wait for a one-minute approval to expire, reject its use, show its expiry status, renew it, and affiliate successfully.
+
+The existing three-stage `RestartPersistenceScenarios` workflow now also verifies an established affiliation and a pending approval after the first restart, establishes a second link, preserves both through another restart and leadership transfer, and lets the residence's new leader unlink before dissolution. Its runtime guild type is carried forward with the test config.
+
+The two original fixture types include `AffiliationApprovalLifetimeMinutes: 60`. Tests create their own association type inside the scratch config; the installed game's live faction config is not changed. Command usage is documented in the mod project's `FACTION-AFFILIATIONS.md`.
+
+## Faction ranks, access and auditing
+
+The eight fresh-world `RankScenarios` cover:
+
+- Initiate admission without town/ancestor chat groups, promotion/demotion synchronization, reconnect and departure cleanup.
+- Existing ancestor Initiates gaining permanent Member standing from a full descendant membership; recognized direct admission and prevention of contradictory demotion.
+- Equal-precedence ranks with different explicit permissions; rejection of peer/self administration; controlled lower-rank assignment; native Member rank and Leader-only structural boundaries.
+- Safe entry ranks, stable IDs across renaming, atomic validation, required-rank protection and stale deletion-preview rejection.
+- Delegated faction description, invitation lifetime and naming; isolation from other factions and type defaults; revocation of an inviter's authority.
+- Global audit storage, faction-filtered read authority, before/after snapshots, multi-faction relationship tags and read-only command exclusion.
+- Version-2 migration, original-data backup, repeated loading and former-Leader Officer assignment without native Op authority.
+- Audit-write failure with successful gameplay commit, subsequent recovery, file-size rotation and retention cleanup.
+
+Three `RankValidationTests` check peer permission isolation, identity/reference corruption and prevention of administrative authority through ordinary Member recognition.
+
+The restart workflow also persists an Initiate with no native group, custom rank definitions/permissions, a delegated rank assignment, configuration changes and audit files through two server restarts. Only test-generated audit files are copied through `RestartSeeds`; normal game data is not used.
+
+Existing full-member scenarios now explicitly configure Member as their entry rank in their founding helpers. This preserves the behavior each regression is intended to exercise without weakening the production default of Initiate. New rank scenarios use the unmodified production default.
+
+Usage and the staged design are documented in the mod project's `FACTION-RANKS.md`. Open joining, claims and taxes are later stages.
+
+## Automatic promotion
+
+`PromotionScenarios` adds six fresh-world cases:
+
+- Owner/admin-only policy configuration and invalid-setting rejection; disabled defaults; item submission checks every requirement before consuming anything, spans stacks, preserves kept items and cannot charge a successful retry twice.
+- Real uninterrupted-membership and native server-tenure requirements, periodic promotion, native chat access and system audit identity. Native first-join dates have minute precision, so the conservative end-of-minute boundary is tested.
+- Reconnect preserves membership start time, departure deletes it, rejoining resets it, policy edits apply to existing Initiates and higher ranks are untouched.
+- Test-only Harmony injection makes faction storage fail after inventory application, verifies restoration and then verifies exactly one charge on retry. This intentionally produces a diagnostic error; the patch exists only in the test assembly and is always removed.
+- Kept-item requirements never silently promote or consume, even across the real 30-second listener; an eligible offline Initiate promotes promptly on login after the native connection transition.
+- Schema-3 migration preserves rank identities and assignments, disables the new policy, initializes previously unknown clocks conservatively and retains original bytes under the versioned backup key. Migration cases now expect the current schema, version 5.
+
+`PromotionRuleTests` adds one fast boundary test for native UTC minute precision, exact elapsed-time eligibility, invalid dates and future timestamps.
+
+The three-stage restart workflow carries an enabled item policy and uninterrupted membership timestamp across restart, submits the cost once, preserves the resulting rank and inventory through another restart, and rejects a repeated submission without another charge.
+
+Production has no test-failure switch or Harmony promotion patch. Automatic promotion and child-leader rank floors are implemented; open joining, claims and taxes remain later stages.
+
+## Child-leader minimum ranks
+
+`ChildLeaderScenarios` adds seven fresh-world scenarios:
+
+- Exact configured parent-office grants on founding, preservation of peer ranks and their distinct permissions, native Member mapping, restricted policy authority, preview confirmation/staleness, automatic reviewed promotions and no automatic demotion when lowering the minimum.
+- Successor consent, revocation, invalidation after renomination or office-permission changes, capacity failure without partial transfer, exact grant on acceptance and retention of the former leader's standing.
+- Attachment and founding capacity checks, ordinary separation preserving records on conflict, and explicit `separate "child name" leaveparents` removing only the caller's former ancestor memberships atomically.
+- Rank reordering rejects invalidated child-leader floors; deletion redirects a minimum-rank reference only when the resulting assignments qualify.
+- Schema-4 migration adds missing direct Member standing, preserves promotion policy/clocks and retains the original bytes in a versioned backup.
+- Three-level hierarchy applies each floor only to immediate child leaders, grants no grandparent administrative rank, and lets an already-qualified successor accept without additional consent.
+- An over-capacity migration preserves the original save, reports the limit problem, and succeeds after the limit is raised. This case intentionally checks the resulting diagnostic error.
+
+Founding audit checks cover the two-record transaction's founder identity, and parent audit visibility includes successor approvals. Access/info output exposes the configured floor. All new command replies pass the client's markup parser.
+
+The existing three-stage restart workflow now configures an Officer minimum, verifies it and the first successor's direct Officer standing after restart, saves a second successor approval, and accepts that still-valid approval after another full restart. Former leaders retain their parent rank after leaving the child. Earlier lifecycle, movement and kick cases explicitly follow these new invariants instead of bypassing them in test helpers.
+
+Validation on 2026-10-19: `TestResults/atlas-childleader-regression.trx` records 64/64 passing regression checks. `TestResults/atlas-childleader-final.trx` records 10/10 passing final policy/restart checks, including the newly added migration-capacity recovery case. Together these cover all 65 distinct tests. The final solution build has no warnings or errors.
+
+## Quoted command arguments
+
+The existing scenarios and their founding/joining helpers now issue actual space-separated, quoted `/faction` commands. They do not translate legacy pipes at runtime. The gameplay assertions remain the same; malformed-argument assertions now follow the declared argument parser's errors.
+
+`CommandArgumentTests` adds seven fast cases: an installed-assembly baseline proving `CmdArgs.PopWord` does not group quotes, round-trip formatting of names/text with Unicode, apostrophes, repeated spaces, escaped quotes/backslashes, literal pipes and empty values, plus five malformed/legacy-input rejections.
+
+Two `QuotedCommandScenarios` run through real server chat dispatch. They cover multi-word creation/child founding, rank creation/assignment, invitation acceptance, free text with literal quotes/pipes, copied deletion/policy confirmations, explicit/default pagination, and rejection of bad quotes, missing/extra arguments and old pipe syntax without changing saved faction data. Replies pass the native client markup parser.
+
+The resulting suite contains 74 tests: 63 Atlas scenarios/stages and eleven fast cases. Command syntax and API findings are documented in the mod project's `COMMAND-SYNTAX.md`.
+
+Validation on 2026-10-19: `TestResults/atlas-quoted-regression.trx` records 73 passing checks and one audit-test command-construction failure introduced while converting its generated description string. That test was corrected. `TestResults/atlas-quoted-verified.trx` records 10/10 passing final parser, game-handler and audit checks, including identifier normalization, missing arguments and the installed native whitespace behavior. The passing results together cover all 74 distinct cases; the final build has no warnings or errors.
+
+Vintage Story's `CmdArgs` constructor normalizes repeated whitespace even inside quotes before handing arguments to custom parsers. The lexical helper preserves the input it receives; live tests explicitly account for the native normalization. Earlier `atlas-quoted-final*.trx` reports retain the investigation of that whitespace behavior; use `atlas-quoted-verified.trx` for final focused results.
+
+
+
+
+
+
+## Native currency verification
+
+Run the focused suite with:
+
+```powershell
+.\Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~Currency'
+```
+
+The currency suite adds 23 cases (12 fast checks and eleven Atlas scenarios/stages):
+
+- Exact smaller-denomination payment, highest-first overpayment/change, noncanonical combinations and equal-value catalogue ties.
+- Insufficient funds, integer overflow, invalid costs, required one-unit definitions and overlapping item predicates.
+- A thousand seeded randomized payments checking conservation and inventory bounds.
+- Real chat payment previews/confirmation, exact recipient proceeds, replay rejection and administrator permissions.
+- Payment from slots provided by an equipped backpack while preserving the bag itself.
+- Currency-only faction founding, deliberate native founding failure with full refund/group cleanup, and prepared-action recovery.
+- Full payer/recipient inventories reject without taking items.
+- Retained founding requirements cannot also be spent as currency, including where the same item is a denomination.
+- Captured attributes distinguish items; long integer design/shape-style identifiers retain their types and full precision during change generation.
+- Catalogue changes invalidate previews, prices remain stored as base units and referenced currencies cannot be removed.
+- Durable payment replay is idempotent; ambiguous inventory snapshots block rather than overwrite.
+- Interrupted founding without a stored action restores original currency.
+- Two ordered restart stages save catalogue, prices, player balances, receipts and journals, restart the actual server, verify no duplicate settlement, and complete a subsequent payment.
+
+Run the entire `CurrencyRestartScenarios` class, in order; its second stage requires its first stage's saved world. Test fixtures and journal files are isolated from live game data. See the production project's `CURRENCY.md` for setup, command syntax and recovery limitations.
+
+Capture now omits the entry-ID argument. Dedicated checks verify automatic unique IDs, quoted display names, failure/duplicate rejection without replacing entries, reload persistence and legacy entry-ID compatibility.

@@ -1,0 +1,67 @@
+{
+  "SchemaVersion": 2,
+  "Types": {
+    "town": {
+      "Category": 0,
+      "DisplayName": "Town",
+      "Enabled": true,
+      "MaxMembers": 20,
+      "InvitationLifetimeMinutes": 60,
+      "CharterTitle": "Charter of {factionName}",
+      "CharterText": "{founderName} hereby establishes the {factionType} of {factionName}.",
+      "Requirements": [
+        {
+          "ItemCode": "game:gear-rusty",
+          "Quantity": 1,
+          "Consume": true
+        }
+      ],
+      "AllowedParentTypeIds": [
+        "province"
+      ],
+      "ChildFoundingApprovalLifetimeMinutes": 60,
+      "ParentAdmissionApprovalLifetimeMinutes": 60,
+      "LeadershipNominationLifetimeMinutes": 60,
+      "AffiliationApprovalLifetimeMinutes": 60
+    },
+    "province": {
+      "Category": 0,
+      "DisplayName": "Province",
+      "Enabled": true,
+      "MaxMembers": 20,
+      "InvitationLifetimeMinutes": 60,
+      "CharterTitle": "Charter of {factionName}",
+      "CharterText": "{founderName} hereby establishes the {factionType} of {factionName}.",
+      "Requirements": [
+        {
+          "ItemCode": "game:gear-rusty",
+          "Quantity": 1,
+          "Consume": true
+        }
+      ],
+      "AllowedParentTypeIds": [],
+      "ChildFoundingApprovalLifetimeMinutes": 60,
+      "ParentAdmissionApprovalLifetimeMinutes": 60,
+      "LeadershipNominationLifetimeMinutes": 60,
+      "AffiliationApprovalLifetimeMinutes": 60
+    }
+  },
+  "CharterTags": {
+    "factionName": {
+      "Text": null,
+      "Source": "faction.name"
+    },
+    "founderName": {
+      "Text": null,
+      "Source": "founder.name"
+    },
+    "factionType": {
+      "Text": null,
+      "Source": "type.displayName"
+    },
+    "factionId": {
+      "Text": null,
+      "Source": "faction.id"
+    }
+  }
+}

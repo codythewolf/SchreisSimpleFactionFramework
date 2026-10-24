@@ -1,0 +1,203 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace FactionFramework;
+
+public sealed class CurrencyCost
+{
+    // Catalogue tag, not a generated UID. Keep the serialized name for existing configurations and journals.
+    public string CurrencyId { get; set; } = "";
+    public long BaseUnits { get; set; }
+}
+
+public sealed class CurrencyItemDefinition
+{
+    public string Id { get; set; } = "";
+    public string? DisplayName { get; set; }
+    // Existing complete entries stay enabled when their older JSON omits this field.
+    public bool Enabled { get; set; } = true;
+    public string ItemCode { get; set; } = "";
+    public long? BaseUnits { get; set; }
+    public Dictionary<string, string> CapturedAttributes { get; set; } = new();
+    public string? CapturePreset { get; set; }
+    // Each value is a base64-encoded, typed native TreeAttribute containing one key.
+    // Matching and output attributes are deliberately separate.
+    public Dictionary<string, string> IdentityAttributes { get; set; } = new();
+    public Dictionary<string, string> OutputAttributes { get; set; } = new();
+}
+
+public sealed class CurrencyDefinition
+{
+    public string DisplayName { get; set; } = "";
+    // A draft may be captured incrementally. Payments require an enabled currency.
+    public bool Enabled { get; set; }
+    public List<CurrencyItemDefinition> Items { get; set; } = new();
+    // Persistent sequence, independent of list positions and retained after entry deletion.
+    public long NextItemIndex { get; set; } = 1;
+    public string AllocateItemId(string itemCode)
+    {
+        long index = NextItemIndex;
+        foreach (var item in Items)
+            if (CurrencyCatalogue.IsReadableItemId(item.Id)
+                && long.TryParse(item.Id[(item.Id.LastIndexOf('_') + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out long used))
+                index = Math.Max(index, checked(used + 1));
+        string id = itemCode + "_" + index.ToString(CultureInfo.InvariantCulture);
+        NextItemIndex = checked(index + 1);
+        return id;
+    }
+    public IEnumerable<CurrencyItemDefinition> OrderedItems() => Items.OrderByDescending(i => i.BaseUnits);
+}
+
+public sealed class CurrencyCapturePreset
+{
+    public List<string> RequiredAttributes { get; set; } = new();
+}
+
+public sealed class CurrencyCatalogue
+{
+    public int SchemaVersion { get; set; } = 1;
+    public Dictionary<string, Dictionary<string, CurrencyCapturePreset>> CapturePresets { get; set; } = new();
+    public Dictionary<string, CurrencyDefinition> Currencies { get; set; } = new();
+    public Dictionary<string, CurrencyCost> FoundingCosts { get; set; } = new();
+
+    public static bool IsId(string value) => value != null && Regex.IsMatch(value, @"\A[a-z][a-z0-9_-]{0,31}\z");
+
+    public static bool IsReadableItemId(string value) => value != null
+        && Regex.IsMatch(value, @"\A[a-z0-9_-]+:[a-z0-9_./-]+_[1-9][0-9]*\z");
+    public static bool IsItemId(string value) => IsId(value) || Guid.TryParseExact(value, "N", out _) || IsReadableItemId(value);
+    public static bool SameAttributes(Dictionary<string, string> a, Dictionary<string, string> b) =>
+        a.Count == b.Count && a.All(p => b.TryGetValue(p.Key, out var value) && value == p.Value);
+
+    public void Validate()
+    {
+        if (SchemaVersion != 1 || Currencies == null || FoundingCosts == null || CapturePresets == null)
+            throw new InvalidOperationException("Invalid currency catalogue schema or collections.");
+        foreach (var domain in CapturePresets)
+        {
+            if (!Regex.IsMatch(domain.Key, @"\A[a-z0-9_-]+\z") || domain.Value == null)
+                throw new InvalidOperationException("Invalid capture preset domain.");
+            foreach (var preset in domain.Value)
+                if (!Regex.IsMatch(preset.Key, @"\A[a-z0-9_./-]+(?:-\*)?\z") || preset.Value?.RequiredAttributes == null
+                    || preset.Value.RequiredAttributes.Any(string.IsNullOrWhiteSpace)
+                    || preset.Value.RequiredAttributes.Distinct().Count() != preset.Value.RequiredAttributes.Count)
+                    throw new InvalidOperationException("Invalid capture preset pattern or required attributes.");
+        }
+        var all = new List<CurrencyItemDefinition>();
+        foreach (var pair in Currencies)
+        {
+            var currency = pair.Value;
+            if (!IsId(pair.Key) || currency == null || string.IsNullOrWhiteSpace(currency.DisplayName) || currency.Items == null || currency.NextItemIndex < 1)
+                throw new InvalidOperationException("Currencies need a valid currency tag, display name and items list.");
+            var ids = new HashSet<string>();
+            foreach (var item in currency.Items)
+            {
+                if (item == null || !IsItemId(item.Id) || !ids.Add(item.Id) || (item.Enabled && (string.IsNullOrWhiteSpace(item.DisplayName) || item.BaseUnits == null))
+                    || item.BaseUnits < 1 || item.BaseUnits > CurrencyMath.MaxValue
+                    || !Regex.IsMatch(item.ItemCode ?? "", @"\A[a-z0-9_-]+:[a-z0-9_./-]+\z")
+                    || item.IdentityAttributes == null || item.OutputAttributes == null || item.CapturedAttributes == null)
+                    throw new InvalidOperationException("Invalid or duplicate currency item definition.");
+                foreach (var attr in item.IdentityAttributes)
+                    if (!item.OutputAttributes.TryGetValue(attr.Key, out var output) || output != attr.Value)
+                        throw new InvalidOperationException("Output attributes must include every identity attribute with the same value.");
+                foreach (var other in all)
+                    if (Overlaps(item, other))
+                        throw new InvalidOperationException($"Currency item '{item.Id}' overlaps '{other.Id}'. Select distinguishing identity attributes.");
+                all.Add(item);
+            }
+            if (currency.Enabled && !currency.Items.Any(i => i.Enabled && i.BaseUnits == 1))
+                throw new InvalidOperationException("An enabled currency needs a one-unit item.");
+        }
+        foreach (var cost in FoundingCosts)
+            if (!IsId(cost.Key) || cost.Value == null || cost.Value.BaseUnits < 1 || cost.Value.BaseUnits > CurrencyMath.MaxValue
+                || !Currencies.ContainsKey(cost.Value.CurrencyId))
+                throw new InvalidOperationException("Founding costs need a known currency and positive base-unit amount.");
+    }
+
+    public (string Pattern, CurrencyCapturePreset Preset)? FindCapturePreset(string code)
+    {
+        int separator = code.IndexOf(':');
+        if (separator < 1 || !CapturePresets.TryGetValue(code[..separator], out var patterns)) return null;
+        string path = code[(separator + 1)..];
+        if (patterns.TryGetValue(path, out var exact)) return (code, exact);
+        foreach (var pair in patterns.Where(p => p.Key.EndsWith("-*")
+            && path.StartsWith(p.Key[..^1], StringComparison.Ordinal)).OrderByDescending(p => p.Key.Length))
+            return (code[..(separator + 1)] + pair.Key, pair.Value);
+        return null;
+    }
+
+    public static bool Overlaps(CurrencyItemDefinition a, CurrencyItemDefinition b) =>
+        a.ItemCode == b.ItemCode && !a.IdentityAttributes.Any(p => b.IdentityAttributes.TryGetValue(p.Key, out var v) && v != p.Value);
+}
+
+public sealed class CurrencySelection
+{
+    public long[] Counts { get; init; } = Array.Empty<long>();
+    public long Paid { get; init; }
+    public long Change { get; init; }
+}
+
+public static class CurrencyMath
+{
+    // Checked arithmetic plus an explicit bound keeps malicious config from overflowing.
+    public const long MaxValue = 1_000_000_000_000;
+    private const int SearchBudget = 100000;
+
+    public static CurrencySelection Select(long[] values, long[] available, long cost)
+    {
+        if (cost < 1 || cost > MaxValue || values.Length != available.Length || values.Length == 0
+            || values.Any(v => v < 1 || v > MaxValue) || available.Any(n => n < 0)
+            || values.Zip(values.Skip(1), (a, b) => a < b).Any(b => b))
+            throw new InvalidOperationException("Invalid payment amount or denomination order.");
+        long total = 0;
+        for (int i = 0; i < values.Length; i++) total = checked(total + checked(values[i] * available[i]));
+        if (total < cost) throw new InvalidOperationException($"Insufficient currency: need {cost}, carrying {total} base units.");
+        var counts = new long[values.Length];
+        int budget = SearchBudget;
+        bool Exact(int index, long remaining)
+        {
+            if (remaining == 0) return true;
+            if (index == values.Length) return false;
+            long suffix = 0;
+            for (int j = index; j < values.Length; j++) suffix = checked(suffix + values[j] * available[j]);
+            if (suffix < remaining) return false;
+            long max = Math.Min(available[index], remaining / values[index]);
+            if (index == values.Length - 1)
+            {
+                if (remaining % values[index] != 0 || remaining / values[index] > available[index]) return false;
+                counts[index] = remaining / values[index]; return true;
+            }
+            for (long n = max; n >= 0; n--)
+            {
+                if (--budget < 0) throw new InvalidOperationException("Payment combination is too complex. Consolidate your currency stacks and retry.");
+                counts[index] = n;
+                if (Exact(index + 1, remaining - n * values[index])) return true;
+            }
+            counts[index] = 0; return false;
+        }
+        if (Exact(0, cost)) return new CurrencySelection { Counts = counts, Paid = cost };
+        // No exact combination: highest-first deduction, including the coin that crosses the price.
+        Array.Clear(counts);
+        long paid = 0;
+        for (int i = 0; i < values.Length && paid < cost; i++)
+        {
+            long need = cost - paid;
+            long take = Math.Min(available[i], 1 + (need - 1) / values[i]);
+            counts[i] = take; paid = checked(paid + take * values[i]);
+        }
+        return new CurrencySelection { Counts = counts, Paid = paid, Change = paid - cost };
+    }
+
+    public static long[] MakeChange(long[] values, long amount)
+    {
+        if (amount < 0 || amount > MaxValue || values.Length == 0 || !values.Contains(1L)
+            || values.Any(v => v < 1 || v > MaxValue)
+            || values.Zip(values.Skip(1), (a, b) => a < b).Any(b => b))
+            throw new InvalidOperationException("Invalid change denominations or amount.");
+        var result = new long[values.Length];
+        for (int i = 0; i < values.Length; i++) { result[i] = amount / values[i]; amount %= values[i]; }
+        return result;
+    }
+}
