@@ -34,6 +34,8 @@ namespace FactionFramework
 
         public string TypeId { get; set; } = "";
 
+        public List<FactionParcelPolicy> ParcelPolicies { get; set; } = new();
+        public string? DefaultParcelPolicyId { get; set; }
         public FactionRankData? RankData { get; set; }
         public string ChildLeaderMinimumRankId { get; set; } = "member";
         public ChildLeaderApproval? ChildLeaderApproval { get; set; }
@@ -79,6 +81,8 @@ namespace FactionFramework
                 Name = Name,
                 TypeId = TypeId,
                 RankData = RankData?.Copy(),
+                ParcelPolicies = ParcelPolicies.ConvertAll(p => p.Copy()),
+                DefaultParcelPolicyId = DefaultParcelPolicyId,
                 ChildLeaderMinimumRankId = ChildLeaderMinimumRankId,
                 ChildLeaderApproval = ChildLeaderApproval?.Copy(),
                 Description = Description,

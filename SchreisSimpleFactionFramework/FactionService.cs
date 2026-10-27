@@ -23,6 +23,9 @@ namespace FactionFramework
 
         public bool IsLoaded => factionDataLoaded && types.IsLoaded;
         public string? LoadError { get; private set; }
+        internal System.Func<FactionWorldData, FactionOperationResult>? CheckExternalChanges { get; set; }
+        internal event Action? Changed;
+        internal System.Func<string, FactionOperationResult>? CheckExternalRemoval { get; set; }
         internal Func<FactionOperationResult>? Synchronize { get; set; }
 
         internal FactionOperationResult Reconcile() => Synchronize?.Invoke()
@@ -207,10 +210,21 @@ namespace FactionFramework
                     "Faction world data is unavailable.");
             }
 
+            foreach (var existing in factionData.Factions)
+            {
+                var next = candidate.Factions.FirstOrDefault(f => f.Id == existing.Id);
+                if (next == null || (!existing.RemovalPending && next.RemovalPending))
+                {
+                    var check = CheckExternalRemoval?.Invoke(existing.Id);
+                    if (check != null && !check.Succeeded) return check;
+                }
+            }
             try
             {
                 NormalizeRankMemberships(candidate);
                 ValidateFactionData(candidate);
+                var external = CheckExternalChanges?.Invoke(candidate);
+                if (external != null && !external.Succeeded) return external;
 
                 string json = JsonSerializer.Serialize(candidate);
                 byte[] bytes = Encoding.UTF8.GetBytes(json);
@@ -233,6 +247,11 @@ namespace FactionFramework
             var previous = factionData;
             factionData = candidate;
             WriteAudit(previous, candidate);
+            // Faction data has committed. Projection failures must not report a failed faction mutation.
+            if (Changed != null)
+                foreach (Action listener in Changed.GetInvocationList())
+                    try { listener(); }
+                    catch (Exception ex) { api.Logger.Warning("[FactionFramework] Faction projection update pending: " + ex.Message); }
 
             return FactionOperationResult.Success(
                 "Faction data stored.");

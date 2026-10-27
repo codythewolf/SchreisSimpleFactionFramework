@@ -1,0 +1,195 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using Vintagestory.API.Common;
+using Vintagestory.API.MathTools;
+using Vintagestory.API.Server;
+
+namespace FactionFramework;
+
+public sealed partial class ParcelBoundaryService : IDisposable
+{
+    public const string ConfigName = "factionframework-expansion.json";
+    private readonly ICoreServerAPI api;
+    private readonly ParcelService parcels;
+    private readonly CurrencyService currency;
+    private readonly ParcelWildernessService fees;
+    private readonly Func<DateTimeOffset> now;
+    private sealed class Temporary
+    {
+        public string Id = Guid.NewGuid().ToString("N");
+        public BlockPos Start = null!;
+        public BlockPos? End;
+        public ParcelSubplot Bounds()
+        {
+            if (End == null) throw new InvalidOperationException("Set the end corner first.");
+            if (Start.dimension != End.dimension) throw new InvalidOperationException("Both corners must be in the same dimension.");
+            var plot = ParcelSubplot.Between(Start.X, Start.Z, End.X, End.Z); plot.Id = Id; return plot;
+        }
+    }
+    private sealed record ExpansionQuote(string Token, string Parcel, string Selection, string Config, string Currency, DateTimeOffset Expires);
+    private sealed class Selection
+    {
+        public string ParcelId = "";
+        public List<ParcelSubplot> Plots = new();
+        public Temporary? Temporary;
+        public ExpansionQuote? Quote;
+        public long Area => Plots.Aggregate(0L, (sum, p) => checked(sum + p.Area));
+    }
+    private sealed record ReleaseQuote(string Token, string ParcelId, string Parcel, string SubplotId, DateTimeOffset Expires);
+    private readonly Dictionary<string, Selection> selections = new();
+    private readonly Dictionary<string, ReleaseQuote> releases = new();
+    private sealed record WholeReleaseQuote(string Token, string ParcelId, string Parcel, DateTimeOffset Expires);
+    private readonly Dictionary<string, WholeReleaseQuote> wholeReleases = new();
+    public ParcelBoundaryService(ICoreServerAPI api, ParcelService parcels, CurrencyService currency, ParcelPurchaseService purchases, Func<DateTimeOffset>? now = null)
+    {
+        this.api = api; this.parcels = parcels; this.currency = currency; this.now = now ?? (() => DateTimeOffset.UtcNow);
+        fees = new(api, parcels, currency, purchases, now, ConfigName, "Parcel expansion", "expansion");
+    }
+    public FactionOperationResult Load() => fees.Load();
+    public ParcelWildernessConfig Snapshot() => fees.Snapshot();
+    public bool IsCurrencyReferenced(string tag) => fees.IsCurrencyReferenced(tag);
+    private string Position(int x, int z, int dimension) { var p = new BlockPos(x, 0, z, dimension).ToLocalPosition(api); return $"[X: {p.X}, Z: {p.Z}]"; }
+    private string Bounds(ParcelSubplot plot, int dimension) => $"Start: {Position(plot.MinX, plot.MinZ, dimension)} End: {Position(plot.MaxX, plot.MaxZ, dimension)}";
+    private static string Basis(Selection s) => JsonSerializer.Serialize(s.Plots);
+    public FactionOperationResult Configure(Caller caller, string[] p) => fees.Configure(caller, p);
+    public FactionOperationResult Expand(Caller caller, string[] p)
+    {
+        try
+        {
+            var player = caller.Player ?? throw new InvalidOperationException("Expansion requires a player inventory and selection.");
+            if (p.Length == 1 && p[0] == "cancel") { selections.Remove(player.PlayerUID); return FactionOperationResult.Success("Expansion selection cancelled; existing parcel unchanged."); }
+            if (p.Length == 2 && p[0] == "select")
+            {
+                var selected = parcels.BoundaryTarget(caller, p[1], ParcelManagementPermission.ExpandParcel);
+                selections[player.PlayerUID] = new() { ParcelId = selected.Id };
+                return FactionOperationResult.Success($"Selected '{selected.Name}' (ID={selected.Id}) for expansion. Use /parcel expand start at the first new corner.");
+            }
+            if (!selections.TryGetValue(player.PlayerUID, out var s)) throw new InvalidOperationException("Select an owned parcel with /parcel expand select <parcel>.");
+            var parcel = parcels.BoundaryTarget(caller, s.ParcelId, ParcelManagementPermission.ExpandParcel);
+            switch (p.Length > 0 ? p[0] : "")
+            {
+                case "start" when p.Length == 1:
+                    s.Quote = null; var start = player.Entity.Pos.AsBlockPos;
+                    if (start.dimension != parcel.DimensionId || start.X < 0 || start.Z < 0 || start.X >= api.WorldManager.MapSizeX || start.Z >= api.WorldManager.MapSizeZ)
+                        throw new InvalidOperationException("Start must be inside the parcel's dimension and map bounds.");
+                    s.Temporary = new() { Start = start.Copy() };
+                    return FactionOperationResult.Success($"Temporary subplot {s.Temporary.Id}: Start {Position(start.X, start.Z, start.dimension)}. Use /parcel expand end at the opposite corner.");
+                case "end" when p.Length == 1:
+                    s.Quote = null; if (s.Temporary == null) throw new InvalidOperationException("Use /parcel expand start first.");
+                    s.Temporary.End = player.Entity.Pos.AsBlockPos.Copy(); var bounds = s.Temporary.Bounds();
+                    if (s.Temporary.End.dimension != parcel.DimensionId) throw new InvalidOperationException("Wrong parcel dimension.");
+                    parcels.ValidateExpansion(caller, s.ParcelId, s.Plots.Append(bounds).ToList());
+                    return FactionOperationResult.Success($"Valid expansion rectangle: {Bounds(bounds, parcel.DimensionId)}; {bounds.Area} new square blocks. Use /parcel expand add.");
+                case "add" when p.Length == 1:
+                    s.Quote = null; var addition = s.Temporary?.Bounds() ?? throw new InvalidOperationException("Set both corners first.");
+                    parcels.ValidateExpansion(caller, s.ParcelId, s.Plots.Append(addition).ToList()); s.Plots.Add(addition); s.Temporary = null;
+                    return FactionOperationResult.Success($"Added temporary subplot {addition.Id}; {s.Area} new square blocks selected. Nothing has changed in the parcel. Add more rectangles or use /parcel expand preview.");
+                case "discard" when p.Length == 1: s.Quote = null; s.Temporary = null; return FactionOperationResult.Success("Temporary corners discarded; added expansion rectangles retained.");
+                case "remove" when p.Length == 2:
+                    s.Quote = null; if (s.Plots.RemoveAll(plot => plot.Id == p[1]) == 0) throw new InvalidOperationException("Unknown selected subplot ID.");
+                    return FactionOperationResult.Success("Rectangle removed from the temporary expansion selection.");
+                case "info" when p.Length == 1:
+                    string info = $"'{parcel.Name}' (ID={parcel.Id}) | Current area: {parcel.Area} | Selected new area: {s.Area} square blocks\nCoordinates relative to world spawn:\n"
+                        + string.Join("\n", s.Plots.Select(plot => $"{plot.Id}: {Bounds(plot, parcel.DimensionId)} - {plot.Area} square blocks"));
+                    if (s.Temporary != null) info += $"\nPending corners: {Position(s.Temporary.Start.X, s.Temporary.Start.Z, s.Temporary.Start.dimension)} -> "
+                        + (s.Temporary.End == null ? "unset" : Position(s.Temporary.End.X, s.Temporary.End.Z, s.Temporary.End.dimension));
+                    if (s.Plots.Count > 0) try { parcels.ValidateExpansion(caller, s.ParcelId, s.Plots); var c = fees.Snapshot().Cost(s.Area); info += "\nCurrency fee: " + (c == null ? "none" : currency.FormatAmount(c.CurrencyId, c.BaseUnits)); }
+                        catch (Exception ex) { info += "\nNot currently expandable: " + ex.Message; }
+                    return FactionOperationResult.Success(info);
+                case "preview" when p.Length == 1:
+                    if (s.Temporary != null) throw new InvalidOperationException("Add or discard pending corners first.");
+                    parcel = parcels.ValidateExpansion(caller, s.ParcelId, s.Plots); var prepared = fees.PrepareFees(player, s.Area);
+                    string token = Guid.NewGuid().ToString("N"); s.Quote = new(token, ParcelService.Fingerprint(parcel), Basis(s), fees.Fingerprint, currency.Fingerprint, now().AddSeconds(60));
+                    string amount = prepared.Cost == null ? "no currency charge" : currency.FormatAmount(prepared.Cost.CurrencyId, prepared.Cost.BaseUnits);
+                    string payment = prepared.Payment == null ? "" : $"\nDeduct value: {currency.FormatAmount(prepared.Cost!.CurrencyId, prepared.Payment.Paid)}; change value: {currency.FormatAmount(prepared.Cost.CurrencyId, prepared.Payment.Change)}.";
+                    return FactionOperationResult.Success($"Expansion preview: '{parcel.Name}' (ID={parcel.Id})\nCurrent area: {parcel.Area} | New blocks: {s.Area} | Resulting area: {checked(parcel.Area + s.Area)} square blocks\n"
+                        + string.Join("\n", s.Plots.Select(plot => $"{plot.Id}: {Bounds(plot, parcel.DimensionId)} - {plot.Area} square blocks"))
+                        + "\n" + fees.Description() + "\nTotal currency fee: " + amount + payment
+                        + "\nFixed items/base fee charged once for this batch, from your own inventory. Ownership and applied rules stay unchanged.\nConfirm within 60 seconds:\n/parcel expand confirm " + token);
+                case "confirm" when p.Length == 2:
+                    var quote = s.Quote ?? throw new InvalidOperationException("Request a new expansion preview."); s.Quote = null;
+                    if (quote.Token != p[1] || quote.Expires <= now() || quote.Parcel != ParcelService.Fingerprint(parcel)
+                        || quote.Selection != Basis(s) || quote.Config != fees.Fingerprint || quote.Currency != currency.Fingerprint || s.Temporary != null)
+                        throw new InvalidOperationException("Expansion preview expired or parcel, selection, fees or currency changed.");
+                    parcels.ValidateExpansion(caller, s.ParcelId, s.Plots); var current = fees.PrepareFees(player, s.Area);
+                    var result = currency.Journal.Execute(quote.Token, "expansion", quote.Token, player, null, current.Cost, current.Plan,
+                        () => parcels.CommitBoundaries(caller, s.ParcelId, quote.Parcel, s.Plots, null, quote.Token));
+                    if (!result.Succeeded) return result;
+                    selections.Remove(player.PlayerUID);
+                    return FactionOperationResult.Success(result.Message + "\nServer expansion fee: " + (current.Cost == null ? "no currency charge" : currency.FormatAmount(current.Cost.CurrencyId, current.Cost.BaseUnits))
+                        + ". Items consumed/kept as previewed.\nTransaction: " + quote.Token);
+                default: throw new InvalidOperationException("Use /parcel expand select <parcel>; start/end/add/info/remove/discard/preview/confirm/cancel.");
+            }
+        }
+        catch (Exception ex) { return FactionOperationResult.Error("Expansion rejected: " + ex.Message); }
+    }
+    public FactionOperationResult Release(Caller caller, string[] p)
+    {
+        try
+        {
+            string actor = caller.Player?.PlayerUID ?? "server";
+            if (p.Length == 2 && p[0] == "confirm")
+            {
+                if (!releases.TryGetValue(actor, out var quote)) throw new InvalidOperationException("Request a release preview first.");
+                releases.Remove(actor);
+                if (quote.Token != p[1] || quote.Expires <= now()) throw new InvalidOperationException("Release preview missing or expired.");
+                parcels.ValidateRelease(caller, quote.ParcelId, quote.SubplotId);
+                return parcels.CommitBoundaries(caller, quote.ParcelId, quote.Parcel, Array.Empty<ParcelSubplot>(), quote.SubplotId, quote.Token);
+            }
+            if (p.Length != 2) throw new InvalidOperationException("Use /parcel release <parcel> <subplotId>, then /parcel release confirm <token>.");
+            var parcel = parcels.ValidateRelease(caller, p[0], p[1]); var plot = parcel.Subplots.Single(s => s.Id == p[1]);
+            string token = Guid.NewGuid().ToString("N"); releases[actor] = new(token, parcel.Id, ParcelService.Fingerprint(parcel), plot.Id, now().AddSeconds(60));
+            return FactionOperationResult.Success($"Release preview: '{parcel.Name}' (ID={parcel.Id})\nWhole subplot: {plot.Id} | {Bounds(plot, parcel.DimensionId)} (relative to world spawn)\n"
+                + $"Released area: {plot.Area} | Remaining area: {parcel.Area - plot.Area} square blocks | Remaining subplots: {parcel.Subplots.Count - 1}\n"
+                + "No refund. Released blocks become wilderness; no archived subplot entry is created. Remaining IDs, ownership and applied rules stay unchanged."
+                + "\nConfirm within 60 seconds:\n/parcel release confirm " + token);
+        }
+        catch (Exception ex) { return FactionOperationResult.Error("Land release rejected: " + ex.Message); }
+    }
+    public FactionOperationResult ReleaseAll(Caller caller, string[] p)
+    {
+        try
+        {
+            string actor = caller.Player?.PlayerUID ?? "server";
+            if (p.Length == 2 && p[0] == "confirm")
+            {
+                if (!wholeReleases.TryGetValue(actor, out var quote)) throw new InvalidOperationException("Request a whole-parcel release preview first.");
+                wholeReleases.Remove(actor);
+                if (quote.Token != p[1] || quote.Expires <= now()) throw new InvalidOperationException("Whole-parcel release preview missing or expired.");
+                var result = parcels.ReleaseParcel(caller, quote.ParcelId, quote.Parcel, quote.Token);
+                if (result.Succeeded)
+                {
+                    ForgetBoundarySelections(quote.ParcelId);
+                }
+                return result;
+            }
+            if (p.Length != 1) throw new InvalidOperationException("Use /parcel releaseall <parcel>, then /parcel releaseall confirm <token>.");
+            var parcel = parcels.WholeReleaseTarget(caller, p[0]);
+            string token = Guid.NewGuid().ToString("N");
+            wholeReleases[actor] = new(token, parcel.Id, ParcelService.Fingerprint(parcel), now().AddSeconds(60));
+            return FactionOperationResult.Success($"WHOLE PARCEL RELEASE: '{parcel.Name}' (ID={parcel.Id})\nOwner: {parcels.OwnerDescription(parcel)} | Dimension: {parcel.DimensionId}\n"
+                + $"All {parcel.Subplots.Count} subplot(s), {parcel.Area} square blocks, will return to wilderness.\nCoordinates relative to world spawn:\n"
+                + string.Join("\n", parcel.Subplots.Select(plot => $"{plot.Id}: {Bounds(plot, parcel.DimensionId)} - {plot.Area} square blocks"))
+                + "\nThis deletes the entire parcel record, its applied rules and native protection. No archived parcel geometry and no refund. Server audit logs and payment evidence are retained."
+                + "\nConfirm within 60 seconds:\n/parcel releaseall confirm " + token);
+        }
+        catch (Exception ex) { return FactionOperationResult.Error("Whole parcel release rejected: " + ex.Message); }
+    }
+    public void RegisterCommands()
+    {
+        var root = api.ChatCommands.First(c => c.Key == "parcel").Value;
+        foreach (string operation in new[] { "expansion", "expand", "release", "releaseall", "subdivide", "assemble" })
+        {
+            string command = operation;
+            root.BeginSubCommand(command).WithDescription("Parcel " + command + "; quote names containing spaces.")
+                .WithArgs(new FactionQuotedOptionsParser("operation"))
+                .HandleWith(args => { var result = command == "expansion" ? Configure(args.Caller, (string[])args[0]) : command == "expand" ? Expand(args.Caller, (string[])args[0]) : command == "releaseall" ? ReleaseAll(args.Caller, (string[])args[0]) : command == "subdivide" ? Subdivide(args.Caller, (string[])args[0]) : command == "assemble" ? Assemble(args.Caller, (string[])args[0]) : Release(args.Caller, (string[])args[0]);
+                    return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message); }).EndSubCommand();
+        }
+        api.Event.PlayerDisconnect += OnDisconnect;
+    }
+    private void OnDisconnect(IServerPlayer player) { selections.Remove(player.PlayerUID); releases.Remove(player.PlayerUID); wholeReleases.Remove(player.PlayerUID); subdivisions.Remove(player.PlayerUID); assemblies.Remove(player.PlayerUID); }
+    public void Dispose() { api.Event.PlayerDisconnect -= OnDisconnect; selections.Clear(); releases.Clear(); wholeReleases.Clear(); subdivisions.Clear(); assemblies.Clear(); fees.Dispose(); }
+}

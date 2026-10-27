@@ -202,7 +202,7 @@ namespace FactionFramework
             }
 
             var currencyCost = requirements.Currency?.FoundingCost(id);
-            if (currencyCost != null) lines.Add($"Currency founding cost: {currencyCost.BaseUnits} {currencyCost.CurrencyId} base units (consumed).");
+            if (currencyCost != null) lines.Add($"Currency founding cost: {requirements.Currency!.FormatAmount(currencyCost.CurrencyId, currencyCost.BaseUnits)} (consumed).");
             return TextCommandResult.Success(string.Join("\n", lines));
         }
 

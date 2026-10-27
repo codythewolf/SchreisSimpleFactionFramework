@@ -14,6 +14,7 @@ public sealed class CurrencyService
     public const string ConfigName = "factionframework-currencies.json";
     private readonly ICoreServerAPI api;
     private readonly FactionTypeService types;
+    internal System.Func<string, bool>? IsExternallyReferenced { get; set; }
     private CurrencyCatalogue catalogue = new();
     public bool IsLoaded { get; private set; }
     public CurrencyJournal Journal { get; }
@@ -72,6 +73,8 @@ public sealed class CurrencyService
             captured.Add(item);
         }
         candidate.Validate();
+        foreach (string removed in catalogue.Currencies.Keys.Except(candidate.Currencies!.Keys))
+            if (IsExternallyReferenced?.Invoke(removed) == true) throw new InvalidOperationException("Currency is referenced by an active offer or unsettled credit; clear offers or settle credits first.");
         foreach (var currency in candidate.Currencies!.Values)
         foreach (var item in currency.Items)
         {
@@ -177,6 +180,17 @@ public sealed class CurrencyService
         return resolved;
     }
 
+    public string FormatAmount(string tag, long amount)
+    {
+        RequireLoaded();
+        return CurrencyAmountFormatter.BaseUnits(tag, catalogue.Currencies.TryGetValue(tag, out var definition) ? definition : throw new InvalidOperationException("Unknown currency tag."), amount);
+    }
+    public string FormatEquivalent(string tag, long amount, string? itemId = null)
+    {
+        RequireLoaded();
+        var definition = catalogue.Currencies.TryGetValue(tag, out var found) ? found : throw new InvalidOperationException("Unknown currency tag.");
+        return itemId == null ? CurrencyAmountFormatter.Breakdown(tag, definition, amount) : CurrencyAmountFormatter.InDenomination(tag, definition, amount, itemId);
+    }
     public CurrencySelection Prepare(CurrencyInventoryPlan inventory, IPlayer payer, CurrencyCost cost, IPlayer? recipient = null)
     {
         Journal.EnsureReady(payer);
@@ -188,7 +202,11 @@ public sealed class CurrencyService
         var items = Resolve(cost.CurrencyId).OrderedItems().ToArray();
         inventory.Include(payer);
         var values = items.Select(i => i.BaseUnits!.Value).ToArray();
-        var selection = CurrencyMath.Select(values, items.Select(i => inventory.Count(payer, s => Matches(i, s))).ToArray(), cost.BaseUnits);
+        var available = items.Select(i => inventory.Count(payer, s => Matches(i, s))).ToArray();
+        long carried = 0;
+        for (int i = 0; i < values.Length; i++) carried = checked(carried + checked(values[i] * available[i]));
+        if (carried < cost.BaseUnits) throw new InvalidOperationException($"Insufficient currency: need {FormatAmount(cost.CurrencyId, cost.BaseUnits)}, carrying {FormatAmount(cost.CurrencyId, carried)}.");
+        var selection = CurrencyMath.Select(values, available, cost.BaseUnits);
         for (int i = 0; i < items.Length; i++) inventory.Deduct(payer, s => Matches(items[i], s), selection.Counts[i]);
         GiveValue(payer, selection.Change);
         if (recipient != null) GiveValue(recipient, cost.BaseUnits);
@@ -202,6 +220,14 @@ public sealed class CurrencyService
         }
     }
 
+    public void PrepareCredit(CurrencyInventoryPlan inventory, IPlayer recipient, CurrencyCost cost)
+    {
+        Journal.EnsureReady(recipient); inventory.Include(recipient);
+        var items = Resolve(cost.CurrencyId).OrderedItems().ToArray();
+        var counts = CurrencyMath.MakeChange(items.Select(i => i.BaseUnits!.Value).ToArray(), cost.BaseUnits);
+        for (int i = 0; i < items.Length; i++) if (counts[i] != 0) inventory.Insert(recipient, CreateStack(items[i]), counts[i]);
+    }
+
     public FactionOperationResult Pay(IPlayer payer, IPlayer recipient, CurrencyCost cost, string transactionId, string catalogueFingerprint)
     {
         try
@@ -210,7 +236,7 @@ public sealed class CurrencyService
             var inventory = new CurrencyInventoryPlan(api.World);
             Prepare(inventory, payer, cost, recipient);
             return Journal.Execute(transactionId, "payment", "", payer, recipient, cost, inventory,
-                () => FactionOperationResult.Success($"Paid {cost.BaseUnits} {cost.CurrencyId} base units to {recipient.PlayerName}. Transaction: {transactionId}"));
+                () => FactionOperationResult.Success($"Paid {FormatAmount(cost.CurrencyId, cost.BaseUnits)} to {recipient.PlayerName}. Transaction: {transactionId}"));
         }
         catch (Exception ex) { return FactionOperationResult.Error(ex.Message); }
     }

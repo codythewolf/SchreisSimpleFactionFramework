@@ -72,6 +72,7 @@ namespace FactionFramework
         public static void Validate(FactionRecord faction)
         {
             var data = faction.RankData ?? throw new InvalidOperationException("Rank data is missing.");
+            ParcelPolicies.ValidateFaction(faction);
             if (data.Ranks == null || data.MemberRankIds == null || data.Ranks.Count > 100)
                 throw new InvalidOperationException("Invalid rank collection (maximum 100).");
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

@@ -145,6 +145,8 @@ namespace FactionFramework
                                 return FactionOperationResult.Error("Replacement would violate recognized full membership through descendants.");
                             FactionRanks.Validate(changed);
                             ValidateChildLeaderPolicies(candidate);
+                            var parcelReferences = CheckExternalChanges?.Invoke(candidate);
+                            if (parcelReferences != null && !parcelReferences.Succeeded) return parcelReferences;
                             string token = PolicyPreviewToken("delete|" + target.Id + "|" + rank.Id + "|" + replacement.Id);
                             if (action == "previewdelete")
                             {

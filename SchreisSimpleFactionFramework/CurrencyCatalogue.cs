@@ -17,6 +17,7 @@ public sealed class CurrencyItemDefinition
 {
     public string Id { get; set; } = "";
     public string? DisplayName { get; set; }
+    public string? PluralDisplayName { get; set; }
     // Existing complete entries stay enabled when their older JSON omits this field.
     public bool Enabled { get; set; } = true;
     public string ItemCode { get; set; } = "";
@@ -31,6 +32,8 @@ public sealed class CurrencyItemDefinition
 
 public sealed class CurrencyDefinition
 {
+    public string? BaseUnitName { get; set; }
+    public string? BaseUnitPluralName { get; set; }
     public string DisplayName { get; set; } = "";
     // A draft may be captured incrementally. Payments require an enabled currency.
     public bool Enabled { get; set; }
@@ -91,6 +94,11 @@ public sealed class CurrencyCatalogue
             var currency = pair.Value;
             if (!IsId(pair.Key) || currency == null || string.IsNullOrWhiteSpace(currency.DisplayName) || currency.Items == null || currency.NextItemIndex < 1)
                 throw new InvalidOperationException("Currencies need a valid currency tag, display name and items list.");
+            if ((currency.BaseUnitName == null) != (currency.BaseUnitPluralName == null))
+                throw new InvalidOperationException("Configure both singular and plural base-unit names together.");
+            foreach (string? name in new[] { currency.BaseUnitName, currency.BaseUnitPluralName }.Concat(currency.Items.Select(i => i?.PluralDisplayName)))
+                if (name != null && (name.Trim() != name || name.Length is < 1 or > 80 || name.Any(char.IsControl)))
+                    throw new InvalidOperationException("Currency unit/plural names require 1-80 characters without control characters.");
             var ids = new HashSet<string>();
             foreach (var item in currency.Items)
             {

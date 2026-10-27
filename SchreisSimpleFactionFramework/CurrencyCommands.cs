@@ -31,6 +31,10 @@ public sealed class CurrencyCommands
         Add("create", "Create a disabled draft currency. Tags use 1-32 lowercase letters, digits, underscores or hyphens, starting with a letter.", true, "currency tag", "display name");
         Add("capture", "Capture the held item as a disabled draft using an optional server preset.", true, "currency tag");
         Add("name", "Set an item's display name.", true, "currency tag", "item ID", "display name");
+        Add("units", "Set singular and plural base-unit names.", true, "currency tag", "singular name", "plural name");
+        Add("plural", "Set a denomination's plural display name.", true, "currency tag", "item ID", "plural name");
+        Add("amount", "Show base-unit value and equivalent denomination breakdown.", false, "currency tag", "base units");
+        Add("equivalent", "Show a specified denomination plus a base-unit remainder.", false, "currency tag", "base units", "item ID");
         Add("enableitem", "Enable or disable a configured denomination.", true, "currency tag", "item ID", "enabled");
         Add("attributes", "Select captured matching/output keys; comma-separated or none. Disable the item first.", true,
             "currency tag", "item ID", "identity attributes", "output attributes");
@@ -43,7 +47,7 @@ public sealed class CurrencyCommands
         Add("reload", "Validate and reload the currency catalogue.", true);
         Add("cost", "Set a faction type's additional consumed currency founding cost.", true, "faction type", "currency tag", "base units");
         Add("clearcost", "Remove a faction type's currency founding cost.", true, "faction type");
-        Add("transactions", "List the latest 20 currency/founding transaction outcomes.", true);
+        Add("transactions", "List the latest 20 currency, founding and parcel transaction outcomes.", true);
         Add("transaction", "Inspect one transaction and its item changes.", true, "transaction ID");
 
         void Add(string operation, string description, bool admin, params string[] names)
@@ -81,6 +85,8 @@ public sealed class CurrencyCommands
             IPlayer Player() => player ?? throw new InvalidOperationException("This command requires a player.");
             long Number(int index) => long.TryParse(p[index], NumberStyles.None, CultureInfo.InvariantCulture, out long value)
                 && value >= 1 && value <= CurrencyMath.MaxValue ? value : throw new InvalidOperationException("Use a positive whole-number base-unit amount.");
+            long DisplayNumber(int index) => long.TryParse(p[index], NumberStyles.None, CultureInfo.InvariantCulture, out long value)
+                && value >= 0 ? value : throw new InvalidOperationException("Use a nonnegative whole-number amount.");
             CurrencyDefinition Find(CurrencyCatalogue c) => c.Currencies.TryGetValue(p[0], out var value)
                 ? value : throw new InvalidOperationException("Unknown currency tag.");
             CurrencyItemDefinition Item(CurrencyDefinition c) => c.Items.Find(i => i.Id == p[1])
@@ -102,8 +108,8 @@ public sealed class CurrencyCommands
                         $"{c.Key}: {c.Value.DisplayName} ({(c.Value.Enabled ? "enabled" : "draft/disabled")}), {c.Value.Items.Count} items."))); break;
                 case "info":
                     var snapshot = currency.Snapshot(); var definition = Find(snapshot);
-                    result = FactionOperationResult.Success($"{p[0]}: {definition.DisplayName}; enabled: {definition.Enabled}\n" +
-                        string.Join("\n", definition.OrderedItems().Select(i => $"{i.Id}: {i.DisplayName ?? "(name unset)"}, {i.BaseUnits?.ToString() ?? "(value unset)"} base units; enabled: {i.Enabled}; preset: {i.CapturePreset ?? "none"}; catalogue position {definition.Items.IndexOf(i) + 1}; {i.ItemCode}; {DescribeItemAttributes(i)}")) +
+                    result = FactionOperationResult.Success($"{p[0]}: {definition.DisplayName}; enabled: {definition.Enabled}; base-unit names: {definition.BaseUnitName ?? "(legacy default)"}/{definition.BaseUnitPluralName ?? "(legacy default)"}\n" +
+                        string.Join("\n", definition.OrderedItems().Select(i => $"{i.Id}: {i.DisplayName ?? "(name unset)"}, {(i.BaseUnits.HasValue ? CurrencyAmountFormatter.BaseUnits(p[0], definition, i.BaseUnits.Value) : "(value unset)")}; enabled: {i.Enabled}; preset: {i.CapturePreset ?? "none"}; catalogue position {definition.Items.IndexOf(i) + 1}; {i.ItemCode}; {DescribeItemAttributes(i)}")) +
                         "\nFounding costs: " + string.Join(", ", snapshot.FoundingCosts.Where(c => c.Value.CurrencyId == p[0]).Select(c => $"{c.Key}={c.Value.BaseUnits}"))); break;
                 case "held":
                     var stack = Player().InventoryManager.ActiveHotbarSlot?.Itemstack;
@@ -113,6 +119,10 @@ public sealed class CurrencyCommands
                     { if (!c.Currencies.TryAdd(p[0], new CurrencyDefinition { DisplayName = p[1] })) throw new InvalidOperationException("Currency already exists."); }); break;
                 case "capture": result = currency.Capture(Player(), p[0]); break;
                 case "name": result = currency.Edit(c => Item(Find(c)).DisplayName = p[2]); break;
+                case "units": result = currency.Edit(c => { Find(c).BaseUnitName = p[1]; Find(c).BaseUnitPluralName = p[2]; }); break;
+                case "plural": result = currency.Edit(c => Item(Find(c)).PluralDisplayName = p[2]); break;
+                case "amount": result = FactionOperationResult.Success(currency.FormatAmount(p[0], DisplayNumber(1)) + " (equivalent: " + currency.FormatEquivalent(p[0], DisplayNumber(1)) + ")."); break;
+                case "equivalent": result = FactionOperationResult.Success(currency.FormatEquivalent(p[0], DisplayNumber(1), p[2])); break;
                 case "enableitem": result = currency.Edit(c => Item(Find(c)).Enabled = bool.Parse(p[2])); break;
                 case "attributes": result = currency.SetAttributes(p[0], p[1], p[2], p[3]); break;
                 case "enable": result = currency.Edit(c => Find(c).Enabled = bool.Parse(p[1])); break;
@@ -144,7 +154,7 @@ public sealed class CurrencyCommands
                     var items = currency.Resolve(p[0]).OrderedItems().ToArray();
                     long total = 0;
                     foreach (var item in items) total = checked(total + checked(inventory.Count(Player(), s => CurrencyService.Matches(item, s)) * item.BaseUnits!.Value));
-                    result = FactionOperationResult.Success($"Carried balance: {total} {p[0]} base units (hotbar and bag-provided slots)."); break;
+                    result = FactionOperationResult.Success($"Carried balance: {currency.FormatAmount(p[0], total)} (hotbar and bag-provided slots)."); break;
                 case "pay":
                     var recipient = api.World.AllOnlinePlayers.SingleOrDefault(pl => pl.PlayerName.Equals(p[0], StringComparison.OrdinalIgnoreCase))
                         ?? throw new InvalidOperationException("Recipient must be online; use their exact player name.");
@@ -154,7 +164,7 @@ public sealed class CurrencyCommands
                     foreach (string key in quotes.Where(q => q.Value.Expires <= DateTimeOffset.UtcNow || q.Value.Payer == Player().PlayerUID).Select(q => q.Key).ToArray()) quotes.Remove(key);
                     string id = Guid.NewGuid().ToString("N");
                     quotes[id] = new Quote(Player().PlayerUID, recipient.PlayerUID, cost, currency.Fingerprint, DateTimeOffset.UtcNow.AddSeconds(60));
-                    result = FactionOperationResult.Success($"Pay {cost.BaseUnits} {cost.CurrencyId} base units to {recipient.PlayerName}. Deduct {selection.Paid}; change {selection.Change}. Expires in 60 seconds.\n/currency confirm {id}"); break;
+                    result = FactionOperationResult.Success($"Pay {currency.FormatAmount(cost.CurrencyId, cost.BaseUnits)} to {recipient.PlayerName}. Deduct value {currency.FormatAmount(cost.CurrencyId, selection.Paid)}; change value {currency.FormatAmount(cost.CurrencyId, selection.Change)}. Expires in 60 seconds.\n/currency confirm {id}"); break;
                 case "confirm":
                     if (!quotes.TryGetValue(p[0], out var quote) || quote.Payer != Player().PlayerUID || quote.Expires <= DateTimeOffset.UtcNow)
                         throw new InvalidOperationException("Payment preview is missing or expired. Request a new preview.");
@@ -163,7 +173,7 @@ public sealed class CurrencyCommands
                         ?? throw new InvalidOperationException("Recipient is no longer online.");
                     result = currency.Pay(Player(), target, quote.Cost, p[0], quote.Fingerprint); break;
                 case "transactions": result = FactionOperationResult.Success(string.Join("\n", currency.Journal.Transactions.TakeLast(20).Select(t =>
-                    $"{t.Id}: {t.State}; {t.Kind}; payer={t.PayerUid}; destination={t.RecipientUid ?? "consumed founding fee"}; {t.Cost?.BaseUnits ?? 0} {t.Cost?.CurrencyId}; {t.CreatedUtc}"))); break;
+                    $"{t.Id}: {t.State}; {t.Kind}; payer={t.PayerUid}; destination={t.RecipientUid ?? "consumed server fee"}; {t.Cost?.BaseUnits ?? 0} {t.Cost?.CurrencyId}; {t.CreatedUtc}"))); break;
                 case "transaction":
                     var transaction = currency.Journal.Transactions.SingleOrDefault(t => t.Id == p[0]) ?? throw new InvalidOperationException("Unknown transaction ID.");
                     result = FactionOperationResult.Success(System.Text.Json.JsonSerializer.Serialize(transaction, new System.Text.Json.JsonSerializerOptions { WriteIndented = true })); break;

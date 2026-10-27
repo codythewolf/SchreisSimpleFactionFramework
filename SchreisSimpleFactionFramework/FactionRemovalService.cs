@@ -41,6 +41,9 @@ namespace FactionFramework
                     + "can remove this faction.");
             }
 
+            var external = factions.CheckExternalRemoval?.Invoke(faction.Id);
+            if (external != null && !external.Succeeded) return external;
+
             if (faction.OwnershipTransition != null)
                 return FactionOperationResult.Error("Resolve native ownership recovery with /factionsync before dissolution.");
 

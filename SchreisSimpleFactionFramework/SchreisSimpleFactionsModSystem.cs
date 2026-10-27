@@ -1,3 +1,4 @@
+using System.Linq;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 
@@ -8,12 +9,29 @@ namespace FactionFramework
     {
         private ICoreServerAPI? serverApi;
         private FactionService? factions;
+        public FactionService? Factions => factions;
         private FactionSynchronizationService? synchronization;
         private FactionInvitationService? invitations;
         private FactionPromotionListener? promotionListener;
         private FactionNativeGroupCommandGuard? nativeGroupCommandGuard;
         private CurrencyService? currency;
         public CurrencyService? Currencies => currency;
+        private ParcelService? parcels;
+        private ParcelCommands? parcelCommands;
+        private CurrencyLedgerService? ledger;
+        public CurrencyLedgerService? Ledger => ledger;
+        private ParcelSaleService? sales;
+        public ParcelSaleService? Sales => sales;
+        public ParcelDocumentService? Documents { get; private set; }
+        private ParcelGiftService? gifts;
+        public ParcelGiftService? Gifts => gifts;
+        private ParcelBoundaryService? boundaries;
+        public ParcelBoundaryService? Boundaries => boundaries;
+        private ParcelWildernessService? wilderness;
+        public ParcelWildernessService? Wilderness => wilderness;
+        private ParcelNativeClaimCommandGuard? parcelClaimGuard;
+        private long parcelRetryListener;
+        public ParcelService? Parcels => parcels;
 
         public override void StartServerSide(ICoreServerAPI api)
         {
@@ -29,6 +47,35 @@ namespace FactionFramework
             factions = new FactionService(api, types);
             currency = new CurrencyService(api, types, factions);
             requirements.Currency = currency;
+            parcels = new ParcelService(api, factions: factions);
+            currency.Journal.ParcelActionCommitted = parcels.HasCompletedPurchaseTransaction;
+            currency.Journal.LedgerActionCommitted = parcels.HasCompletedLedgerAction;
+            ledger = new CurrencyLedgerService(api, parcels, currency);
+            sales = new ParcelSaleService(api, parcels, factions, currency, ledger);
+            Documents = new ParcelDocumentService(api, parcels);
+            var purchaseService = new ParcelPurchaseService(api, parcels, factions, currency);
+            wilderness = new ParcelWildernessService(api, parcels, currency, purchaseService);
+            boundaries = new ParcelBoundaryService(api, parcels, currency, purchaseService);
+            currency.IsExternallyReferenced = tag => parcels.IsCurrencyReferenced(tag) || ledger.IsCurrencyReferenced(tag) || wilderness.IsCurrencyReferenced(tag) || boundaries.IsCurrencyReferenced(tag);
+            factions.CheckExternalRemoval = parcels.CheckFactionRemoval;
+            factions.CheckExternalChanges = parcels.CheckFactionChanges;
+            factions.Changed += parcels.ReconcileAtStartup;
+            api.Event.OnTestBlockAccessClaim += parcels.CheckOwnerAccess;
+            parcelCommands = new ParcelCommands(api, parcels, new ParcelAdministratorTransferService(api, parcels, factions), purchaseService, sales, Documents);
+            api.Event.SaveGameLoaded += parcels.Load;
+            api.Event.GameWorldSave += parcels.Save;
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, parcels.Save);
+            parcelCommands.Register();
+            Documents.RegisterCommands();
+            sales.RegisterCommands();
+            gifts = new ParcelGiftService(api, parcels, factions);
+            gifts.RegisterCommands();
+            wilderness.RegisterCommands();
+            boundaries.RegisterCommands();
+            parcelClaimGuard = new ParcelNativeClaimCommandGuard(api);
+            parcelClaimGuard.Register();
+            api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, parcels.ReconcileAtStartup);
+            parcelRetryListener = api.Event.RegisterGameTickListener(_ => { if (parcels.IsLoaded) parcels.ReconcileProtection(); }, 15000);
 
             var membership = new FactionMembershipService(api, factions);
 
@@ -66,12 +113,17 @@ namespace FactionFramework
             types.Load();
             var currencyLoad = currency.Load();
             if (!currencyLoad.Succeeded) api.Logger.Error("[FactionFramework] " + currencyLoad.Message);
+            var boundaryLoad = boundaries.Load();
+            if (!boundaryLoad.Succeeded) api.Logger.Error("[FactionFramework] " + boundaryLoad.Message);
+            var wildernessLoad = wilderness.Load();
+            if (!wildernessLoad.Succeeded) api.Logger.Error("[FactionFramework] " + wildernessLoad.Message);
 
             
             api.Event.SaveGameLoaded += factions.Load;
             api.Event.SaveGameLoaded += currency.Journal.Load;
             api.Event.PlayerNowPlaying += currency.Journal.OnPlayerNowPlaying;
             new CurrencyCommands(api, currency, types).Register();
+            ledger.RegisterCommands();
             synchronization = new FactionSynchronizationService(api, factions);
             promotionListener = new FactionPromotionListener(api, factions);
             api.ChatCommands.Create("factionsync")
@@ -107,6 +159,15 @@ namespace FactionFramework
                 invitations,
                 membership,
                 synchronization).Register();
+
+            api.ChatCommands.First(c => c.Key == "faction").Value.BeginSubCommand("parcelpolicy")
+                .WithDescription("Manage reusable faction parcel policies. Names containing spaces require quotes.")
+                .WithArgs(new FactionQuotedArgumentParser("faction", last: false), new FactionQuotedOptionsParser("policy operation"))
+                .HandleWith(factions.AuditedHandler(args =>
+                {
+                    var result = factions.ConfigureParcelPolicy(args.Caller, (string)args[0], (string[])args[1]);
+                    return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
+                }, "faction parcelpolicy")).EndSubCommand();
 
             //Loads group debugs commands
             new FactionGroupDebugCommands(
@@ -163,6 +224,26 @@ namespace FactionFramework
             {
                 serverApi.Event.SaveGameLoaded -= currency.Journal.Load;
                 serverApi.Event.PlayerNowPlaying -= currency.Journal.OnPlayerNowPlaying;
+            }
+            ledger?.Dispose(); ledger = null;
+            sales?.Dispose(); sales = null;
+            gifts?.Dispose();
+            gifts = null;
+            boundaries?.Dispose();
+            boundaries = null;
+            wilderness?.Dispose();
+            wilderness = null;
+            parcelClaimGuard?.Dispose();
+            parcelClaimGuard = null;
+            parcelCommands?.Dispose();
+            parcelCommands = null;
+            if (serverApi != null && parcels != null)
+            {
+                serverApi.Event.UnregisterGameTickListener(parcelRetryListener);
+                serverApi.Event.OnTestBlockAccessClaim -= parcels.CheckOwnerAccess;
+                if (factions != null) { factions.Changed -= parcels.ReconcileAtStartup; factions.CheckExternalRemoval = null; factions.CheckExternalChanges = null; }
+                serverApi.Event.SaveGameLoaded -= parcels.Load;
+                serverApi.Event.GameWorldSave -= parcels.Save;
             }
             synchronization?.Dispose();
             promotionListener?.Dispose();

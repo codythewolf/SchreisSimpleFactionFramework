@@ -207,7 +207,7 @@ namespace FactionFramework
                             if (item.Consume) inventory.Deduct(player, stack => stack.Item != null && stack.Item.Code.ToString() == item.ItemCode, item.Quantity);
                             else inventory.Reserve(player, stack => stack.Item != null && stack.Item.Code.ToString() == item.ItemCode, item.Quantity);
                         var selection = Currency.Prepare(inventory, player, cost);
-                        lines.Add($"Currency: {cost.BaseUnits} {cost.CurrencyId} base units; deduct {selection.Paid}, change {selection.Change}.");
+                        lines.Add($"Currency: {Currency.FormatAmount(cost.CurrencyId, cost.BaseUnits)}; deduct {Currency.FormatAmount(cost.CurrencyId, selection.Paid)}, change {Currency.FormatAmount(cost.CurrencyId, selection.Change)}.");
                     }
                 }
                 catch (Exception ex) { allMet = false; lines.Add("Currency: " + ex.Message); }

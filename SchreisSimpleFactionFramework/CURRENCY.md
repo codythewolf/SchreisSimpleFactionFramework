@@ -58,7 +58,7 @@ Names and values containing spaces use double quotes. Currency tags are lowercas
 | `/currency transactions` | Show the latest 20 payment/founding transaction outcomes. |
 | `/currency transaction <transactionId>` | Inspect a full journal record, including before/after item snapshots. |
 
-Existing `/faction requirements <type>` now previews currency affordability and change alongside item costs. Existing `/factiontype info <type>` includes its currency fee. `/faction create` and `/faction createchild` use the shared service.
+Existing `/faction requirements <type>` now previews currency affordability and change alongside item costs. Existing `/factiontype show <type>` includes its currency fee. `/faction create` and `/faction createchild` use the shared service.
 
 ## Capture presets
 
@@ -138,3 +138,38 @@ The game does not offer one shared disk transaction spanning native inventories,
 - Equipped-bag storage is supported; special containers such as Coinage coinbags are not searched.
 - Currency tags remain persistent catalogue references; transaction IDs are generated unique identifiers. No automatic currency conversion between distinct currency tags is performed.
 - Journal retention is currently unpruned for audit and replay protection.
+
+## Agreed amount formatting
+
+Amounts remain integer base-unit values. Each currency can define explicit singular/plural base-unit names (for example `crown`/`crowns`), and denominations can define explicit singular/plural item names. A shared formatter will support base-unit amounts, equivalent denomination breakdowns, and a specified denomination plus a base-unit remainder. Breakdown text describes equivalent value, not a requirement to pay with those exact coins. Transaction messages will distinguish value transferred from the physical items issued. These names and formatting are now implemented for parcel costs and shared currency messages. Existing configurations retain their previous tag-based base-unit labels until names are configured.
+
+## Currency names and amount display
+
+`CurrencyDefinition.BaseUnitName` and `BaseUnitPluralName` optionally define singular/plural base-unit names; configure both together. Denominations can set `PluralDisplayName` alongside their existing singular `DisplayName`. These are display metadata only: prices still store a currency tag and integer base-unit value, and denomination matching/payment logic is unchanged.
+
+```text
+/currency units <currencyTag> <singularName> <pluralName>
+/currency plural <currencyTag> <itemId> <pluralName>
+/currency amount <currencyTag> <baseUnits>
+/currency equivalent <currencyTag> <baseUnits> <itemId>
+```
+
+The first two commands require administrator privilege. Amount/equivalent inspection is public and accepts nonnegative whole-number amounts. For a currency configured as `crown`/`crowns`, `amount` can show `54 crowns (equivalent: 2 Gold Coins and 1 Silver Coin and 4 Copper Coins)`; selecting the silver denomination with `equivalent` can show `5 Silver Coins and 4 crowns`. Equivalent text describes value, not actual inventory contents or a required payment combination. The denomination catalogue order resolves equal-value ties.
+
+Legacy currencies without unit names keep `<tag> base unit(s)`. A denomination without a plural display name uses `N x <singularName>` for quantities above one. Disabled/draft catalogues without a usable one-unit entry fall back to base-unit text for breakdowns. Formatting does not change stored costs when item values change. Changing display metadata invalidates existing previews through the existing catalogue fingerprint.
+
+Administrator-listed unowned parcel fees use the same inventory plan and journal, with durable completion markers in parcel data. See [PARCEL_PURCHASES.md](PARCEL_PURCHASES.md). Currency removal is blocked while an offer references it. Transaction listings identify no-recipient charges as consumed server fees, covering both founding and parcel purchases.
+
+## Wilderness fees
+
+Server wilderness settings can combine a fixed base-unit amount and a per-square-block amount in the same currency, alongside fixed consumed/retained item requirements. They share the inventory planner and durable parcel action recovery used by unowned parcel purchases, with journal kind `wilderness`. Both kinds retain completion IDs in the parcel register. Currency removal is blocked while wilderness settings reference its tag. See [PARCEL_WILDERNESS.md](PARCEL_WILDERNESS.md).
+
+Parcel expansion uses journal kind `expansion` and the parcel register completion markers. Releasing the newly added subplot later retains its payment evidence. Independent server expansion fees in `ModConfig/factionframework-expansion.json` also protect referenced currency tags from removal. See [PARCEL_BOUNDARIES.md](PARCEL_BOUNDARIES.md).
+
+Whole-parcel release (`/parcel releaseall`) deletes the parcel record but retains global acquisition/expansion completion markers and currency journals. Recovery therefore preserves completed charges after release; land can subsequently be acquired under a new parcel ID.
+
+Parcel assembly creates no new currency transaction. Global acquisition/expansion completion markers remain after absorbed records are removed; see [PARCEL_ASSEMBLY.md](PARCEL_ASSEMBLY.md).
+
+Parcel gifts create no currency transaction, charge or refund. Existing acquisition/expansion completion evidence is retained when ownership changes. See [PARCEL_GIFTS.md](PARCEL_GIFTS.md).
+
+Player-owned parcel sales, offline seller credits, whole-credit collection and persistent audit inspection are described in [PARCEL_SALES_LEDGER.md](PARCEL_SALES_LEDGER.md).

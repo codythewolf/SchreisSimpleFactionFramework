@@ -16,6 +16,8 @@ public sealed class CurrencyTransaction
     public long Sequence { get; set; }
     public string Kind { get; set; } = "";
     public string ActionId { get; set; } = "";
+    public string? ReferenceId { get; set; }
+    public CurrencyCredit? CreditPlan { get; set; }
     public string PayerUid { get; set; } = "";
     public string? RecipientUid { get; set; }
     public CurrencyCost? Cost { get; set; }
@@ -33,6 +35,8 @@ public sealed class CurrencyTransaction
 public sealed class CurrencyJournal
 {
     public const string ReceiptKey = "factionframeworkCurrencySequence";
+    internal System.Func<string, bool>? ParcelActionCommitted { get; set; }
+    internal System.Func<string,string,string?,bool>? LedgerActionCommitted { get; set; }
     private readonly ICoreServerAPI api;
     private readonly FactionService factions;
     private readonly System.Func<string> catalogueSnapshot;
@@ -44,6 +48,21 @@ public sealed class CurrencyJournal
     public CurrencyJournal(ICoreServerAPI api, FactionService factions, System.Func<string> catalogueSnapshot)
     { this.api = api; this.factions = factions; this.catalogueSnapshot = catalogueSnapshot; }
     public IReadOnlyList<CurrencyTransaction> Transactions => transactions.AsReadOnly();
+    public bool IsAvailable => directory != null && loadError == null;
+
+    private static bool IsParcelAction(string kind) => kind is "parcelpurchase" or "wilderness" or "expansion" or "parcelsale" or "creditpayout";
+    private bool Completed(string kind,string id,string? reference) => kind is "parcelsale" or "creditpayout"
+        ? (LedgerActionCommitted??throw new InvalidOperationException("Financial ledger recovery unavailable."))(kind,id,reference)
+        : (ParcelActionCommitted??throw new InvalidOperationException("Parcel recovery unavailable."))(id);
+    private bool Completed(CurrencyTransaction transaction)
+    {
+        try{return Completed(transaction.Kind,transaction.ActionId,transaction.ReferenceId);}
+        catch(Exception ex) when(transaction.Kind is "parcelsale" or "creditpayout")
+        {
+            transaction.State="review";transaction.Message="Financial world evidence unavailable or inconsistent: "+ex.Message;Save(transaction);
+            throw new InvalidOperationException(transaction.Message,ex);
+        }
+    }
 
     public void Load()
     {
@@ -61,8 +80,17 @@ public sealed class CurrencyJournal
                 if (!Guid.TryParseExact(record.Id, "N", out _) || record.Sequence < 1
                     || record.State is not ("prepared" or "committed" or "rolledback" or "review")
                     || record.PreviousReceipts == null || record.Slots == null
-                    || record.Slots.Any(s => !record.PreviousReceipts.ContainsKey(s.PlayerUid)))
+                    || record.Slots.Any(s => !record.PreviousReceipts.ContainsKey(s.PlayerUid))
+                    || (record.Kind is "parcelsale" or "creditpayout" && (record.ActionId!=record.Id||!Guid.TryParseExact(record.ReferenceId,"N",out _)||record.Cost==null||!CurrencyCatalogue.IsId(record.Cost.CurrencyId)||record.Cost.BaseUnits<1||record.Cost.BaseUnits>CurrencyMath.MaxValue)))
                     throw new InvalidOperationException("Invalid currency transaction journal.");
+                if(record.CreditPlan!=null)
+                {
+                    record.CreditPlan.Validate();var credit=record.CreditPlan;
+                    if(record.Cost?.CurrencyId!=credit.CurrencyTag||record.Cost.BaseUnits!=credit.BaseUnits
+                        || (record.Kind=="parcelsale" ? credit.Id!=record.Id||credit.ParcelId!=record.ReferenceId||credit.BuyerUid!=record.PayerUid
+                            :record.Kind!="creditpayout"||credit.Id!=record.ReferenceId||credit.RecipientUid!=record.PayerUid))
+                        throw new InvalidOperationException("Financial credit plan and journal disagree.");
+                }
                 transactions.Add(record);
             }
             if (transactions.Select(t => t.Id).Distinct().Count() != transactions.Count
@@ -71,6 +99,15 @@ public sealed class CurrencyJournal
             transactions.Sort((a, b) => a.Sequence.CompareTo(b.Sequence));
         }
         catch (Exception ex) { loadError = ex.Message; api.Logger.Error("[FactionFramework] Currency journal blocked: " + ex); }
+    }
+
+    public void ConfirmWorldCommit(string id)
+    {
+        if (directory == null || loadError != null) throw new InvalidOperationException(loadError ?? "Currency journal unavailable.");
+        var record = transactions.SingleOrDefault(t => t.Id == id) ?? throw new InvalidOperationException("Missing funding journal; administrator review required.");
+        if (!IsParcelAction(record.Kind) || record.State is "review" or "rolledback" || !Completed(record))
+            throw new InvalidOperationException("Funding outcome requires administrator review.");
+        if (record.State == "prepared") { record.State = "committed"; Save(record); }
     }
 
     private void Save(CurrencyTransaction transaction)
@@ -113,6 +150,17 @@ public sealed class CurrencyJournal
                     if (!factions.IsLoaded) throw new InvalidOperationException("Faction records are unavailable for recovery.");
                     transaction.State = factions.HasCompletedFoundingTransaction(transaction.ActionId) ? "committed" : "rolledback";
                 }
+                else if (IsParcelAction(transaction.Kind))
+                {
+                    bool completed = Completed(transaction);
+                    if (!completed && player.Entity.Attributes.GetLong(ReceiptKey) >= transaction.Sequence)
+                    {
+                        transaction.State = "review";
+                        transaction.Message = "Player receipt indicates completion but parcel action evidence is absent. Review world and player backups together.";
+                        Save(transaction); throw new InvalidOperationException(transaction.Message + " Transaction: " + transaction.Id);
+                    }
+                    transaction.State = completed ? "committed" : "rolledback";
+                }
                 else transaction.State = "rolledback";
                 // For a two-party payment, journal the commit decision BEFORE either inventory changes.
                 Save(transaction);
@@ -124,6 +172,17 @@ public sealed class CurrencyJournal
                 transaction.Message = "Founding journal and saved faction action disagree. Review world and player backups together.";
                 Save(transaction);
                 throw new InvalidOperationException(transaction.Message + " Transaction: " + transaction.Id);
+            }
+            if (IsParcelAction(transaction.Kind) && transaction.State == "committed"
+                && !Completed(transaction))
+            {
+                transaction.State = "review"; transaction.Message = "Purchase journal and saved parcel action disagree. Review world and player backups together.";
+                Save(transaction); throw new InvalidOperationException(transaction.Message + " Transaction: " + transaction.Id);
+            }
+            if (transaction.Kind is "parcelsale" or "creditpayout" && transaction.State == "rolledback" && Completed(transaction))
+            {
+                transaction.State="review"; transaction.Message="Rolled-back financial journal has committed world evidence. Review backups together."; Save(transaction);
+                throw new InvalidOperationException(transaction.Message);
             }
             long receipt = player.Entity.Attributes.GetLong(ReceiptKey);
             bool commit = transaction.State == "committed";
@@ -155,7 +214,7 @@ public sealed class CurrencyJournal
     }
 
     public FactionOperationResult Execute(string id, string kind, string actionId, IPlayer payer, IPlayer? recipient,
-        CurrencyCost? cost, CurrencyInventoryPlan inventory, Func<FactionOperationResult> action)
+        CurrencyCost? cost, CurrencyInventoryPlan inventory, Func<FactionOperationResult> action, string? referenceId = null, CurrencyCredit? creditPlan = null)
     {
         if (!Guid.TryParseExact(id, "N", out _)) return FactionOperationResult.Error("Invalid transaction ID.");
         var existing = transactions.Find(t => t.Id == id);
@@ -164,11 +223,13 @@ public sealed class CurrencyJournal
         CurrencyTransaction? record = null;
         bool applied = false;
         bool actionSucceeded = false;
+        bool actionStarted = false;
         try
         {
             foreach (var p in participants) EnsureReady(p);
             inventory.ValidateUnchanged();
-            record = new CurrencyTransaction { Id = id, Kind = kind, ActionId = actionId, PayerUid = payer.PlayerUID,
+            record = new CurrencyTransaction { Id = id, Kind = kind, ActionId = actionId, ReferenceId = referenceId, PayerUid = payer.PlayerUID,
+                CreditPlan = creditPlan == null ? null : JsonSerializer.Deserialize<CurrencyCredit>(JsonSerializer.Serialize(creditPlan)),
                 RecipientUid = recipient?.PlayerUID, Cost = cost, CatalogueSnapshot = catalogueSnapshot(), Sequence = checked(Math.Max(transactions.Count == 0 ? 0 : transactions.Max(t => t.Sequence),
                     participants.Max(p => p.Entity.Attributes.GetLong(ReceiptKey))) + 1),
                 CreatedUtc = DateTimeOffset.UtcNow.ToString("O"), Slots = inventory.Records(),
@@ -178,6 +239,7 @@ public sealed class CurrencyJournal
             // Payment has no external action: its durable commit decision precedes inventory writes.
             if (kind == "payment") { record.State = "committed"; Save(record); }
             applied = true; inventory.Apply();
+            actionStarted = true;
             var result = action();
             if (!result.Succeeded) throw new InvalidOperationException(result.Message);
             actionSucceeded = true;
@@ -188,6 +250,18 @@ public sealed class CurrencyJournal
         }
         catch (Exception ex)
         {
+            if (IsParcelAction(kind) && actionStarted && !actionSucceeded)
+            {
+                try { actionSucceeded = Completed(kind,actionId,referenceId); }
+                catch (Exception uncertain)
+                {
+                    if (record != null) { record.State = "review"; record.Message = "Parcel outcome uncertain: " + uncertain.Message; }
+                    try { if (record != null) Save(record); }
+                    catch { loadError = "Uncertain parcel purchase journal could not be saved; payments blocked."; }
+                    inventory.Notify(api);
+                    return FactionOperationResult.Error("Purchase outcome requires administrator review. Payment was not independently refunded. Transaction: " + id);
+                }
+            }
             if (actionSucceeded)
             {
                 // The action may already be stored. Never refund independently of it.

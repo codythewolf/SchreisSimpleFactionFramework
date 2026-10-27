@@ -1,0 +1,350 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using Vintagestory.API.Server;
+using Vintagestory.API.Common;
+
+namespace FactionFramework;
+
+public sealed partial class ParcelService
+{
+    public const string DataKey = "schreissimplefactions:parceldata";
+    private readonly ICoreServerAPI api;
+    private ParcelWorldData data = new();
+    public bool IsLoaded { get; private set; }
+    public string? LoadError { get; private set; }
+    private readonly ParcelNativeProtection protection;
+    private readonly FactionService? factions;
+    private bool protectionInitialized;
+    private bool reconciling;
+    private string lastSyncReport = "";
+    private readonly Dictionary<string, string> rollbackFaults = new();
+    public ParcelService(ICoreServerAPI api, ILandClaimAPI? nativeClaims = null, FactionService? factions = null)
+    { this.api = api; this.factions = factions; protection = new ParcelNativeProtection(api, nativeClaims ?? api.World.Claims); }
+    private void EnsureProtection()
+    {
+        RequireLoaded();
+        if (!protectionInitialized && !reconciling) ReconcileProtection();
+    }
+    public void ReconcileAtStartup() => ReconcileProtection();
+    public FactionOperationResult ReconcileProtection()
+    {
+        if (!IsLoaded) return FactionOperationResult.Error("Parcel register is unavailable. " + LoadError);
+        if (rollbackFaults.ContainsKey("world-register")) return FactionOperationResult.Error("World-register rollback requires administrator review.");
+        if (reconciling) return FactionOperationResult.Error("Parcel protection reconciliation is already running.");
+        reconciling = true;
+        var issues = new List<string>();
+        try
+        {
+            foreach (string id in data.Parcels.Select(p => p.Id).ToArray())
+            {
+                if (rollbackFaults.ContainsKey("world-register"))
+                { issues.Add("World-register rollback requires administrator review."); break; }
+                try
+                {
+                    var parcel = data.Parcels.Single(p => p.Id == id);
+                    if (rollbackFaults.TryGetValue(id, out var fault)) throw new InvalidOperationException(fault);
+                    if (!parcel.IsDraft && !parcel.NativeProtectionLinked)
+                    {
+                        var candidate = Copy(data);
+                        var migrating = candidate.Parcels.Single(p => p.Id == id);
+                        protection.InstallInitial(migrating, () => Store(candidate)); data = candidate;
+                        api.Logger.Notification($"[FactionFramework] Linked native protection to parcel '{migrating.Name}' ({migrating.Id}).");
+                    }
+                    else protection.CheckCurrent(parcel);
+                    parcel = data.Parcels.Single(p => p.Id == id);
+                    if (!parcel.IsDraft && parcel.OwnerKind != "unowned")
+                    {
+                        string? access = ResolveOwnerAccess(parcel.OwnerKind, parcel.OwnerId);
+                        if (access != parcel.NativeOwnerAccessUid || !SameAccess(ResolveInteractionAccess(parcel), parcel.NativeInteractionAccess))
+                        {
+                            var refreshed = Copy(data);
+                            var next = refreshed.Parcels.Single(p => p.Id == id);
+                            next.NativeOwnerAccessUid = access;
+                            next.NativeInteractionAccess = ResolveInteractionAccess(next);
+                            Validate(refreshed); CommitProjection(parcel, next, refreshed);
+                        }
+                    }
+                }
+                catch (Exception ex) { issues.Add($"{data.Parcels.Single(p => p.Id == id).Name} ({id}): {ex.Message}"); }
+            }
+            issues.AddRange(protection.Orphans(data.Parcels));
+            protectionInitialized = true;
+            string report = issues.Count == 0 ? "Parcel native protection synchronized."
+                : "Parcel protection requires administrator review:\n" + string.Join("\n", issues);
+            if (issues.Count > 0 && report != lastSyncReport) api.Logger.Warning("[FactionFramework] " + report);
+            lastSyncReport = report;
+            return issues.Count == 0 ? FactionOperationResult.Success(report) : FactionOperationResult.Error(report);
+        }
+        finally { reconciling = false; }
+    }
+    public string ProtectionStatus(string parcelId)
+    {
+        EnsureProtection();
+        var parcel = data.Parcels.Single(p => p.Id == parcelId);
+        try
+        {
+            if (rollbackFaults.TryGetValue(parcelId, out var fault)) throw new InvalidOperationException(fault);
+            protection.CheckCurrent(parcel);
+            if (!parcel.IsDraft && !parcel.NativeProtectionLinked) throw new InvalidOperationException("Native link was not activated.");
+            if (!parcel.IsDraft && parcel.OwnerKind != "unowned" && (ResolveOwnerAccess(parcel.OwnerKind, parcel.OwnerId) != parcel.NativeOwnerAccessUid || !SameAccess(ResolveInteractionAccess(parcel), parcel.NativeInteractionAccess)))
+                throw new InvalidOperationException("Owner access update is pending. Run /parcel sync.");
+            return parcel.IsDraft ? "none (draft)" : parcel.OwnerKind == "unowned" ? "active (unowned: traverse only)" : parcel.PrivilegeRules.Count == 0 ? "active (owner only)" : "active (parcel rules)";
+        }
+        catch (Exception ex) { return "blocked: " + ex.Message; }
+    }
+    private void RequireEditable(string parcelId)
+    {
+        string status = ProtectionStatus(parcelId);
+        if (status.StartsWith("blocked:", StringComparison.Ordinal)) throw new InvalidOperationException(status);
+    }
+    private void CommitProjection(ParcelRecord? previous, ParcelRecord next, ParcelWorldData candidate)
+    {
+        RequireLoaded();
+        byte[] original = JsonSerializer.SerializeToUtf8Bytes(data);
+        try { protection.Apply(previous, next, () => Store(candidate)); data = candidate; }
+        catch (Exception ex)
+        {
+            try { api.WorldManager.SaveGame.StoreData(DataKey, original); }
+            catch (Exception restore) { rollbackFaults[next.Id] = "Parcel data rollback failed: " + restore.Message; rollbackFaults["world-register"] = rollbackFaults[next.Id]; }
+            if (ex.Message.Contains("rollback failed", StringComparison.OrdinalIgnoreCase)) rollbackFaults[next.Id] = ex.Message;
+            throw;
+        }
+    }
+    private static T Copy<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value))!;
+    private void RequireLoaded()
+    {
+        if (!IsLoaded) throw new InvalidOperationException("Parcel register is unavailable. " + LoadError);
+        if (rollbackFaults.ContainsKey("world-register")) throw new InvalidOperationException("World-register rollback requires administrator review before further operations.");
+    }
+    public ParcelWorldData Snapshot() { EnsureProtection(); return Copy(data); }
+    public void Load()
+    {
+        IsLoaded = false; LoadError = null; protectionInitialized = false; rollbackFaults.Clear();
+        try
+        {
+            var bytes = api.WorldManager.SaveGame.GetData(DataKey);
+            var candidate = bytes == null ? new ParcelWorldData() : JsonSerializer.Deserialize<ParcelWorldData>(bytes)
+                ?? throw new InvalidOperationException("Saved parcel register was null.");
+            Validate(candidate); data = candidate; IsLoaded = true;
+        }
+        catch (Exception ex)
+        { LoadError = ex.Message; api.Logger.Error("[FactionFramework] Parcel register unavailable; saved data preserved: " + ex.Message); }
+    }
+    public void Save()
+    {
+        if (!IsLoaded || rollbackFaults.ContainsKey("world-register")) return;
+        try { ReconcileProtection(); Validate(data); Store(data); }
+        catch (Exception ex) { api.Logger.Error("[FactionFramework] Could not save parcel register: " + ex.Message); }
+    }
+    private void Store(ParcelWorldData candidate)
+    {
+        if (rollbackFaults.ContainsKey("world-register")) throw new InvalidOperationException("World-register rollback requires administrator review before further writes.");
+        api.WorldManager.SaveGame.StoreData(DataKey, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(candidate)));
+    }
+    private void Validate(ParcelWorldData candidate) => candidate.Validate(api.WorldManager.MapSizeX, api.WorldManager.MapSizeZ);
+    public void ValidateSelection(int dimensionId, IReadOnlyList<ParcelSubplot> subplots, string? exceptParcelId = null)
+    {
+        EnsureProtection();
+        if (exceptParcelId != null) RequireEditable(exceptParcelId);
+        if (dimensionId != 0) throw new InvalidOperationException("Parcel registration currently supports the main world only.");
+        ParcelWorldData.ValidateGeometry(subplots, api.WorldManager.MapSizeX, api.WorldManager.MapSizeZ);
+        foreach (var parcel in data.Parcels)
+            if (parcel.Id != exceptParcelId && parcel.DimensionId == dimensionId && subplots.Any(s => parcel.Subplots.Any(s.Overlaps)))
+                throw new InvalidOperationException($"Selection overlaps registered parcel '{parcel.Name}' ({parcel.Id}).");
+        var projected = new ParcelRecord { Id = exceptParcelId ?? Guid.NewGuid().ToString("N"), Name = "selection", Subplots = subplots.ToList() };
+        var exclude = exceptParcelId == null ? null : protection.Linked(exceptParcelId).SingleOrDefault();
+        protection.CheckFree(protection.Project(projected), exclude);
+    }
+    public ParcelRecord Find(string reference)
+    {
+        EnsureProtection();
+        var parcel = data.Parcels.FirstOrDefault(p => p.Id == reference)
+            ?? data.Parcels.FirstOrDefault(p => p.Name.Equals(reference, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException("Unknown parcel name or ID.");
+        return Copy(parcel);
+    }
+    public ParcelRecord? At(int dimensionId, int x, int z)
+    {
+        EnsureProtection();
+        var parcel = data.Parcels.FirstOrDefault(p => p.DimensionId == dimensionId && p.Subplots.Any(s => s.Contains(x, z)));
+        return parcel == null ? null : Copy(parcel);
+    }
+    public FactionOperationResult CheckFactionRemoval(string factionId)
+    {
+        if (!IsLoaded) return FactionOperationResult.Error("Parcel register must be available before faction dissolution.");
+        var owned = data.Parcels.Where(p => p.OwnerKind == "faction" && p.OwnerId == factionId).ToList();
+        return owned.Count == 0 ? FactionOperationResult.Success("No owned parcels.")
+            : FactionOperationResult.Error("Transfer faction-owned parcels before dissolution: " + string.Join(", ", owned.Select(p => p.Name)) + ".");
+    }
+    public string? ResolveOwnerAccess(string kind, string? ownerId)
+    {
+        ParcelWorldData.ValidateOwner(kind, ownerId);
+        if (kind != "faction") return kind == "player" ? ownerId : null;
+        var faction = factions?.ParcelOwnerRecord(ownerId)
+            ?? throw new InvalidOperationException("The owning faction is unavailable.");
+        if (faction.RemovalPending) throw new InvalidOperationException("The owning faction is pending dissolution.");
+        return faction.LeaderUid;
+    }
+    public string OwnerDescription(ParcelRecord parcel)
+    {
+        if (parcel.OwnerKind == "unowned") return "unowned";
+        string? name = parcel.OwnerKind == "player" ? api.PlayerData.GetPlayerDataByUid(parcel.OwnerId!)?.LastKnownPlayername
+            : factions?.ParcelOwnerRecord(parcel.OwnerId)?.Name;
+        return $"{parcel.OwnerKind}: {name ?? parcel.OwnerId} (ID={parcel.OwnerId})";
+    }
+    internal static string Fingerprint(ParcelRecord parcel) => JsonSerializer.Serialize(parcel);
+    internal FactionOperationResult TransferOwnership(string parcelId, string expected, string kind, string? ownerId, string? accessUid, string actorUid, string? purchaseTransactionId = null, ParcelGiftEvidence? gift = null, CurrencyCredit? saleCredit = null)
+    {
+        try
+        {
+            if (gift != null)
+            {
+                gift.Validate(); RequireLoaded();
+                if (purchaseTransactionId != null || data.Parcels.Any(p => p.OwnershipHistory.Any(h => h.Gift?.OfferId == gift.OfferId)))
+                    throw new InvalidOperationException("Invalid or already completed gift transfer.");
+            }
+            if (purchaseTransactionId != null && (!Guid.TryParseExact(purchaseTransactionId, "N", out _) || HasCompletedPurchaseTransaction(purchaseTransactionId)))
+                throw new InvalidOperationException("Invalid or already completed purchase transaction.");
+            var previous = Find(parcelId);
+            RequireEditable(parcelId);
+            if (previous.IsDraft) throw new InvalidOperationException("Confirm parcel boundaries before assigning ownership.");
+            if (Fingerprint(previous) != expected) throw new InvalidOperationException("Parcel changed after preview. Request a new preview.");
+            if (previous.OwnerKind == kind && previous.OwnerId == ownerId) throw new InvalidOperationException("The parcel already has this owner.");
+            if (ResolveOwnerAccess(kind, ownerId) != accessUid) throw new InvalidOperationException("Recipient leadership changed. Request a new preview.");
+            if (saleCredit != null)
+            {
+                saleCredit.Validate();
+                if (gift != null || purchaseTransactionId != saleCredit.Id || saleCredit.ParcelId != parcelId || previous.OwnerKind != "player"
+                    || previous.OwnerId != saleCredit.RecipientUid || actorUid != saleCredit.BuyerUid || previous.SaleOffer?.Id != saleCredit.ListingId
+                    || previous.SaleOffer.Price.CurrencyId != saleCredit.CurrencyTag || previous.SaleOffer.Price.BaseUnits != saleCredit.BaseUnits)
+                    throw new InvalidOperationException("Sale credit does not match the listing or buyer.");
+            }
+            var candidate = Copy(data);
+            var next = candidate.Parcels.Single(p => p.Id == parcelId);
+            if (saleCredit != null) candidate.CurrencyCredits.Add(Copy(saleCredit));
+            var defaultPolicy = AssignRecipient(candidate, next, kind, ownerId, accessUid, actorUid, purchaseTransactionId);
+            if (gift != null) next.OwnershipHistory[^1].Gift = Copy(gift);
+            // Fresh projection clears old grants before applying the recipient's copied default policy.
+            Validate(candidate); CommitProjection(previous, next, candidate);
+            api.Logger.Notification($"[FactionFramework] Parcel ownership transferred: parcel={parcelId}; from={previous.OwnerKind}/{previous.OwnerId}; to={kind}/{ownerId}; actor={actorUid}; game day={api.World.Calendar.TotalDays}.");
+            return FactionOperationResult.Success($"Ownership of '{next.Name}' assigned to {OwnerDescription(next)}. Access reset to "
+                + (kind == "unowned" ? "public traversal only." : defaultPolicy == null ? "owner only, including traversal-enabled doors." : "recipient default policy: " + defaultPolicy.Name + "."));
+        }
+        catch (Exception ex)
+        {
+            if (gift != null && IsLoaded && data.Parcels.Any(p => p.Id == parcelId && p.OwnershipHistory.Any(h => h.Gift?.OfferId == gift.OfferId)))
+                return FactionOperationResult.Success("Parcel gift ownership committed; check the server log for follow-up diagnostics.");
+            if (purchaseTransactionId != null && IsLoaded && data.CompletedPurchaseTransactionIds.Contains(purchaseTransactionId))
+                return FactionOperationResult.Success("Parcel purchase ownership committed; check the server log for follow-up diagnostics.");
+            return FactionOperationResult.Error("Parcel transfer rejected: " + ex.Message);
+        }
+    }
+    // Deny stale native grants while a leadership projection awaits retry. Never grant through a foreign claim.
+    public EnumWorldAccessResponse CheckOwnerAccess(IPlayer player, BlockSelection selection, EnumBlockAccessFlags flags,
+        ref string claimant, LandClaim claim, EnumWorldAccessResponse response)
+    {
+        if (selection?.Position == null || response != EnumWorldAccessResponse.Granted) return response;
+        if (IsLoaded && data.Parcels.Count == 0 && rollbackFaults.Count == 0 && api.World.Claims.All.Count == 0) return response;
+        var pos = selection.Position;
+        var selectedBlock = api.World.BlockAccessor.GetBlock(pos);
+        pos = selectedBlock.GetInterface<IMultiblockOffset>(api.World, pos)?.GetControlBlockPos(pos) ?? pos;
+        var parcel = data.Parcels.FirstOrDefault(p => p.DimensionId == pos.dimension && p.Subplots.Any(s => s.Contains(pos.X, pos.Z)));
+        var nativeAt = parcel == null || rollbackFaults.Count > 0 ? api.World.Claims.Get(pos) : Array.Empty<LandClaim>();
+        bool rollbackBlocked = (parcel != null && rollbackFaults.ContainsKey(parcel.Id)) || nativeAt.Any(c => ParcelNativeProtection.IsManaged(c)
+            && (rollbackFaults.ContainsKey(c.Description.Substring(ParcelNativeProtection.MarkerPrefix.Length))
+                || !data.Parcels.Any(p => c.Description == ParcelNativeProtection.Marker(p.Id))));
+        if (IsLoaded && (parcel == null || parcel.OwnerKind == "unowned") && !rollbackBlocked) return response;
+        if (!IsLoaded && !api.World.Claims.Get(pos).Any(ParcelNativeProtection.IsManaged)) return response;
+        if (player.WorldData.CurrentGameMode == EnumGameMode.Creative && (player.Role.PrivilegeLevel > 1
+            || player.HasPrivilege((flags & EnumBlockAccessFlags.BuildOrBreak) != 0 ? Privilege.buildblockseverywhere : Privilege.useblockseverywhere))) return response;
+        if (rollbackBlocked) { claimant = parcel?.Name ?? "Parcel rollback requires review"; return EnumWorldAccessResponse.LandClaimed; }
+        try
+        {
+            if (IsLoaded && parcel != null)
+            {
+                if (ResolveOwnerAccess(parcel.OwnerKind, parcel.OwnerId) == player.PlayerUID) return response;
+                var scope = CurrentInteraction(parcel, player.PlayerUID);
+                var required = flags;
+                if (flags == EnumBlockAccessFlags.Use)
+                {
+                    if (api.World.BlockAccessor.GetBlock(pos).GetInterface<IClaimTraverseable>(api.World, pos)?.AllowTraverse() == true)
+                        required = EnumBlockAccessFlags.Traverse;
+                }
+                if (required != EnumBlockAccessFlags.None && (ParcelPolicies.Flags(scope) & required) == required) return response;
+            }
+        }
+        catch { /* Faction data unavailable: retain protection. */ }
+        claimant = parcel?.Name ?? "Parcel register unavailable";
+        return EnumWorldAccessResponse.LandClaimed;
+    }
+    public FactionOperationResult Create(string? name, int dimensionId, string actorUid, out ParcelRecord? created)
+    {
+        created = null;
+        try
+        {
+            EnsureProtection();
+            if (dimensionId != 0) throw new InvalidOperationException("Parcel creation currently supports the main world only.");
+            if (name == null)
+            {
+                var names = new HashSet<string>(data.Parcels.Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
+                int index = 1;
+                while (names.Contains("Parcel " + index)) index = checked(index + 1);
+                name = "Parcel " + index;
+            }
+            name = ParcelWorldData.ValidateName(name);
+            var candidate = Copy(data);
+            double day = api.World.Calendar.TotalDays;
+            var record = new ParcelRecord
+            {
+                Id = Guid.NewGuid().ToString("N"), Name = name, DimensionId = dimensionId, CreatedGameTotalDays = day,
+                OwnershipHistory = new() { new() { ActorUid = actorUid, GameTotalDays = day } }
+            };
+            candidate.Parcels.Add(record); Validate(candidate); Store(candidate); data = candidate;
+            created = Copy(record);
+            api.Logger.Notification($"[FactionFramework] Created unowned draft parcel '{record.Name}' ({record.Id}); actor={actorUid}; game day={day}.");
+            return FactionOperationResult.Success($"Created unowned parcel '{record.Name}' ({record.Id}). Draft: no confirmed boundaries yet. Add boundaries with /parcel addsubplot start.");
+        }
+        catch (Exception ex) { return FactionOperationResult.Error("Parcel creation rejected: " + ex.Message); }
+    }
+    public void ValidateSubplot(string parcelId, ParcelSubplot subplot)
+    {
+        var parcel = Find(parcelId);
+        ValidateSelection(parcel.DimensionId, parcel.Subplots.Append(subplot).ToList(), parcel.Id);
+    }
+    public FactionOperationResult AddSubplot(string parcelId, ParcelSubplot subplot, string actorUid)
+    {
+        try
+        {
+            ValidateSubplot(parcelId, subplot);
+            var candidate = Copy(data);
+            var parcel = candidate.Parcels.Single(p => p.Id == parcelId);
+            parcel.Subplots.Add(Copy(subplot)); parcel.SaleOffer = null;
+            Validate(candidate); CommitProjection(data.Parcels.Single(p => p.Id == parcelId), parcel, candidate);
+            api.Logger.Notification($"[FactionFramework] Added subplot {subplot.Id} to parcel '{parcel.Name}' ({parcel.Id}); actor={actorUid}; area={subplot.Area} square blocks.");
+            return FactionOperationResult.Success($"Registered subplot {subplot.Id} to '{parcel.Name}'. Parcel area: {parcel.Area} square blocks; {parcel.Subplots.Count} subplot(s). Use /parcel addsubplot start to add another. Native protection is active.");
+        }
+        catch (Exception ex) { return FactionOperationResult.Error("Subplot registration rejected: " + ex.Message); }
+    }
+    public FactionOperationResult Register(string id, string name, int dimensionId, IReadOnlyList<ParcelSubplot> subplots, string actorUid)
+    {
+        try
+        {
+            ValidateSelection(dimensionId, subplots);
+            var candidate = Copy(data);
+            double day = api.World.Calendar.TotalDays;
+            var record = new ParcelRecord
+            {
+                Id = id, Name = ParcelWorldData.ValidateName(name), DimensionId = dimensionId, CreatedGameTotalDays = day,
+                Subplots = Copy(subplots.ToList()),
+                OwnershipHistory = new() { new() { ActorUid = actorUid, GameTotalDays = day } }
+            };
+            candidate.Parcels.Add(record); Validate(candidate); CommitProjection(null, record, candidate);
+            api.Logger.Notification($"[FactionFramework] Registered unowned parcel '{record.Name}' ({id}); actor={actorUid}; area={record.Area} square blocks; game day={day}.");
+            return FactionOperationResult.Success($"Registered unowned parcel '{record.Name}' ({id}), {record.Area} square blocks. Native protection is active; unowned land permits traversal only.");
+        }
+        catch (Exception ex) { return FactionOperationResult.Error("Parcel registration rejected: " + ex.Message); }
+    }
+}
