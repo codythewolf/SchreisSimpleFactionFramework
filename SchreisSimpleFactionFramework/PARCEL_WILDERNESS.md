@@ -38,7 +38,7 @@ Examples (substitute actual configured currency tags and item codes):
 /parcel wilderness enable true
 ```
 
-This requires one token plus 20 crowns plus two crowns per square block. For token-only acquisition, use `free` instead of `fees`. Consumed currency/items are server fees, not payments to a treasury or another player. Both personal and faction acquisitions use the invoking player's own hotbar/bag-provided storage. Equipped bags, equipment and nested containers are excluded.
+This requires one token plus 20 crowns plus two crowns per square block. For token-only acquisition, use `free` instead of `fees`. Consumed currency/items are server fees, not payments to a treasury or another player. Item requirements use the invoking player's hotbar/bag-provided storage; currency uses it by default or an explicitly selected authorized ledger. Bag contents are included; equipped bag items, equipment and nested containers are excluded.
 
 ## Player workflow
 
@@ -50,7 +50,7 @@ This requires one token plus 20 crowns plus two crowns per square block. For tok
 /parcel claim info
 /parcel claim remove <subplotId>
 /parcel claim discard
-/parcel claim preview
+/parcel claim preview [inventory | ledger <sourceLedger>]
 /parcel claim confirm <token>
 /parcel claim cancel
 ```
@@ -70,7 +70,7 @@ Coordinates are displayed relative to world spawn using the same conversion as e
 
 Confirmation rechecks geometry/native conflicts, name availability, area limits, current configuration, currency catalogue, inventory, recipient authority/leadership and default policy. Changed prices/policies, insufficient items, native claims created after preview, overlapping completed acquisitions, expired tokens and conflicting names reject. No fee is charged by selection or preview.
 
-One virtual inventory plan deducts/reserves fixed requirements, charges the combined currency amount and creates change. Registration then creates one owned parcel and its full-height native projection. There is no intermediate saved unowned parcel. Parcel/subplot IDs chosen during selection remain stable; the creation date uses in-game time at successful registration. History records registration and acquisition, including actor and transaction ID.
+Fixed requirements use a virtual plan over carried inventory. Currency uses carried inventory by default, or an explicitly selected authorized ledger through `/parcel claim preview ledger <sourceLedger>`. Confirmation retains that source, rechecks spending permission/funds and uses durable ledger reservation recovery. Inventory and ledger funds are never mixed or used as fallback. Currency change stays with its source. Registration then creates one owned parcel and its full-height native projection. There is no intermediate saved unowned parcel. Parcel/subplot IDs chosen during selection remain stable; the creation date uses in-game time at successful registration. History records registration and acquisition, including actor and transaction ID.
 
 Player recipients start owner-only. Faction recipients receive an independent copy of their current default parcel policy, or owner-only fallback. Existing ownership, interaction and management precedence rules apply.
 

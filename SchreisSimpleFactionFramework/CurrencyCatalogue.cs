@@ -40,16 +40,15 @@ public sealed class CurrencyDefinition
     public List<CurrencyItemDefinition> Items { get; set; } = new();
     // Persistent sequence, independent of list positions and retained after entry deletion.
     public long NextItemIndex { get; set; } = 1;
-    public string AllocateItemId(string itemCode)
+    // Retained when an entry is removed so older worlds can resolve their original references.
+    public Dictionary<string, string> LegacyItemIds { get; set; } = new();
+    public string AllocateItemId()
     {
         long index = NextItemIndex;
-        foreach (var item in Items)
-            if (CurrencyCatalogue.IsReadableItemId(item.Id)
-                && long.TryParse(item.Id[(item.Id.LastIndexOf('_') + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out long used))
-                index = Math.Max(index, checked(used + 1));
-        string id = itemCode + "_" + index.ToString(CultureInfo.InvariantCulture);
+        foreach (string id in Items.Select(i => i.Id).Concat(LegacyItemIds.Values))
+            if (CurrencyCatalogue.IsNumericItemId(id)) index = Math.Max(index, checked(long.Parse(id, CultureInfo.InvariantCulture) + 1));
         NextItemIndex = checked(index + 1);
-        return id;
+        return index.ToString(CultureInfo.InvariantCulture);
     }
     public IEnumerable<CurrencyItemDefinition> OrderedItems() => Items.OrderByDescending(i => i.BaseUnits);
 }
@@ -70,13 +69,15 @@ public sealed class CurrencyCatalogue
 
     public static bool IsReadableItemId(string value) => value != null
         && Regex.IsMatch(value, @"\A[a-z0-9_-]+:[a-z0-9_./-]+_[1-9][0-9]*\z");
-    public static bool IsItemId(string value) => IsId(value) || Guid.TryParseExact(value, "N", out _) || IsReadableItemId(value);
+    public static bool IsNumericItemId(string value) => value != null && Regex.IsMatch(value, @"\A[1-9][0-9]*\z")
+        && long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long number) && number < long.MaxValue;
+    public static bool IsItemId(string value) => IsNumericItemId(value) || IsId(value) || Guid.TryParseExact(value, "N", out _) || IsReadableItemId(value);
     public static bool SameAttributes(Dictionary<string, string> a, Dictionary<string, string> b) =>
         a.Count == b.Count && a.All(p => b.TryGetValue(p.Key, out var value) && value == p.Value);
 
     public void Validate()
     {
-        if (SchemaVersion != 1 || Currencies == null || FoundingCosts == null || CapturePresets == null)
+        if (SchemaVersion is not (1 or 2) || Currencies == null || FoundingCosts == null || CapturePresets == null)
             throw new InvalidOperationException("Invalid currency catalogue schema or collections.");
         foreach (var domain in CapturePresets)
         {
@@ -92,7 +93,9 @@ public sealed class CurrencyCatalogue
         foreach (var pair in Currencies)
         {
             var currency = pair.Value;
-            if (!IsId(pair.Key) || currency == null || string.IsNullOrWhiteSpace(currency.DisplayName) || currency.Items == null || currency.NextItemIndex < 1)
+            if (!IsId(pair.Key) || currency == null || string.IsNullOrWhiteSpace(currency.DisplayName) || currency.Items == null || currency.NextItemIndex < 1 || currency.LegacyItemIds == null
+                || currency.LegacyItemIds.Any(p => !IsItemId(p.Key) || IsNumericItemId(p.Key) || !IsNumericItemId(p.Value))
+                || currency.LegacyItemIds.Values.Distinct().Count() != currency.LegacyItemIds.Count)
                 throw new InvalidOperationException("Currencies need a valid currency tag, display name and items list.");
             if ((currency.BaseUnitName == null) != (currency.BaseUnitPluralName == null))
                 throw new InvalidOperationException("Configure both singular and plural base-unit names together.");
@@ -102,7 +105,7 @@ public sealed class CurrencyCatalogue
             var ids = new HashSet<string>();
             foreach (var item in currency.Items)
             {
-                if (item == null || !IsItemId(item.Id) || !ids.Add(item.Id) || (item.Enabled && (string.IsNullOrWhiteSpace(item.DisplayName) || item.BaseUnits == null))
+                if (item == null || !(SchemaVersion == 2 ? IsNumericItemId(item.Id) : IsItemId(item.Id)) || !ids.Add(item.Id) || (item.Enabled && (string.IsNullOrWhiteSpace(item.DisplayName) || item.BaseUnits == null))
                     || item.BaseUnits < 1 || item.BaseUnits > CurrencyMath.MaxValue
                     || !Regex.IsMatch(item.ItemCode ?? "", @"\A[a-z0-9_-]+:[a-z0-9_./-]+\z")
                     || item.IdentityAttributes == null || item.OutputAttributes == null || item.CapturedAttributes == null)
@@ -164,6 +167,7 @@ public static class CurrencyMath
         if (total < cost) throw new InvalidOperationException($"Insufficient currency: need {cost}, carrying {total} base units.");
         var counts = new long[values.Length];
         int budget = SearchBudget;
+        bool exhausted = false;
         bool Exact(int index, long remaining)
         {
             if (remaining == 0) return true;
@@ -179,14 +183,15 @@ public static class CurrencyMath
             }
             for (long n = max; n >= 0; n--)
             {
-                if (--budget < 0) throw new InvalidOperationException("Payment combination is too complex. Consolidate your currency stacks and retry.");
+                if (--budget < 0) { exhausted = true; return false; }
                 counts[index] = n;
                 if (Exact(index + 1, remaining - n * values[index])) return true;
+                if (exhausted) return false;
             }
             counts[index] = 0; return false;
         }
         if (Exact(0, cost)) return new CurrencySelection { Counts = counts, Paid = cost };
-        // No exact combination: highest-first deduction, including the coin that crosses the price.
+        // No exact combination found within the budget: highest-first deduction, including the coin that crosses the price.
         Array.Clear(counts);
         long paid = 0;
         for (int i = 0; i < values.Length && paid < cost; i++)

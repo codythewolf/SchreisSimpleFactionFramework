@@ -208,7 +208,7 @@ public sealed class ChildLeaderScenarios : StabilityScenarioBase
         var service = new FactionService(World.Api, types);
         service.Load();
         Assert.True(service.IsLoaded, service.LoadError);
-        Assert.Equal(6, JsonSerializer.Deserialize<FactionWorldData>(Data())!.SchemaVersion);
+        Assert.Equal(7, JsonSerializer.Deserialize<FactionWorldData>(Data())!.SchemaVersion);
         Assert.Equal("member", Rank("Province", bob));
         Assert.True(Find("Province")!.PromotionPolicy.Enabled);
         Assert.Equal(60, Find("Province")!.PromotionPolicy.MembershipMinutes);

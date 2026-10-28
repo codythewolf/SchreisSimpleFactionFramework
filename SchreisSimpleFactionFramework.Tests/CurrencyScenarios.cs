@@ -87,7 +87,7 @@ public sealed class CurrencyScenarios : StabilityScenarioBase
         await admin.Say("/currency capture coins");
         var item = Assert.Single(Service.Snapshot().Currencies["coins"].Items);
         string first = item.Id;
-        Assert.Equal("game:gear-rusty_1", first);
+        Assert.Equal("1", first);
         Assert.False(item.Enabled); Assert.Null(item.DisplayName); Assert.Null(item.BaseUnits);
         Assert.Equal(3, item.CapturedAttributes.Count);
         Assert.Equal(item.CapturedAttributes, item.IdentityAttributes);
@@ -104,13 +104,13 @@ public sealed class CurrencyScenarios : StabilityScenarioBase
         Assert.Single(Service.Snapshot().Currencies["coins"].Items);
         Assert.Contains(admin.Client.ChatLines(), line => line.Contains("Duplicate currency entry") && line.Contains(first));
         await admin.Say("/currency info coins");
-        string inspection = admin.Client.ChatLines().Last(line => line.Contains("captured/identity/output:"));
+        string inspection = admin.Client.ChatLines().Last(line => line.Contains("Captured Item Attributes:"));
         Assert.Equal(1, inspection.Split("coinType=").Length - 1);
         Assert.Equal(1, inspection.Split("coinShape=").Length - 1);
         Held(admin, "game:gear-temporal");
         await admin.Say("/currency capture coins");
         var second = Service.Snapshot().Currencies["coins"].Items.Last();
-        Assert.Equal("game:gear-temporal_2", second.Id); Assert.False(second.Enabled);
+        Assert.Equal("2", second.Id); Assert.False(second.Enabled);
         Assert.Single(Service.Resolve("coins").Items);
         await admin.Say($"/currency enableitem coins {first} false");
         Assert.True(Service.Snapshot().Currencies["coins"].Items[0].Enabled); // Preserve enabled unit requirement.
@@ -153,7 +153,7 @@ public sealed class CurrencyScenarios : StabilityScenarioBase
     }
 
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
-    public async Task ReadableIdsRemainStableAcrossMoveDeleteAndReloadAndAttributeOrderDoesNotHideDuplicates()
+    public async Task NumericIdsRemainStableAcrossMoveDeleteAndReloadAndAttributeOrderDoesNotHideDuplicates()
     {
         var admin = await World.JoinPlayer("ReadableAdmin");
         await admin.Say("/currency create coins Coins");
@@ -163,7 +163,7 @@ public sealed class CurrencyScenarios : StabilityScenarioBase
         nested.SetString("a", "first"); nested.SetLong("b", 2);
         slot.Itemstack!.Attributes["details"] = nested;
         await admin.Say("/currency capture coins");
-        Assert.Equal("game:gear-rusty_1", Assert.Single(Service.Snapshot().Currencies["coins"].Items).Id);
+        Assert.Equal("1", Assert.Single(Service.Snapshot().Currencies["coins"].Items).Id);
         var reordered = new Vintagestory.API.Datastructures.TreeAttribute();
         reordered.SetLong("b", 2); reordered.SetString("a", "first");
         slot.Itemstack!.Attributes["details"] = reordered;
@@ -172,13 +172,13 @@ public sealed class CurrencyScenarios : StabilityScenarioBase
         Assert.Contains(admin.Client.ChatLines(), line => line.Contains("Duplicate currency entry"));
         Held(admin, "game:gear-rusty", "Gold Mint");
         await admin.Say("/currency capture coins");
-        Assert.Equal("game:gear-rusty_2", Service.Snapshot().Currencies["coins"].Items[1].Id);
-        await admin.Say("/currency move coins game:gear-rusty_1 2");
-        Assert.Equal("game:gear-rusty_1", Service.Snapshot().Currencies["coins"].Items[1].Id);
-        await admin.Say("/currency removeitem coins game:gear-rusty_2");
+        Assert.Equal("2", Service.Snapshot().Currencies["coins"].Items[1].Id);
+        await admin.Say("/currency move coins 1 2");
+        Assert.Equal("1", Service.Snapshot().Currencies["coins"].Items[1].Id);
+        await admin.Say("/currency removeitem coins 2");
         await admin.Say("/currency reload");
         await admin.Say("/currency capture coins");
-        Assert.Equal(new[] { "game:gear-rusty_1", "game:gear-rusty_3" }, Service.Snapshot().Currencies["coins"].Items.Select(i => i.Id));
+        Assert.Equal(new[] { "1", "3" }, Service.Snapshot().Currencies["coins"].Items.Select(i => i.Id));
         // Configuration edits and reloads must also reject duplicate snapshots, independently of selected matching keys.
         string fingerprint = Service.Fingerprint;
         var duplicate = Service.Edit(c =>
@@ -189,6 +189,12 @@ public sealed class CurrencyScenarios : StabilityScenarioBase
         });
         Assert.False(duplicate.Succeeded); Assert.Contains("Duplicate currency entry", duplicate.Message);
         Assert.Equal(fingerprint, Service.Fingerprint);
+        var reused=Service.Edit(c=>c.Currencies["coins"].Items.Add(new(){Id="2",ItemCode="game:ingot-tin",Enabled=false}));
+        Assert.False(reused.Succeeded);Assert.Contains("retired",reused.Message);Assert.Equal(fingerprint,Service.Fingerprint);
+        var duplicateId=Service.Edit(c=>c.Currencies["coins"].Items.Add(new(){Id="1",ItemCode="game:ingot-tin",Enabled=false}));
+        Assert.False(duplicateId.Succeeded);Assert.Equal(fingerprint,Service.Fingerprint);
+        var invalid=Service.Snapshot();invalid.Currencies["coins"].Items[1].Id="1";World.Api.StoreModConfig(invalid,CurrencyService.ConfigName);
+        Assert.False(Service.Load().Succeeded);Assert.Equal(fingerprint,Service.Fingerprint);World.Api.StoreModConfig(Service.Snapshot(),CurrencyService.ConfigName);Assert.True(Service.Load().Succeeded);
         NoEngineErrors();
     }
 

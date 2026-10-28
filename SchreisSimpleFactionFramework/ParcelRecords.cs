@@ -67,6 +67,7 @@ public sealed class ParcelWorldData
     [JsonRequired] public List<ParcelRecord> Parcels { get; set; } = new();
     public List<string> CompletedPurchaseTransactionIds { get; set; } = new();
     public List<CurrencyCredit> CurrencyCredits { get; set; } = new();
+    public List<ParcelProtectionRepairEvent> ProtectionRepairs { get; set; } = new();
     public const int MaxSubplots = 256;
     public static string ValidateName(string name)
     {
@@ -115,6 +116,7 @@ public sealed class ParcelWorldData
             || CompletedPurchaseTransactionIds.Distinct().Count() != CompletedPurchaseTransactionIds.Count)
             throw new InvalidOperationException("Invalid parcel purchase completion records.");
         CurrencyCredit.ValidateAll(CurrencyCredits, CompletedPurchaseTransactionIds);
+        ParcelProtectionRepairEvent.ValidateHistory(ProtectionRepairs);
         var ids = new HashSet<string>(); var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var earlier = new List<ParcelRecord>(); var gifts = new HashSet<string>();
         foreach (var parcel in Parcels)
@@ -132,7 +134,7 @@ public sealed class ParcelWorldData
             if (parcel.SaleOffer != null)
             {
                 parcel.SaleOffer.Validate();
-                if (parcel.IsDraft || parcel.OwnerKind != "player" || parcel.OwnerId != parcel.SaleOffer.SellerUid) throw new InvalidOperationException("Invalid sale seller or parcel state.");
+                if (parcel.IsDraft || parcel.OwnerKind != parcel.SaleOffer.SellerKind || parcel.OwnerId != parcel.SaleOffer.SellerUid) throw new InvalidOperationException("Invalid sale seller or parcel state.");
             }
             ParcelPolicies.ValidateRules(parcel.PrivilegeRules);
             ParcelBoundaryEvent.ValidateHistory(parcel.BoundaryHistory, CompletedPurchaseTransactionIds);

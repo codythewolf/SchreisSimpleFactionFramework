@@ -52,7 +52,7 @@ public sealed partial class ParcelService
     {
         if (absorbedReferences.Count is < 1 or >= ParcelWorldData.MaxSubplots)
             throw new InvalidOperationException("Select at least one parcel to absorb, within the combined subplot limit.");
-        var records = new[] { survivorReference }.Concat(absorbedReferences).Select(Find).ToList();
+        var records = new[] { survivorReference }.Concat(absorbedReferences).Select(reference => Find(caller, reference)).ToList();
         if (records.Select(p => p.Id).Distinct().Count() != records.Count) throw new InvalidOperationException("Select each parcel once; the survivor cannot absorb itself.");
         var survivor = records[0];
         foreach (var parcel in records)
@@ -87,7 +87,7 @@ public sealed partial class ParcelService
                 Absorbed = donors.Select(p => new ParcelAssemblySource { ParcelId = p.Id, Area = p.Area, SubplotIds = p.Subplots.Select(s => s.Id).ToList() }).ToList() };
             survivor.AssemblyHistory.Add(change); candidate.Parcels.RemoveAll(p => removed.Contains(p.Id));
             // Global payment markers are retained even though the absorbed records and their local histories disappear.
-            Validate(candidate); byte[] original = JsonSerializer.SerializeToUtf8Bytes(data);
+            Validate(candidate);
             try
             {
                 void Install(int index)
@@ -101,9 +101,7 @@ public sealed partial class ParcelService
             catch (Exception ex)
             {
                 string? fault = null;
-                try { api.WorldManager.SaveGame.StoreData(DataKey, original); }
-                catch (Exception restore) { fault = "Assembly data rollback failed: " + restore.Message; rollbackFaults["world-register"] = fault; }
-                if (ex.Message.Contains("rollback failed", StringComparison.OrdinalIgnoreCase)) fault = ex.Message;
+                if (OperationRollbackException.ContainsRollback(ex)) fault = ex.Message;
                 foreach (var record in records)
                     try { protection.CheckCurrent(record); }
                     catch (Exception restore) { fault = "Assembly native rollback failed: " + restore.Message; }
@@ -116,7 +114,7 @@ public sealed partial class ParcelService
         catch (Exception ex)
         {
             return committed ? FactionOperationResult.Success("Assembly committed; inspect diagnostics for follow-up.")
-                : FactionOperationResult.Error("Assembly rejected: " + ex.Message);
+                : MutationFailure("Assembly rejected", ex);
         }
     }
 }

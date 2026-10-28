@@ -7,6 +7,7 @@ namespace FactionFramework
         public int SchemaVersion { get; set; } = 0;
         // Written in the same world-data object as founding; retained after faction deletion.
         public List<string> CompletedFoundingTransactions { get; set; } = new();
+        public EconomyWorldData Economy { get; set; } = new();
 
         [System.Text.Json.Serialization.JsonRequired]
         public List<FactionRecord> Factions { get; set; }
@@ -18,6 +19,7 @@ namespace FactionFramework
             {
                 SchemaVersion = SchemaVersion,
                 CompletedFoundingTransactions = new(CompletedFoundingTransactions),
+                Economy = Economy.Copy(),
 
                 Factions = Factions.ConvertAll(faction => faction.Copy())
             };

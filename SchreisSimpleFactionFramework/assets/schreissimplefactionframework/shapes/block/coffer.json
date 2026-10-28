@@ -1,0 +1,29 @@
+{
+  "textureWidth": 16,
+  "textureHeight": 16,
+  "textures": { "wood": "game:block/wood/planks/oak1" },
+  "elements": [
+    {
+      "name": "body", "from": [1,0,1], "to": [15,9,15],
+      "faces": {
+        "north": { "texture": "#wood", "uv": [0,0,14,9] },
+        "east": { "texture": "#wood", "uv": [0,0,14,9] },
+        "south": { "texture": "#wood", "uv": [0,0,14,9] },
+        "west": { "texture": "#wood", "uv": [0,0,14,9] },
+        "up": { "texture": "#wood", "uv": [0,0,14,14] },
+        "down": { "texture": "#wood", "uv": [0,0,14,14] }
+      }
+    },
+    {
+      "name": "lid", "from": [1,9,1], "to": [15,11,15],
+      "faces": {
+        "north": { "texture": "#wood", "uv": [0,10,14,12] },
+        "east": { "texture": "#wood", "uv": [0,10,14,12] },
+        "south": { "texture": "#wood", "uv": [0,10,14,12] },
+        "west": { "texture": "#wood", "uv": [0,10,14,12] },
+        "up": { "texture": "#wood", "uv": [0,0,14,14] },
+        "down": { "texture": "#wood", "uv": [0,0,14,14] }
+      }
+    }
+  ]
+}

@@ -15,6 +15,7 @@ public sealed class CurrencyService
     private readonly ICoreServerAPI api;
     private readonly FactionTypeService types;
     internal System.Func<string, bool>? IsExternallyReferenced { get; set; }
+    internal System.Func<CurrencyCatalogue, CurrencyCatalogue, Action, FactionOperationResult>? CommitCatalogue { get; set; }
     private CurrencyCatalogue catalogue = new();
     public bool IsLoaded { get; private set; }
     public CurrencyJournal Journal { get; }
@@ -35,10 +36,22 @@ public sealed class CurrencyService
                 if (File.Exists(Path.Combine(Vintagestory.API.Config.GamePaths.ModConfig, ConfigName)))
                     throw new InvalidOperationException("Existing currency file is empty or invalid; it was preserved.");
                 if (IsLoaded) throw new InvalidOperationException("Currency file is missing; active configuration retained.");
-                candidate = new CurrencyCatalogue();
+                candidate = new CurrencyCatalogue { SchemaVersion = 2 };
                 api.StoreModConfig(candidate, ConfigName);
             }
-            Validate(candidate); catalogue = candidate; IsLoaded = true;
+            Validate(candidate);
+            bool upgraded = candidate.SchemaVersion == 1 && (IsLoaded || CommitCatalogue == null);
+            if (upgraded) { BackupLegacyCatalogue(); candidate = CurrencyCatalogueMigration.NumericIds(candidate); }
+            CurrencyCatalogueMigration.AdvanceCounters(candidate);
+            if (IsLoaded) CurrencyCatalogueMigration.ValidateTransition(Snapshot(), candidate);
+            bool persisted = false;
+            if (CommitCatalogue != null)
+            {
+                var migration = CommitCatalogue(Snapshot(), candidate, () => { api.StoreModConfig(candidate, ConfigName); persisted = true; });
+                if (!migration.Succeeded) return migration;
+            }
+            if (upgraded && !persisted) api.StoreModConfig(candidate, ConfigName);
+            catalogue = candidate; IsLoaded = true;
             return FactionOperationResult.Success("Currency catalogue loaded.");
         }
         catch (Exception ex) { return FactionOperationResult.Error("Currency catalogue unavailable or reload rejected: " + ex.Message); }
@@ -49,13 +62,38 @@ public sealed class CurrencyService
         try
         {
             RequireLoaded(); var candidate = Snapshot(); edit(candidate); Validate(candidate);
-            api.StoreModConfig(candidate, ConfigName); catalogue = candidate;
+            CurrencyCatalogueMigration.AdvanceCounters(candidate);
+            CurrencyCatalogueMigration.ValidateTransition(Snapshot(), candidate);
+            if (CommitCatalogue != null)
+            {
+                var migration = CommitCatalogue(Snapshot(), candidate, () => api.StoreModConfig(candidate, ConfigName));
+                if (!migration.Succeeded) return migration;
+            }
+            else api.StoreModConfig(candidate, ConfigName);
+            catalogue = candidate;
             return FactionOperationResult.Success("Currency catalogue saved.");
         }
         catch (Exception ex) { return FactionOperationResult.Error("Currency change rejected: " + ex.Message); }
     }
     private void RequireLoaded()
     { if (!IsLoaded) throw new InvalidOperationException("No currency catalogue is loaded. Fix the file and run /currency reload."); }
+
+    private void BackupLegacyCatalogue()
+    {
+        string root = api.GetOrCreateDataPath("ModConfig");
+        string source = Path.Combine(root, ConfigName), backup = Path.Combine(root, "factionframework-currencies.v1-backup.json");
+        if (File.Exists(source) && !File.Exists(backup)) File.Copy(source, backup);
+    }
+    internal FactionOperationResult UpgradeCatalogueIds()
+    {
+        if (catalogue.SchemaVersion == 2) return FactionOperationResult.Success("Catalogue IDs are numeric.");
+        try
+        {
+            var migrated = CurrencyCatalogueMigration.NumericIds(Snapshot()); BackupLegacyCatalogue();
+            return Edit(candidate => { candidate.SchemaVersion = migrated.SchemaVersion; candidate.Currencies = migrated.Currencies; });
+        }
+        catch (Exception ex) { return FactionOperationResult.Error("Catalogue-ID migration rejected: " + ex.Message); }
+    }
 
     private void Validate(CurrencyCatalogue candidate)
     {
@@ -130,7 +168,7 @@ public sealed class CurrencyService
             var stack = player.InventoryManager.ActiveHotbarSlot?.Itemstack;
             if (stack?.Item == null) throw new InvalidOperationException("Hold the currency item in your active hotbar slot.");
             code = stack.Item.Code.ToString();
-            itemId = currency.AllocateItemId(code);
+            itemId = currency.AllocateItemId();
             var definition = new CurrencyItemDefinition { Id = itemId, Enabled = false, ItemCode = code };
             foreach (var attr in stack.Attributes) definition.CapturedAttributes.Add(attr.Key, CaptureAttribute(stack, attr.Key));
             var preset = candidate.FindCapturePreset(code);

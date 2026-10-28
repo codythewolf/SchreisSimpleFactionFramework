@@ -40,7 +40,7 @@ public sealed class ParcelWildernessRestartScenarios : StabilityScenarioBase,ICl
     {
         var admin=await World.JoinPlayer("WildRestAdmin");var buyer=await Ordinary("WildRestBuyer");uid=buyer.Player.PlayerUID;
         Assert.True(Currency.Edit(c=>c.Currencies["coins"]=new(){Enabled=true,DisplayName="Crowns",BaseUnitName="crown",BaseUnitPluralName="crowns",Items=[
-            new(){Id="copper",DisplayName="Copper",ItemCode="game:gear-rusty",BaseUnits=1},new(){Id="gold",DisplayName="Gold",ItemCode="game:gear-temporal",BaseUnits=20}]}).Succeeded);
+            new(){Id="1",DisplayName="Copper",ItemCode="game:gear-rusty",BaseUnits=1},new(){Id="3",DisplayName="Gold",ItemCode="game:gear-temporal",BaseUnits=20}]}).Succeeded);
         await admin.Say("/parcel wilderness fees coins 3 2");await admin.Say("/parcel wilderness requirement game:ingot-copper 1 consume");await admin.Say("/parcel wilderness enable true");
         var slots=buyer.Player.InventoryManager.GetOwnInventory(GlobalConstants.hotBarInvClassName)!;slots[0]!.Itemstack=new ItemStack(World.Api.World.GetItem(new AssetLocation("game:gear-temporal")),1);slots[0]!.MarkDirty();
         slots[1]!.Itemstack=new ItemStack(World.Api.World.GetItem(new AssetLocation("game:ingot-copper")),1);slots[1]!.MarkDirty();

@@ -25,16 +25,18 @@ Disabled offers retain their configured terms. Currency deletion is blocked whil
 ## Buyer commands
 
 ```text
-/parcel buy <parcel>
-/parcel buy <parcel> faction <factionNameOrId>
+/parcel buy <parcel> [inventory | ledger <sourceLedger>]
+/parcel buy <parcel> faction <factionNameOrId> [inventory | ledger <sourceLedger>]
 /parcel buy confirm <token>
 ```
 
-Omitting the faction option purchases for the invoking player. Faction purchases require its Leader or a server administrator; members with parcel management permissions cannot purchase on its behalf. The invoker pays from their own inventory. Factions pending dissolution or leadership recovery cannot receive purchases. Other-player gifting and treasury funding are later transfer cases.
+Omitting the faction option purchases for the invoking player. Faction purchases require its Leader or a server administrator; members with parcel management permissions cannot purchase on its behalf. Currency is paid from carried inventory unless `ledger <sourceLedger>` is explicitly selected. The selected ledger requires owner/server administrator authority or direct `LedgerPay` permission, rechecked at confirmation. A faction ledger may fund a personal acquisition. Item requirements always use the invoker's carried inventory. There is no fallback between sources. Factions pending dissolution or leadership recovery cannot receive purchases. To give an already-owned parcel to another player or faction, use the implemented [gift workflow](PARCEL_GIFTS.md). Ledger funding uses durable reservations and evidence-based reconciliation as described in [sale/payment recovery](PARCEL_SALES_LEDGER.md). Existing player-owned listings use the separate [sale/credit workflow](PARCEL_SALES_LEDGER.md) through the same `/parcel buy` command.
 
 Preview checks availability, protection, retained/consumed items, affordability and space for change without changing inventory or ownership. It identifies the recipient, named currency cost, equivalent denomination breakdown, actual value to deduct, change value, item requirements and the recipient's default policy. Equivalent coin text describes the value, not a requirement to pay with those exact coins.
 
 Confirm within 60 real seconds using the same player. Only the latest preview for that buyer is retained; disconnect/restart clears previews. Confirmation rechecks offer/parcel data, currency catalogue, faction authority/leadership, default policy, inventory and protection. Changed terms, lost authority, expired/replayed tokens, insufficient inventory or a competing purchase reject. Inventory may change between preview and confirmation provided the newly prepared plan can still satisfy the current quoted terms.
+
+Parcel arguments accept `@held` for a valid held parcel document. Confirmation retains the selected stable parcel ID even if a different document is selected afterward. Unrelated recalculation of the per-player access projection does not change the quoted terms; authoritative changes, current authorization and native protection still validate.
 
 On success, the shared transfer service preserves parcel/subplot IDs, geometry, area and creation date; clears the offer and old access rules; assigns ownership; and applies the faction's copied default or owner-only fallback. Ownership history records the acting buyer, in-game date and transaction ID. The receipt reports the fee and transaction ID. Later ownership changes do not refund or replay a completed purchase.
 

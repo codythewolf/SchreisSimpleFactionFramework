@@ -211,7 +211,7 @@ public sealed class PromotionScenarios : StabilityScenarioBase
         service.Load();
         Assert.True(service.IsLoaded, service.LoadError);
         var migrated = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        Assert.Equal(6, migrated.SchemaVersion);
+        Assert.Equal(7, migrated.SchemaVersion);
         var town = Assert.Single(migrated.Factions);
         Assert.False(town.PromotionPolicy.Enabled);
         Assert.Equal("Citizen", FactionRanks.Required(town, FactionRankKind.Member).Name);

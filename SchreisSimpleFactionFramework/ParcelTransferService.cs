@@ -66,7 +66,7 @@ public sealed class ParcelAdministratorTransferService
             }
             if (values.Length is < 2 or > 3 || (values[1] == "unowned" ? values.Length != 2 : values.Length != 3))
                 throw new InvalidOperationException("Use /parcel owner <parcel> player <playerNameOrUid>, faction <factionNameOrId>, or unowned. Quote names containing spaces.");
-            var parcel = parcels.Find(values[0]);
+            var parcel = parcels.Find(caller, values[0]);
             if (parcel.IsDraft) throw new InvalidOperationException("Confirm parcel boundaries before assigning ownership.");
             if (parcels.ProtectionStatus(parcel.Id).StartsWith("blocked:", StringComparison.Ordinal))
                 throw new InvalidOperationException("Resolve blocked native protection before assignment.");

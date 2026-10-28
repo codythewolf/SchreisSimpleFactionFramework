@@ -17,7 +17,9 @@ Parcel documents are readable native parchment containing a copy of the parcel's
 /parcel rules @held <operation...>
 ```
 
-Quote names containing spaces. Select the parchment in your hotbar before using `inspect` or `@held`. The listed commands support `@held` as a parcel lookup; other parcel commands continue to use the name or ID displayed by inspection. `@held` is reserved as the held-document lookup in these commands; use a parcel's ID to address a parcel actually named `@held`.
+Quote names containing spaces. Select the parchment in your hotbar before using `inspect` or `@held`. All existing-parcel reference arguments use the same `@held` resolver: inspection, document issuance, selection, rename, rules/policy, administrator ownership, offers, sale, buy, gift, expansion selection, release/releaseall, subdivision, every assembly parcel reference, and draft discard. Current authority and the workflow's ordinary prerequisites still apply; documents cannot make a registered parcel eligible for draft discard.
+
+`@held` is reserved only in parcel-reference positions; use a parcel's ID to address a parcel actually named `@held`. New parcel names, new subdivision/rename names, faction/player recipients, subplot IDs, offer IDs and confirmation tokens are ordinary values. Missing, malformed, foreign-world or deleted-parcel references reject without falling back to a parcel literally named `@held`. Surviving outdated references remain usable subject to current authorization. Preview captures a stable parcel ID, so selecting a different held item before confirmation never retargets it.
 
 Owners, the current faction Leader and server administrators can issue copies. Other faction members need an explicit `IssueDocuments` management grant on the parcel. It uses the existing exact-rank or minimum-rank conditions, requires direct full membership in the owning faction, and cannot be obtained through inherited membership, associations or individual-player interaction rules. Copied faction policies can include the grant. For example:
 

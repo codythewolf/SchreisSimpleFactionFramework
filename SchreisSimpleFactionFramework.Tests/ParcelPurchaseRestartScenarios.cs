@@ -44,8 +44,8 @@ public sealed class ParcelPurchaseRestartScenarios : StabilityScenarioBase,IClas
     {
         var admin=await World.JoinPlayer("BuyRestAdmin");var buyer=await Ordinary("BuyRestBuyer");buyerUid=buyer.Player.PlayerUID;
         var configured=Currency.Edit(c=>c.Currencies["coins"]=new() {Enabled=true,DisplayName="Crowns",BaseUnitName="crown",BaseUnitPluralName="crowns",Items=[
-            new() {Id="copper",DisplayName="Copper Coin",PluralDisplayName="Copper Coins",ItemCode="game:gear-rusty",BaseUnits=1},
-            new() {Id="gold",DisplayName="Gold Coin",PluralDisplayName="Gold Coins",ItemCode="game:gear-temporal",BaseUnits=20}]});Assert.True(configured.Succeeded,configured.Message);
+            new() {Id="1",DisplayName="Copper Coin",PluralDisplayName="Copper Coins",ItemCode="game:gear-rusty",BaseUnits=1},
+            new() {Id="3",DisplayName="Gold Coin",PluralDisplayName="Gold Coins",ItemCode="game:gear-temporal",BaseUnits=20}]});Assert.True(configured.Succeeded,configured.Message);
         Assert.True(Parcels.Register(Owned,"Purchased",0,[ParcelSubplot.Between(100,100,102,102)],"test-admin").Succeeded);
         Assert.True(Parcels.Register(Offered,"Still Listed",0,[ParcelSubplot.Between(110,100,112,102)],"test-admin").Succeeded);
         await admin.Say($"/parcel offer {Owned} price coins 14");await admin.Say($"/parcel offer {Owned} enable true");await admin.Say($"/parcel offer {Offered} price coins 7");await admin.Say($"/parcel offer {Offered} enable true");

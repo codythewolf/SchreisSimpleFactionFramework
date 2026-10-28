@@ -14,7 +14,8 @@ public sealed partial class ParcelBoundaryService : IDisposable
     private readonly ICoreServerAPI api;
     private readonly ParcelService parcels;
     private readonly CurrencyService currency;
-    private readonly ParcelWildernessService fees;
+    private readonly ParcelPaymentService payments;
+    private readonly ParcelFeePolicyService fees;
     private readonly Func<DateTimeOffset> now;
     private sealed class Temporary
     {
@@ -28,7 +29,7 @@ public sealed partial class ParcelBoundaryService : IDisposable
             var plot = ParcelSubplot.Between(Start.X, Start.Z, End.X, End.Z); plot.Id = Id; return plot;
         }
     }
-    private sealed record ExpansionQuote(string Token, string Parcel, string Selection, string Config, string Currency, DateTimeOffset Expires);
+    private sealed record ExpansionQuote(string Token, string Parcel, string Selection, string Config, string Currency, DateTimeOffset Expires, string? Source);
     private sealed class Selection
     {
         public string ParcelId = "";
@@ -44,8 +45,8 @@ public sealed partial class ParcelBoundaryService : IDisposable
     private readonly Dictionary<string, WholeReleaseQuote> wholeReleases = new();
     public ParcelBoundaryService(ICoreServerAPI api, ParcelService parcels, CurrencyService currency, ParcelPurchaseService purchases, Func<DateTimeOffset>? now = null)
     {
-        this.api = api; this.parcels = parcels; this.currency = currency; this.now = now ?? (() => DateTimeOffset.UtcNow);
-        fees = new(api, parcels, currency, purchases, now, ConfigName, "Parcel expansion", "expansion");
+        this.api = api; this.parcels = parcels; this.currency = currency; payments = purchases.Payments; this.now = now ?? (() => DateTimeOffset.UtcNow);
+        fees = new(api, parcels, currency, ConfigName, "Parcel expansion", "expansion");
     }
     public FactionOperationResult Load() => fees.Load();
     public ParcelWildernessConfig Snapshot() => fees.Snapshot();
@@ -98,24 +99,25 @@ public sealed partial class ParcelBoundaryService : IDisposable
                     if (s.Plots.Count > 0) try { parcels.ValidateExpansion(caller, s.ParcelId, s.Plots); var c = fees.Snapshot().Cost(s.Area); info += "\nCurrency fee: " + (c == null ? "none" : currency.FormatAmount(c.CurrencyId, c.BaseUnits)); }
                         catch (Exception ex) { info += "\nNot currently expandable: " + ex.Message; }
                     return FactionOperationResult.Success(info);
-                case "preview" when p.Length == 1:
+                case "preview" when p.Length == 1 || p.Length == 2 && p[1] == "inventory" || p.Length == 3 && p[1] == "ledger":
                     if (s.Temporary != null) throw new InvalidOperationException("Add or discard pending corners first.");
-                    parcel = parcels.ValidateExpansion(caller, s.ParcelId, s.Plots); var prepared = fees.PrepareFees(player, s.Area);
-                    string token = Guid.NewGuid().ToString("N"); s.Quote = new(token, ParcelService.Fingerprint(parcel), Basis(s), fees.Fingerprint, currency.Fingerprint, now().AddSeconds(60));
+                    parcel = parcels.ValidateExpansion(caller, s.ParcelId, s.Plots);
+                    var source = payments.Source(caller, p.Length == 3 ? p[2] : null, fees.Snapshot().Cost(s.Area)); var prepared = fees.PrepareFees(player, s.Area, source != null);
+                    string token = Guid.NewGuid().ToString("N"); s.Quote = new(token, ParcelService.Fingerprint(parcel), Basis(s), fees.Fingerprint, currency.Fingerprint, now().AddSeconds(60), source);
                     string amount = prepared.Cost == null ? "no currency charge" : currency.FormatAmount(prepared.Cost.CurrencyId, prepared.Cost.BaseUnits);
                     string payment = prepared.Payment == null ? "" : $"\nDeduct value: {currency.FormatAmount(prepared.Cost!.CurrencyId, prepared.Payment.Paid)}; change value: {currency.FormatAmount(prepared.Cost.CurrencyId, prepared.Payment.Change)}.";
                     return FactionOperationResult.Success($"Expansion preview: '{parcel.Name}' (ID={parcel.Id})\nCurrent area: {parcel.Area} | New blocks: {s.Area} | Resulting area: {checked(parcel.Area + s.Area)} square blocks\n"
                         + string.Join("\n", s.Plots.Select(plot => $"{plot.Id}: {Bounds(plot, parcel.DimensionId)} - {plot.Area} square blocks"))
-                        + "\n" + fees.Description() + "\nTotal currency fee: " + amount + payment
-                        + "\nFixed items/base fee charged once for this batch, from your own inventory. Ownership and applied rules stay unchanged.\nConfirm within 60 seconds:\n/parcel expand confirm " + token);
+                        + "\nPayment source: " + payments.Describe(caller, source) + "\n" + fees.Description() + "\nTotal currency fee: " + amount + payment
+                        + "\nFixed items come from carried inventory; the currency fee uses the selected source. Charged once for this batch. Ownership and applied rules stay unchanged.\nConfirm within 60 seconds:\n/parcel expand confirm " + token);
                 case "confirm" when p.Length == 2:
                     var quote = s.Quote ?? throw new InvalidOperationException("Request a new expansion preview."); s.Quote = null;
                     if (quote.Token != p[1] || quote.Expires <= now() || quote.Parcel != ParcelService.Fingerprint(parcel)
                         || quote.Selection != Basis(s) || quote.Config != fees.Fingerprint || quote.Currency != currency.Fingerprint || s.Temporary != null)
                         throw new InvalidOperationException("Expansion preview expired or parcel, selection, fees or currency changed.");
-                    parcels.ValidateExpansion(caller, s.ParcelId, s.Plots); var current = fees.PrepareFees(player, s.Area);
-                    var result = currency.Journal.Execute(quote.Token, "expansion", quote.Token, player, null, current.Cost, current.Plan,
-                        () => parcels.CommitBoundaries(caller, s.ParcelId, quote.Parcel, s.Plots, null, quote.Token));
+                    parcels.ValidateExpansion(caller, s.ParcelId, s.Plots); payments.Source(caller, quote.Source, fees.Snapshot().Cost(s.Area)); var current = fees.PrepareFees(player, s.Area, quote.Source != null);
+                    var result = payments.Execute(caller, quote.Source, quote.Token, "expansion", s.ParcelId, current.Cost, current.Plan,
+                        () => parcels.CommitBoundaries(caller, s.ParcelId, quote.Parcel, s.Plots, null, quote.Token), recipientOwner: parcel.OwnerKind + ":" + parcel.OwnerId);
                     if (!result.Succeeded) return result;
                     selections.Remove(player.PlayerUID);
                     return FactionOperationResult.Success(result.Message + "\nServer expansion fee: " + (current.Cost == null ? "no currency charge" : currency.FormatAmount(current.Cost.CurrencyId, current.Cost.BaseUnits))
@@ -186,10 +188,10 @@ public sealed partial class ParcelBoundaryService : IDisposable
             root.BeginSubCommand(command).WithDescription("Parcel " + command + "; quote names containing spaces.")
                 .WithArgs(new FactionQuotedOptionsParser("operation"))
                 .HandleWith(args => { var result = command == "expansion" ? Configure(args.Caller, (string[])args[0]) : command == "expand" ? Expand(args.Caller, (string[])args[0]) : command == "releaseall" ? ReleaseAll(args.Caller, (string[])args[0]) : command == "subdivide" ? Subdivide(args.Caller, (string[])args[0]) : command == "assemble" ? Assemble(args.Caller, (string[])args[0]) : Release(args.Caller, (string[])args[0]);
-                    return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message); }).EndSubCommand();
+                    return result.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(result.Message)) : TextCommandResult.Error(NativeChatText.Escape(result.Message)); }).EndSubCommand();
         }
         api.Event.PlayerDisconnect += OnDisconnect;
     }
     private void OnDisconnect(IServerPlayer player) { selections.Remove(player.PlayerUID); releases.Remove(player.PlayerUID); wholeReleases.Remove(player.PlayerUID); subdivisions.Remove(player.PlayerUID); assemblies.Remove(player.PlayerUID); }
-    public void Dispose() { api.Event.PlayerDisconnect -= OnDisconnect; selections.Clear(); releases.Clear(); wholeReleases.Clear(); subdivisions.Clear(); assemblies.Clear(); fees.Dispose(); }
+    public void Dispose() { api.Event.PlayerDisconnect -= OnDisconnect; selections.Clear(); releases.Clear(); wholeReleases.Clear(); subdivisions.Clear(); assemblies.Clear(); }
 }

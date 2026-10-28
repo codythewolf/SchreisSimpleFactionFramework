@@ -27,8 +27,8 @@ public sealed class ParcelWholeReleaseScenarios : StabilityScenarioBase
     {
         var admin=await World.JoinPlayer("BoundAdmin");
         var result=Currency.Edit(c=>c.Currencies["coins"]=new() {DisplayName="Crowns",Enabled=true,BaseUnitName="crown",BaseUnitPluralName="crowns",Items=[
-            new(){Id="copper",DisplayName="Copper Coin",PluralDisplayName="Copper Coins",ItemCode="game:gear-rusty",BaseUnits=1},
-            new(){Id="gold",DisplayName="Gold Coin",PluralDisplayName="Gold Coins",ItemCode="game:gear-temporal",BaseUnits=20}]});Assert.True(result.Succeeded,result.Message);
+            new(){Id="1",DisplayName="Copper Coin",PluralDisplayName="Copper Coins",ItemCode="game:gear-rusty",BaseUnits=1},
+            new(){Id="3",DisplayName="Gold Coin",PluralDisplayName="Gold Coins",ItemCode="game:gear-temporal",BaseUnits=20}]});Assert.True(result.Succeeded,result.Message);
         await admin.Say($"/parcel wilderness fees coins {fixedFee} {perBlock}");
         if(token)await admin.Say("/parcel wilderness requirement game:ingot-copper 1 consume");
         await admin.Say("/parcel wilderness enable true");Assert.True(Mod.Wilderness!.Snapshot().Enabled);return admin;
@@ -153,7 +153,7 @@ public sealed class ParcelWholeReleaseScenarios : StabilityScenarioBase
         var wrapper=new RemovalFaults(World.Api.World.Claims);var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();
         using var service=new ParcelBoundaryService(World.Api,isolated,Currency,new ParcelPurchaseService(World.Api,isolated,Mod.Factions!,Currency));string token=Preview(owner,service,id);
         wrapper.Failure=3;wrapper.FailRestore=true;Assert.False(service.ReleaseAll(CallerFor(owner),["confirm",token]).Succeeded);
-        Assert.Single(isolated.Snapshot().Parcels);Assert.Throws<InvalidOperationException>(()=>isolated.EnsurePurchaseReady());Assert.False(service.ReleaseAll(CallerFor(owner),[id]).Succeeded);
+        Assert.Single(isolated.Snapshot().Parcels);Assert.Throws<RecoveryRequiredException>(()=>isolated.EnsurePurchaseReady());Assert.False(service.ReleaseAll(CallerFor(owner),[id]).Succeeded);
         owner.Player.WorldData.CurrentGameMode=EnumGameMode.Survival;string claimant="";Assert.Equal(EnumWorldAccessResponse.LandClaimed,isolated.CheckOwnerAccess(owner.Player,new BlockSelection{Position=new BlockPos(100,60,100,0)},EnumBlockAccessFlags.BuildOrBreak,ref claimant,null!,EnumWorldAccessResponse.Granted));
         wrapper.FailRestore=false;World.Api.World.Claims.Add(new ParcelNativeProtection(World.Api,World.Api.World.Claims).Project(Parcels.Find(id)));Good(Parcels.ReconcileProtection());NoEngineErrors();
     }

@@ -29,7 +29,7 @@ For example, acquisition can require one claim token plus 50 coins plus two coin
 /parcel expansion enable true
 ```
 
-Fixed items and the fixed currency component apply **once per confirmed batch**, irrespective of its subplot count. Only newly added area incurs the area charge. `free` removes currency costs but retains item requirements. Retained items cannot also pay currency fees. Fees use the invoker's carried hotbar/bag storage, are consumed as server fees, and use existing denomination/change handling. No treasury is introduced.
+Fixed items and the fixed currency component apply **once per confirmed batch**, irrespective of its subplot count. Only newly added area incurs the area charge. `free` removes currency costs but retains item requirements. Retained items cannot also pay currency fees. Item requirements use carried hotbar/bag storage. Currency defaults to carried inventory or uses an explicitly selected authorized ledger with `/parcel expand preview ledger <sourceLedger>`. Currency is consumed as a server fee with existing denomination/change handling; funds are not mixed across sources. Confirmation rechecks `LedgerPay` authority and funds. Ledger reservation and recovery follow [parcel payment recovery](PARCEL_SALES_LEDGER.md).
 
 ## Expand an owned parcel
 
@@ -41,7 +41,7 @@ Fixed items and the fixed currency component apply **once per confirmed batch**,
 /parcel expand info
 /parcel expand remove <selectedNewSubplotId>
 /parcel expand discard
-/parcel expand preview
+/parcel expand preview [inventory | ledger <sourceLedger>]
 /parcel expand confirm <token>
 /parcel expand cancel
 ```

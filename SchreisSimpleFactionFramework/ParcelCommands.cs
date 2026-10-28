@@ -7,7 +7,7 @@ using Vintagestory.API.Server;
 
 namespace FactionFramework;
 
-public sealed class ParcelCommands : IDisposable
+public sealed partial class ParcelCommands : IDisposable
 {
     private sealed class TemporarySubplot
     {
@@ -33,9 +33,10 @@ public sealed class ParcelCommands : IDisposable
     private readonly ParcelPurchaseService? purchases;
     private readonly ParcelSaleService? sales;
     private readonly ParcelDocumentService? documents;
+    private readonly ParcelProtectionRepairService repairs;
     private readonly Dictionary<string, Workspace> workspaces = new();
-    public ParcelCommands(ICoreServerAPI api, ParcelService parcels, ParcelAdministratorTransferService? ownership = null, ParcelPurchaseService? purchases = null, ParcelSaleService? sales = null, ParcelDocumentService? documents = null) { this.api = api; this.parcels = parcels; this.ownership = ownership; this.purchases = purchases; this.sales = sales; this.documents = documents; }
-    private string Reference(Caller caller, string value) => documents?.Resolve(caller, value) ?? value;
+    public ParcelCommands(ICoreServerAPI api, ParcelService parcels, ParcelAdministratorTransferService? ownership = null, ParcelPurchaseService? purchases = null, ParcelSaleService? sales = null, ParcelDocumentService? documents = null) { this.api = api; this.parcels = parcels; this.ownership = ownership; this.purchases = purchases; this.sales = sales; this.documents = documents; repairs = new(api, parcels); }
+    private string Reference(Caller caller, string value) => parcels.ResolveReference(caller, value);
     public void Register()
     {
         var root = api.ChatCommands.Create("parcel").WithDescription("Parcel records, native protection and subplot creation.").RequiresPrivilege(Privilege.chat);
@@ -45,7 +46,22 @@ public sealed class ParcelCommands : IDisposable
         Add("history", "Inspect parcel registration and ownership changes.", false, "parcel");
         Add("here", "Inspect the parcel at your feet.", false);
         Add("sync", "Verify native parcel protection and migrate unlinked parcel records.", true);
+        Add("repairhistory", "Inspect the latest 20 protection repair audit entries; accepts a released parcel's stable ID.", true, "parcel");
+        root.BeginSubCommand("repair").WithDescription("Preview and confirm restoring a missing native claim without replacing existing claims.")
+            .RequiresPrivilege(Privilege.controlserver).WithArgs(new FactionQuotedOptionsParser("parcel / confirm token"))
+            .HandleWith(args =>
+            {
+                var result = repairs.Handle(args.Caller, (string[])args[0]);
+                return result.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(result.Message)) : TextCommandResult.Error(NativeChatText.Escape(result.Message));
+            }).EndSubCommand();
         Add("select", "Select a parcel for adding subplots; clears your temporary subplot.", true, "parcel");
+        root.BeginSubCommand("discard").WithDescription("Preview and confirm deleting an empty unowned draft.")
+            .RequiresPrivilege(Privilege.controlserver).WithArgs(new FactionQuotedOptionsParser("draft / confirm token"))
+            .HandleWith(args =>
+            {
+                var result = Discard(args.Caller, (string[])args[0]);
+                return result.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(result.Message)) : TextCommandResult.Error(NativeChatText.Escape(result.Message));
+            }).EndSubCommand();
         root.BeginSubCommand("create").WithDescription("Create and select an unowned parcel; omit the name to generate one.")
             .RequiresPrivilege(Privilege.controlserver)
             .WithArgs(new FactionQuotedArgumentParser("name", mandatory: false))
@@ -69,7 +85,7 @@ public sealed class ParcelCommands : IDisposable
             .HandleWith(args =>
             {
                 var result = ownership?.Handle(args.Caller, (string[])args[0]) ?? FactionOperationResult.Error("Ownership service unavailable.");
-                return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
+                return result.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(result.Message)) : TextCommandResult.Error(NativeChatText.Escape(result.Message));
             }).EndSubCommand();
         foreach (string operation in new[] { "policy", "rules" })
         {
@@ -86,7 +102,7 @@ public sealed class ParcelCommands : IDisposable
                             : parcels.ParcelRulesCommand(args.Caller, reference, (string[])args[1]);
                     }
                     catch (Exception ex) { result = FactionOperationResult.Error(ex.Message); }
-                    return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
+                    return result.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(result.Message)) : TextCommandResult.Error(NativeChatText.Escape(result.Message));
                 }).EndSubCommand();
         }
         root.BeginSubCommand("rename").WithDescription("Rename a parcel with owner or delegated authority.")
@@ -96,22 +112,22 @@ public sealed class ParcelCommands : IDisposable
                 FactionOperationResult result;
                 try { result = parcels.RenameParcel(args.Caller, Reference(args.Caller, (string)args[0]), (string)args[1]); }
                 catch (Exception ex) { result = FactionOperationResult.Error(ex.Message); }
-                return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
+                return result.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(result.Message)) : TextCommandResult.Error(NativeChatText.Escape(result.Message));
             }).EndSubCommand();
         root.BeginSubCommand("offer").WithDescription("Inspect or configure an unowned parcel acquisition offer.")
             .WithArgs(new FactionQuotedArgumentParser("parcel", last: false), new FactionQuotedOptionsParser("offer operation"))
             .HandleWith(args =>
             {
                 var result = purchases?.Offer(args.Caller, (string)args[0], (string[])args[1]) ?? FactionOperationResult.Error("Purchase service unavailable.");
-                return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
+                return result.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(result.Message)) : TextCommandResult.Error(NativeChatText.Escape(result.Message));
             }).EndSubCommand();
-        root.BeginSubCommand("buy").WithDescription("Preview and confirm purchasing an administrator-listed unowned parcel.")
-            .WithArgs(new FactionQuotedOptionsParser("parcel [faction name] / confirm token"))
+        root.BeginSubCommand("buy").WithDescription("Preview and confirm a listed parcel purchase using inventory or an authorized ledger.")
+            .WithArgs(new FactionQuotedOptionsParser("parcel [faction name] [inventory / ledger source] / confirm token"))
             .HandleWith(args =>
             {
                 var values = (string[])args[0];
-                var result = sales?.HandlesBuy(values) == true ? sales.Buy(args.Caller, values) : purchases?.Buy(args.Caller, values) ?? FactionOperationResult.Error("Purchase service unavailable.");
-                return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
+                var result = sales?.HandlesBuy(args.Caller, values) == true ? sales.Buy(args.Caller, values) : purchases?.Buy(args.Caller, values) ?? FactionOperationResult.Error("Purchase service unavailable.");
+                return result.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(result.Message)) : TextCommandResult.Error(NativeChatText.Escape(result.Message));
             }).EndSubCommand();
         api.Event.PlayerDisconnect += OnPlayerDisconnect;
         void Add(string operation, string description, bool admin, params string[] names)
@@ -122,8 +138,8 @@ public sealed class ParcelCommands : IDisposable
             command.HandleWith(args => Handle(operation, args)); command.EndSubCommand();
         }
     }
-    private void OnPlayerDisconnect(IServerPlayer player) { workspaces.Remove(player.PlayerUID); ownership?.Forget(player.PlayerUID); purchases?.Forget(player.PlayerUID); }
-    public void Dispose() { api.Event.PlayerDisconnect -= OnPlayerDisconnect; workspaces.Clear(); }
+    private void OnPlayerDisconnect(IServerPlayer player) { workspaces.Remove(player.PlayerUID); discards.Remove(player.PlayerUID); repairs.Forget(player.PlayerUID); ownership?.Forget(player.PlayerUID); purchases?.Forget(player.PlayerUID); }
+    public void Dispose() { api.Event.PlayerDisconnect -= OnPlayerDisconnect; workspaces.Clear(); discards.Clear(); repairs.Clear(); }
     private Vec3i RelativePosition(int x, int z) => new BlockPos(x, 0, z, 0).ToLocalPosition(api);
     private string Coordinates(BlockPos position)
     {
@@ -174,6 +190,11 @@ public sealed class ParcelCommands : IDisposable
             string message;
             switch (operation)
             {
+                case "repairhistory":
+                    var repairsHistory = parcels.ProtectionRepairHistory(args.Caller, (string)args[0]);
+                    string auditText = repairsHistory.Count == 0 ? "No protection repairs recorded for this parcel."
+                        : "Protection repair audit (latest 20):\n" + string.Join("\n", repairsHistory.TakeLast(20).Reverse().Select(e => $"{e.Id} | Parcel: {e.ParcelId} | Actor: {e.ActorUid} | UTC: {e.CompletedUtc} | In-game day: {e.GameTotalDays:0.###}"));
+                    return TextCommandResult.Success(NativeChatText.Escape(auditText));
                 case "sync":
                     var sync = parcels.ReconcileProtection();
                     return sync.Succeeded ? TextCommandResult.Success(sync.Message) : TextCommandResult.Error(sync.Message);

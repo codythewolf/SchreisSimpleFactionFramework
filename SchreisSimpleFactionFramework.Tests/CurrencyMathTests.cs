@@ -70,15 +70,15 @@ public sealed class CurrencyMathTests
     }
 
     [Fact]
-    public void ReadableEntrySequenceSurvivesDeletionAndRecoversExistingSuffixes()
+    public void NumericEntrySequenceSurvivesSerializationAndDeletion()
     {
         var currency = new CurrencyDefinition();
-        Assert.Equal("game:gear-rusty_1", currency.AllocateItemId("game:gear-rusty"));
-        Assert.Equal("game:gear-temporal_2", currency.AllocateItemId("game:gear-temporal"));
+        Assert.Equal("1", currency.AllocateItemId());
+        Assert.Equal("2", currency.AllocateItemId());
         var restored = System.Text.Json.JsonSerializer.Deserialize<CurrencyDefinition>(System.Text.Json.JsonSerializer.Serialize(currency))!;
-        Assert.Equal("game:gear-rusty_3", restored.AllocateItemId("game:gear-rusty"));
-        var imported = new CurrencyDefinition { Items = [new() { Id = "coinage:coin-copper-lg_12" }] };
-        Assert.Equal("coinage:coin-silver-lg_13", imported.AllocateItemId("coinage:coin-silver-lg"));
+        Assert.Equal("3", restored.AllocateItemId());
+        var imported = new CurrencyDefinition { Items = [new() { Id = "12" }] };
+        Assert.Equal("13", imported.AllocateItemId());
     }
 
     [Fact]

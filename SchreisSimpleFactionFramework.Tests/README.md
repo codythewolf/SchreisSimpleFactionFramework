@@ -272,3 +272,57 @@ The currency suite adds 23 cases (12 fast checks and eleven Atlas scenarios/stag
 Run the entire `CurrencyRestartScenarios` class, in order; its second stage requires its first stage's saved world. Test fixtures and journal files are isolated from live game data. See the production project's `CURRENCY.md` for setup, command syntax and recovery limitations.
 
 Capture now omits the entry-ID argument. Dedicated checks verify automatic unique IDs, quoted display names, failure/duplicate rejection without replacing entries, reload persistence and legacy entry-ID compatibility.
+
+
+## Coordinated review regressions (2026-10-26)
+
+`ReviewBatchTests`, `ReviewBatchScenarios`, the workflow/caller partial files, and `ReviewBatchDraftRestartScenarios` add 24 checks: three fast unit tests and 21 Atlas scenarios/stages. Run them with:
+
+```powershell
+.\Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~ReviewBatch'
+```
+
+Coverage includes:
+
+- Exact-search budget exhaustion with both an impossible exact amount and an exact solution beyond the budget; highest-first deduction/change remains bounded and conserves value.
+- Typed rollback classification through exception wrappers, misleading message text, and actual native rollback quarantine.
+- Unowned Use/BuildOrBreak denial despite permissive/missing native claims, preserving traversal, wilderness, native creative bypass and prior protection denials.
+- Missing-identity ledger denial through the service and command API, participant/administrator visibility and journal-only fallback privacy.
+- Actual payer disconnect/reconnect cancelling old payment previews, fresh confirmation, participant binding and single use.
+- Unchanged stack identity, validation failures before writes, partial slot setter failures before/after accepting a stack, unknown-image preservation, durable review and blocked replay.
+- Parcel before/after-write restoration, uncertain restoration blocking writes, offer edits, initial native-link compensation, and draft discard restoration with retained global financial markers.
+- Real founding commands with known and uncertain faction stores; corresponding refund/group cleanup or retained deduction/group; unavailable evidence, rolled-back/completed contradictions and advanced receipts without proof.
+- Document and item-promotion uncertain outcomes recorded as durable `inventoryreview` entries rather than independent refunds/overwrites.
+- Shared held references across purchase/sale/gift/ownership/expansion/release/subdivision/assembly paths, literal new names, no fallback for invalid held documents and stable target IDs after switching documents.
+- An unrelated full-member access refresh preserving an otherwise unchanged ownership preview.
+- Administrator-only draft deletion, caller-bound/stale confirmations, unexpected native links, selection cleanup, reusable names and actual server restart persistence.
+
+Six existing failure-path assertions now require `RecoveryRequiredException` explicitly instead of the old exact `InvalidOperationException` type. They still check the same quarantine, access-denial, inventory and recovery outcomes.
+
+Final executed result counts are recorded in the production project's `PARCEL_MILESTONE_REVIEW.md`. Fault-injection cases intentionally produce diagnostic errors; fixtures and native mutations stay within isolated Atlas worlds. The established manual multiplayer/visual beta deferrals remain unchanged.
+
+
+## Economy milestone
+
+`EconomyTests`, the `EconomyScenarios` partials and `EconomyRestartScenarios` cover stored ledgers, independent permissions, attribute preservation, offline payments, all faction-disposal modes, explicit administration, catalogue migration, failure/recovery and concurrency. Coffer scenarios drive the actual server block handlers and capture private network snapshots, checking cursor/shift transfers, stale requests, large stack boundaries, local protection and assigned-block relocation/invalidation. Restart stages boot again with saved player/world/journal data and verify balances, placed and carried reservations, and interrupted journal finalization without replay.
+
+Run `./Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~Economy'`. These tests do not render the client GUI or replace manual survival/multiplayer beta checks. Fault injection deliberately emits diagnostics in isolated worlds. See the production project's `ECONOMY.md` and `FEATURE_STATUS.md` for scope and executed results.
+
+
+## Numeric catalogue IDs and inspection
+
+`CurrencyCatalogueMigrationTests` covers structured inspection, selective attribute details, schema2 numeric-ID validation, suffix collisions and stable counters. `CurrencyNumericRestartScenarios` boots a saved schema1 catalogue/world again and verifies that frozen holdings, templates/group IDs, Coffer assignment, pending inventory recovery, historical IDs and a dissolution approval survive ID remapping. `CurrencyScenarios.NumericIdsRemainStableAcrossMoveDeleteAndReloadAndAttributeOrderDoesNotHideDuplicates` also rejects duplicate/reused numbers and invalid reloads. `EconomyScenarios.UnknownOrMismatchedStoredDefinitionsCannotBeConvertedDuringCatalogueMigration` preserves inconsistent saved references/values for review instead of guessing conversions.
+
+Reports: `currency-numeric-final.trx`83/83 and `currency-numeric-safety.trx`19/19,84 distinct passing cases. Current fixture IDs are numeric; dedicated historical fixtures retain legacy IDs deliberately. These are targeted follow-up results, not another complete-suite run.
+
+## Missing native parcel protection repair
+
+`ParcelRepairScenarios` exercises administrator command previews/confirmation, quoted names, cross-administrator token isolation, expiry/disconnect/revoked privileges, changed geometry/leadership, native overlap and altered/duplicate links, native add/cleanup faults, known/uncertain register failures and reentrant changes. `ParcelRepairAuditTests` verifies compatibility with old registers and rejects invalid audit records. `ParcelRepairRestartScenarios` restarts an actual Atlas server to verify restored claims and audit persistence, then releases the parcel and verifies that the audit remains without archived parcel geometry.
+
+Run `./Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~ParcelRepair'`. Worlds and fault injection are isolated; the user's test world is not modified.
+
+## Ledger-funded parcel payments
+
+`ParcelPaymentScenarios` covers explicit inventory/ledger source selection without fallback, faction funding of personal ownership, revoked direct payment permissions, carried requirements with ledger-funded wilderness/expansion fees, player/faction sale proceeds, offline recipients, known/unknown reservation recovery, actual quoted commands and a failed payout-status write without duplicate credit. `ParcelPaymentRestartScenarios` restarts the real server with a reserved committed purchase and an already-delivered seller credit missing its parcel status marker; both reconcile once. `ParcelPaymentTests` validates register compatibility, exclusive reservations, debit consistency and legacy-credit defaults.
+
+`ParcelSaleScenarios` and `ParcelSaleRestartScenarios` explicitly retain the legacy inventory-credit delivery fixture. They verify old pending payouts, capacity rejection, receipts and actual restart replay; new command-created sales use ledger delivery. Run `./Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~ParcelPayment|FullyQualifiedName~ParcelSale'`.

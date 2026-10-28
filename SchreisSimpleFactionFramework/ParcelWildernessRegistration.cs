@@ -52,7 +52,7 @@ public sealed partial class ParcelService
         catch (Exception ex)
         {
             if (IsLoaded && data.CompletedPurchaseTransactionIds.Contains(transactionId)) return FactionOperationResult.Success("Wilderness ownership committed; inspect transaction diagnostics.");
-            return FactionOperationResult.Error("Wilderness registration rejected: " + ex.Message);
+            return MutationFailure("Wilderness registration rejected", ex);
         }
     }
 }

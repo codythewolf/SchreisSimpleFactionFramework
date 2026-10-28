@@ -13,11 +13,13 @@ public sealed class CurrencyCredit
     [JsonRequired] public string ListingId { get; set; } = "";
     [JsonRequired] public string BuyerUid { get; set; } = "";
     [JsonRequired] public string RecipientUid { get; set; } = "";
+    public string RecipientKind { get; set; } = "player";
     [JsonRequired] public string CurrencyTag { get; set; } = "";
     [JsonRequired] public long BaseUnits { get; set; }
     [JsonRequired] public string CurrencySnapshot { get; set; } = "";
     [JsonRequired] public string CreatedUtc { get; set; } = "";
     [JsonRequired] public string PayoutState { get; set; } = "pending";
+    public string Delivery { get; set; } = "inventory";
     public string? PayoutId { get; set; }
     public string? PaidUtc { get; set; }
     public string LastMessage { get; set; } = "";
@@ -25,7 +27,7 @@ public sealed class CurrencyCredit
     {
         if (!Guid.TryParseExact(Id,"N",out _) || !Guid.TryParseExact(ParcelId,"N",out _) || !Guid.TryParseExact(ListingId,"N",out _)
             || string.IsNullOrWhiteSpace(BuyerUid) || string.IsNullOrWhiteSpace(RecipientUid) || BuyerUid==RecipientUid
-            || !CurrencyCatalogue.IsId(CurrencyTag) || BaseUnits<1 || BaseUnits>CurrencyMath.MaxValue
+            || RecipientKind is not ("player" or "faction") || RecipientKind=="faction" && !Guid.TryParseExact(RecipientUid,"N",out _) || RecipientKind=="faction" && Delivery!="ledger" || Delivery is not ("inventory" or "ledger") || !CurrencyCatalogue.IsId(CurrencyTag) || BaseUnits<1 || BaseUnits>CurrencyMath.MaxValue
             || !DateTimeOffset.TryParse(CreatedUtc,out _) || PayoutState is not ("pending" or "paid") || LastMessage==null
             || (PayoutState=="pending" ? PayoutId!=null || PaidUtc!=null : !Guid.TryParseExact(PayoutId,"N",out _) || !DateTimeOffset.TryParse(PaidUtc,out _) || PayoutId==Id))
             throw new InvalidOperationException("Invalid currency ledger credit.");
@@ -49,10 +51,11 @@ public sealed class ParcelSaleOffer
 {
     [JsonRequired] public string Id { get; set; } = "";
     [JsonRequired] public string SellerUid { get; set; } = "";
+    public string SellerKind { get; set; } = "player";
     [JsonRequired] public CurrencyCost Price { get; set; } = new();
     public void Validate()
     {
-        if(!Guid.TryParseExact(Id,"N",out _) || string.IsNullOrWhiteSpace(SellerUid) || Price==null || !CurrencyCatalogue.IsId(Price.CurrencyId)
+        if(!Guid.TryParseExact(Id,"N",out _) || string.IsNullOrWhiteSpace(SellerUid) || SellerKind is not ("player" or "faction") || SellerKind=="faction" && !Guid.TryParseExact(SellerUid,"N",out _) || Price==null || !CurrencyCatalogue.IsId(Price.CurrencyId)
             || Price.BaseUnits<1 || Price.BaseUnits>CurrencyMath.MaxValue)throw new InvalidOperationException("Invalid player parcel sale listing.");
     }
 }
@@ -78,14 +81,7 @@ public sealed partial class ParcelService
     private void CommitLedger(ParcelWorldData candidate)
     {
         RequireLoaded();
-        Validate(candidate);byte[] original=JsonSerializer.SerializeToUtf8Bytes(data);
-        try { Store(candidate);data=candidate; }
-        catch
-        {
-            try{api.WorldManager.SaveGame.StoreData(DataKey,original);}
-            catch(Exception restore){rollbackFaults["world-register"]="Ledger rollback failed: "+restore.Message;}
-            throw;
-        }
+        Validate(candidate);Store(candidate);data=candidate;
     }
     internal FactionOperationResult SettleCredit(string id,string recipientUid,string payoutId)
     {
@@ -94,29 +90,30 @@ public sealed partial class ParcelService
             EnsurePurchaseReady();if(!Guid.TryParseExact(payoutId,"N",out _)||HasCompletedPurchaseTransaction(payoutId))throw new InvalidOperationException("Invalid or completed payout ID.");
             var candidate=Copy(data);var credit=candidate.CurrencyCredits.Single(c=>c.Id==id);
             if(credit.RecipientUid!=recipientUid || credit.PayoutState!="pending")throw new InvalidOperationException("Credit is not pending for this player.");
-            credit.PayoutState="paid";credit.PayoutId=payoutId;credit.PaidUtc=DateTimeOffset.UtcNow.ToString("O");credit.LastMessage="Paid to carried inventory.";
+            credit.PayoutState="paid";credit.PayoutId=payoutId;credit.PaidUtc=DateTimeOffset.UtcNow.ToString("O");credit.LastMessage=credit.Delivery=="ledger"?"Paid to "+credit.RecipientKind+" ledger.":"Paid to carried inventory.";
             candidate.CompletedPurchaseTransactionIds.Add(payoutId);CommitLedger(candidate);
             return FactionOperationResult.Success("Credit paid: "+id);
         }
         catch(Exception ex)
         {
             if(IsLoaded&&data.CompletedPurchaseTransactionIds.Contains(payoutId))return FactionOperationResult.Success("Credit payout committed; inspect diagnostics.");
-            return FactionOperationResult.Error("Credit payout rejected: "+ex.Message);
+            return MutationFailure("Credit payout rejected",ex);
         }
     }
     internal FactionOperationResult SetSale(Vintagestory.API.Common.Caller caller,string reference,ParcelSaleOffer? offer)
     {
         try
         {
-            var previous=Find(reference);RequireEditable(previous.Id);
-            if(previous.IsDraft||previous.OwnerKind!="player")throw new InvalidOperationException("Only registered player-owned parcels can be listed for sale.");
-            bool owner=caller.Player?.PlayerUID==previous.OwnerId;
+            var previous=Find(caller,reference);RequireEditable(previous.Id);
+            if(previous.IsDraft||previous.OwnerKind is not ("player" or "faction"))throw new InvalidOperationException("Only registered owned parcels can be listed for sale.");
+            bool owner=caller.Player?.PlayerUID==(previous.OwnerKind=="player"?previous.OwnerId:ResolveOwnerAccess("faction",previous.OwnerId));
+            if(offer!=null&&previous.OwnerKind=="faction"&&OwningFaction(previous).OwnershipTransition!=null)throw new InvalidOperationException("Resolve faction leadership recovery before listing its parcel.");
             if(!owner && !(offer==null&&caller.HasPrivilege(Vintagestory.API.Server.Privilege.controlserver)))throw new InvalidOperationException("Only the player owner can list a parcel; administrators may cancel listings.");
-            if(offer!=null){offer.Validate();if(offer.SellerUid!=previous.OwnerId)throw new InvalidOperationException("Seller ownership changed.");}
+            if(offer!=null){offer.Validate();if(offer.SellerUid!=previous.OwnerId||offer.SellerKind!=previous.OwnerKind)throw new InvalidOperationException("Seller ownership changed.");}
             var candidate=Copy(data);candidate.Parcels.Single(p=>p.Id==previous.Id).SaleOffer=Copy(offer);CommitLedger(candidate);
             api.Logger.Notification($"[FactionFramework] Player parcel sale {(offer==null?"cancelled":"listed")}: parcel={previous.Id}; actor={caller.Player?.PlayerUID??"server"}.");
             return FactionOperationResult.Success(offer==null?"Sale listing cancelled.":"Parcel listed for sale.");
         }
-        catch(Exception ex){return FactionOperationResult.Error("Sale listing unchanged: "+ex.Message);}
+        catch(Exception ex){return MutationFailure("Sale listing unchanged",ex);}
     }
 }

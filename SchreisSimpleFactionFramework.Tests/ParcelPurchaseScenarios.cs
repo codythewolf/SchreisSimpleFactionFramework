@@ -136,7 +136,7 @@ public sealed class ParcelPurchaseScenarios : StabilityScenarioBase
         await Configure();var player=await Ordinary("FaultBuyer");player.Player.WorldData.CurrentGameMode=EnumGameMode.Survival;string id=Register();
         var wrapper=new FailOnceClaims(World.Api.World.Claims);var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();isolated.Snapshot();
         wrapper.FailEveryAdd=true;var result=isolated.AddSubplot(id,ParcelSubplot.Between(103,100,103,102),"test-admin");Assert.False(result.Succeeded);
-        Assert.Throws<InvalidOperationException>(()=>isolated.EnsurePurchaseReady());Assert.StartsWith("blocked:",isolated.ProtectionStatus(id));
+        Assert.Throws<RecoveryRequiredException>(()=>isolated.EnsurePurchaseReady());Assert.StartsWith("blocked:",isolated.ProtectionStatus(id));
         var native=Assert.Single(World.Api.World.Claims.All,c=>c.Description==ParcelNativeProtection.Marker(id));string claimant="";
         var access=isolated.CheckOwnerAccess(player.Player,new BlockSelection {Position=new BlockPos(101,60,101,0)},EnumBlockAccessFlags.Use,ref claimant,native,EnumWorldAccessResponse.Granted);
         Assert.Equal(EnumWorldAccessResponse.LandClaimed,access);NoEngineErrors();

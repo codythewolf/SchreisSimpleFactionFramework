@@ -118,6 +118,8 @@ public sealed class RestartSeedFixture : IDisposable
         }
         File.Delete(Path.Combine(SeedPath, "ModConfig", "factionframework.json"));
         File.Delete(Path.Combine(SeedPath, "ModConfig", "factionframework-separation.json"));
+        File.Delete(Path.Combine(SeedPath, "ModConfig", "factionframework-economy.json"));
+        File.Delete(Path.Combine(SeedPath, "ModConfig", "factionframework-currencies.json"));
         string auditPath = Path.Combine(SeedPath, "FactionFrameworkAudit");
         if (Directory.Exists(auditPath))
             foreach (string file in Directory.GetFiles(auditPath, "audit-*.jsonl", SearchOption.AllDirectories)) File.Delete(file);
@@ -296,8 +298,9 @@ public sealed class RestartPersistenceScenarios : StabilityScenarioBase, IClassF
             Assert.True(File.Exists(source), "The engine must persist native player/group data before restart.");
             File.Copy(source, Path.Combine(RestartSeedFixture.SeedPath, "Playerdata", name), overwrite: true);
         }
-        File.Copy(Path.Combine(World.Api.GetOrCreateDataPath("ModConfig"), "factionframework.json"),
-            Path.Combine(RestartSeedFixture.SeedPath, "ModConfig", "factionframework.json"), overwrite: true);
+        foreach (string name in new[] { "factionframework.json", "factionframework-economy.json", "factionframework-currencies.json" })
+            File.Copy(Path.Combine(World.Api.GetOrCreateDataPath("ModConfig"), name),
+                Path.Combine(RestartSeedFixture.SeedPath, "ModConfig", name), overwrite: true);
     }
 }
 

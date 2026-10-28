@@ -39,7 +39,7 @@ public sealed partial class ParcelService
 {
     internal ParcelRecord BoundaryTarget(Caller caller, string reference, ParcelManagementPermission permission)
     {
-        var parcel = Find(reference);
+        var parcel = Find(caller, reference);
         if (parcel.IsDraft || parcel.OwnerKind == "unowned") throw new InvalidOperationException("Boundary management requires a registered owned parcel.");
         RequireManagement(caller, parcel, permission); RequireEditable(parcel.Id); return parcel;
     }
@@ -79,7 +79,7 @@ public sealed partial class ParcelService
         {
             if (IsLoaded && (expansion ? data.CompletedPurchaseTransactionIds.Contains(eventId) : data.Parcels.Any(p => p.BoundaryHistory.Any(e => e.Id == eventId))))
                 return FactionOperationResult.Success("Boundary change committed; inspect diagnostics for follow-up.");
-            return FactionOperationResult.Error("Parcel boundary change rejected: " + ex.Message);
+            return MutationFailure("Parcel boundary change rejected", ex);
         }
     }
 }

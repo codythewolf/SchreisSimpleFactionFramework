@@ -15,7 +15,10 @@ namespace FactionFramework
         private FactionPromotionListener? promotionListener;
         private FactionNativeGroupCommandGuard? nativeGroupCommandGuard;
         private CurrencyService? currency;
+        private CurrencyCommands? currencyCommands;
         public CurrencyService? Currencies => currency;
+        public EconomyService? Economy { get; private set; }
+        public ParcelPaymentService? ParcelPayments { get; private set; }
         private ParcelService? parcels;
         private ParcelCommands? parcelCommands;
         private CurrencyLedgerService? ledger;
@@ -33,6 +36,13 @@ namespace FactionFramework
         private long parcelRetryListener;
         public ParcelService? Parcels => parcels;
 
+        public override void Start(ICoreAPI api)
+        {
+            base.Start(api);
+            api.RegisterBlockClass("EconomyCoffer", typeof(BlockEconomyCoffer));
+            api.RegisterBlockEntityClass("EconomyCoffer", typeof(BlockEntityEconomyCoffer));
+        }
+
         public override void StartServerSide(ICoreServerAPI api)
         {
             // Loads services into mod engine
@@ -46,17 +56,25 @@ namespace FactionFramework
 
             factions = new FactionService(api, types);
             currency = new CurrencyService(api, types, factions);
+            Economy = new EconomyService(api, factions, currency);
+            currency.CommitCatalogue = Economy.ChangeCatalogue;
+            currency.Journal.EconomyActionCommitted = Economy.HasCommitted;
+            factions.CheckEconomyRemoval = Economy.CheckRemoval;
+            factions.ApplyEconomyRemoval = Economy.ApplyRemoval;
+            factions.Changed += Economy.Notify;
+            factions.InventoryJournal = currency.Journal;
             requirements.Currency = currency;
             parcels = new ParcelService(api, factions: factions);
             currency.Journal.ParcelActionCommitted = parcels.HasCompletedPurchaseTransaction;
             currency.Journal.LedgerActionCommitted = parcels.HasCompletedLedgerAction;
-            ledger = new CurrencyLedgerService(api, parcels, currency);
-            sales = new ParcelSaleService(api, parcels, factions, currency, ledger);
-            Documents = new ParcelDocumentService(api, parcels);
-            var purchaseService = new ParcelPurchaseService(api, parcels, factions, currency);
+            ParcelPayments = new ParcelPaymentService(currency, parcels, Economy);
+            ledger = new CurrencyLedgerService(api, parcels, currency, Economy);
+            sales = new ParcelSaleService(api, parcels, factions, currency, ledger, payments: ParcelPayments);
+            Documents = new ParcelDocumentService(api, parcels, currency.Journal);
+            var purchaseService = new ParcelPurchaseService(api, parcels, factions, currency, payments: ParcelPayments);
             wilderness = new ParcelWildernessService(api, parcels, currency, purchaseService);
             boundaries = new ParcelBoundaryService(api, parcels, currency, purchaseService);
-            currency.IsExternallyReferenced = tag => parcels.IsCurrencyReferenced(tag) || ledger.IsCurrencyReferenced(tag) || wilderness.IsCurrencyReferenced(tag) || boundaries.IsCurrencyReferenced(tag);
+            currency.IsExternallyReferenced = tag => parcels.IsCurrencyReferenced(tag) || ledger.IsCurrencyReferenced(tag) || wilderness.IsCurrencyReferenced(tag) || boundaries.IsCurrencyReferenced(tag) || Economy.IsCurrencyReferenced(tag);
             factions.CheckExternalRemoval = parcels.CheckFactionRemoval;
             factions.CheckExternalChanges = parcels.CheckFactionChanges;
             factions.Changed += parcels.ReconcileAtStartup;
@@ -75,7 +93,7 @@ namespace FactionFramework
             parcelClaimGuard = new ParcelNativeClaimCommandGuard(api);
             parcelClaimGuard.Register();
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, parcels.ReconcileAtStartup);
-            parcelRetryListener = api.Event.RegisterGameTickListener(_ => { if (parcels.IsLoaded) parcels.ReconcileProtection(); }, 15000);
+            parcelRetryListener = api.Event.RegisterGameTickListener(_ => { if (parcels.IsLoaded) { parcels.ReconcileProtection(); ParcelPayments?.Recover(); ledger?.ReconcileLedgerCredits(); } }, 15000);
 
             var membership = new FactionMembershipService(api, factions);
 
@@ -109,6 +127,11 @@ namespace FactionFramework
                 api,
                 factions,
                 groups);
+            Economy.RemoveFaction = removal.Remove;
+            Economy.RegisterCommands();
+            Economy.ReconcileParcelPayments = () => { var result = ParcelPayments.Recover(); ledger.ReconcileLedgerCredits(); return result.Succeeded
+                ? FactionOperationResult.Success(result.Message + "\nSeller ledger credits still pending: " + parcels.Credits().Count(c => c.Delivery == "ledger" && c.PayoutState == "pending")) : result; };
+            Economy.RegisterCofferCommands();
 
             types.Load();
             var currencyLoad = currency.Load();
@@ -121,8 +144,10 @@ namespace FactionFramework
             
             api.Event.SaveGameLoaded += factions.Load;
             api.Event.SaveGameLoaded += currency.Journal.Load;
+            api.Event.SaveGameLoaded += Economy.Initialize;
             api.Event.PlayerNowPlaying += currency.Journal.OnPlayerNowPlaying;
-            new CurrencyCommands(api, currency, types).Register();
+            currencyCommands = new CurrencyCommands(api, currency, types);
+            currencyCommands.Register();
             ledger.RegisterCommands();
             synchronization = new FactionSynchronizationService(api, factions);
             promotionListener = new FactionPromotionListener(api, factions);
@@ -225,6 +250,10 @@ namespace FactionFramework
                 serverApi.Event.SaveGameLoaded -= currency.Journal.Load;
                 serverApi.Event.PlayerNowPlaying -= currency.Journal.OnPlayerNowPlaying;
             }
+            currencyCommands?.Dispose(); currencyCommands = null;
+            if (serverApi != null && Economy != null) serverApi.Event.SaveGameLoaded -= Economy.Initialize;
+            if (factions != null && Economy != null) factions.Changed -= Economy.Notify;
+            Economy?.Dispose(); Economy = null;
             ledger?.Dispose(); ledger = null;
             sales?.Dispose(); sales = null;
             gifts?.Dispose();

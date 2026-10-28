@@ -11,7 +11,8 @@ namespace FactionFramework;
 public sealed class ParcelPurchaseService
 {
     private sealed record Quote(string PayerUid, string ParcelId, string ParcelSnapshot, string OwnerKind, string OwnerId,
-        string OwnerAccessUid, string PolicySnapshot, string CatalogueSnapshot, DateTimeOffset Expires);
+        string OwnerAccessUid, string PolicySnapshot, string CatalogueSnapshot, DateTimeOffset Expires, string? Source);
+    internal ParcelPaymentService Payments { get; }
     private readonly ICoreServerAPI api;
     private readonly ParcelService parcels;
     private readonly FactionService factions;
@@ -19,8 +20,8 @@ public sealed class ParcelPurchaseService
     private readonly ParcelTransferService transfers;
     private readonly Dictionary<string, Quote> quotes = new();
     private readonly Func<DateTimeOffset> now;
-    public ParcelPurchaseService(ICoreServerAPI api, ParcelService parcels, FactionService factions, CurrencyService currency, Func<DateTimeOffset>? now = null)
-    { this.api = api; this.parcels = parcels; this.factions = factions; this.currency = currency; transfers = new(parcels); this.now = now ?? (() => DateTimeOffset.UtcNow); }
+    public ParcelPurchaseService(ICoreServerAPI api, ParcelService parcels, FactionService factions, CurrencyService currency, Func<DateTimeOffset>? now = null, ParcelPaymentService? payments = null)
+    { this.api = api; this.parcels = parcels; this.factions = factions; this.currency = currency; transfers = new(parcels); this.now = now ?? (() => DateTimeOffset.UtcNow); Payments = payments ?? new(currency, parcels); }
     private static long Number(string value) => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long number) && number > 0 && number <= CurrencyMath.MaxValue
         ? number : throw new InvalidOperationException("Use a positive whole-number amount.");
     private void ValidateOfferAssets(ParcelPurchaseOffer offer)
@@ -46,7 +47,7 @@ public sealed class ParcelPurchaseService
     {
         try
         {
-            var parcel = parcels.Find(reference);
+            var parcel = parcels.Find(caller, reference);
             if (p.Length == 1 && p[0] == "info") return FactionOperationResult.Success(DescribeOffer(parcel));
             if (!caller.HasPrivilege(Privilege.controlserver)) throw new InvalidOperationException("Only server administrators can configure unowned-parcel offers.");
             FactionOperationResult result = parcels.EditPurchaseOffer(parcel.Id, offer =>
@@ -92,7 +93,7 @@ public sealed class ParcelPurchaseService
         if (faction.LeaderUid != player.PlayerUID && !caller.HasPrivilege(Privilege.controlserver)) throw new InvalidOperationException("Only the faction Leader or a server administrator can purchase for that faction.");
         return ("faction", faction.Id, faction.LeaderUid);
     }
-    private (CurrencyInventoryPlan Plan, CurrencySelection? Selection) Prepare(IPlayer player, ParcelRecord parcel)
+    private (CurrencyInventoryPlan Plan, CurrencySelection? Selection) Prepare(IPlayer player, ParcelRecord parcel, bool ledger = false)
     {
         parcels.EnsurePurchaseReady();
         if (!currency.IsLoaded) throw new InvalidOperationException("Currency configuration unavailable.");
@@ -106,7 +107,7 @@ public sealed class ParcelPurchaseService
             if (requirement.Consume) plan.Deduct(player, Matches, requirement.Quantity);
             else plan.Reserve(player, Matches, requirement.Quantity);
         }
-        var selection = parcel.PurchaseOffer.Cost == null ? null : currency.Prepare(plan, player, parcel.PurchaseOffer.Cost);
+        var selection = ledger || parcel.PurchaseOffer.Cost == null ? null : currency.Prepare(plan, player, parcel.PurchaseOffer.Cost);
         return (plan, selection);
     }
     public FactionOperationResult Buy(Caller caller, string[] p)
@@ -123,27 +124,29 @@ public sealed class ParcelPurchaseService
                 if (ParcelService.Fingerprint(parcel) != quote.ParcelSnapshot || currency.Fingerprint != quote.CatalogueSnapshot
                     || recipient.Access != quote.OwnerAccessUid || parcels.DefaultPolicyFingerprint(recipient.Kind, recipient.Id) != quote.PolicySnapshot)
                     throw new InvalidOperationException("Offer, parcel, currency or recipient changed after preview. Request a new preview.");
-                var prepared = Prepare(player, parcel);
-                var result = currency.Journal.Execute(p[1], "parcelpurchase", p[1], player, null, parcel.PurchaseOffer!.Cost, prepared.Plan,
-                    () => transfers.Execute(parcel.Id, quote.ParcelSnapshot, recipient.Kind, recipient.Id, recipient.Access, player.PlayerUID, p[1]));
+                Payments.Source(caller, quote.Source, parcel.PurchaseOffer!.Cost);
+                var prepared = Prepare(player, parcel, quote.Source != null);
+                var result = Payments.Execute(caller, quote.Source, p[1], "parcelpurchase", parcel.Id, parcel.PurchaseOffer!.Cost, prepared.Plan,
+                    () => transfers.Execute(parcel.Id, quote.ParcelSnapshot, recipient.Kind, recipient.Id, recipient.Access, player.PlayerUID, p[1]), recipientOwner: recipient.Kind+":"+recipient.Id);
                 if (!result.Succeeded) return result;
                 string fee = parcel.PurchaseOffer.Cost == null ? "no currency charge" : currency.FormatAmount(parcel.PurchaseOffer.Cost.CurrencyId, parcel.PurchaseOffer.Cost.BaseUnits);
                 return FactionOperationResult.Success(result.Message + "\nServer acquisition fee: " + fee + ". Item requirements consumed/kept as previewed.\nTransaction: " + p[1]);
             }
-            if (p.Length != 1 && !(p.Length == 3 && p[1] == "faction")) throw new InvalidOperationException("Use /parcel buy <parcel> [faction <factionNameOrId>], then /parcel buy confirm <token>.");
+            var options = ParcelPaymentService.Options(p); p = options.Arguments;
+            if (p.Length != 1 && !(p.Length == 3 && p[1] == "faction")) throw new InvalidOperationException("Use /parcel buy <parcel> [faction <factionNameOrId>] [inventory | ledger <ledger>], then /parcel buy confirm <token>.");
             var target = p.Length == 1 ? Recipient(caller, "player", player.PlayerUID) : Recipient(caller, "faction", p[2]);
-            var record = parcels.Find(p[0]); var preview = Prepare(player, record);
+            var record = parcels.Find(caller, p[0]); var source = Payments.Source(caller, options.Source, record.PurchaseOffer?.Cost); var preview = Prepare(player, record, source != null);
             foreach (string old in quotes.Where(q => q.Value.PayerUid == player.PlayerUID).Select(q => q.Key).ToArray()) quotes.Remove(old);
             string token = Guid.NewGuid().ToString("N");
             quotes[token] = new(player.PlayerUID, record.Id, ParcelService.Fingerprint(record), target.Kind, target.Id, target.Access,
-                parcels.DefaultPolicyFingerprint(target.Kind, target.Id), currency.Fingerprint, now().AddSeconds(60));
+                parcels.DefaultPolicyFingerprint(target.Kind, target.Id), currency.Fingerprint, now().AddSeconds(60), source);
             string payment = preview.Selection == null ? "" : "\nDeduct currency value: " + currency.FormatAmount(record.PurchaseOffer!.Cost!.CurrencyId, preview.Selection.Paid)
                 + "; return change value: " + currency.FormatAmount(record.PurchaseOffer.Cost.CurrencyId, preview.Selection.Change) + ".";
             var defaultPolicy = parcels.DefaultPolicy(target.Kind, target.Id);
             string recipientName = parcels.OwnerDescription(new ParcelRecord { OwnerKind = target.Kind, OwnerId = target.Id });
             string access = defaultPolicy == null ? "owner only" : defaultPolicy.Name + " (ID=" + defaultPolicy.Id + ")";
             return FactionOperationResult.Success($"Purchase preview: '{record.Name}' (ID={record.Id})\nRecipient: {recipientName}\n"
-                + DescribeOffer(record) + payment + "\nAccess on acquisition: " + access + "."
+                + "Payment source: " + Payments.Describe(caller, source) + "\n" + DescribeOffer(record) + payment + "\nAccess on acquisition: " + access + "."
                 + "\nConfirm within 60 seconds:\n/parcel buy confirm " + token);
         }
         catch (Exception ex) { return FactionOperationResult.Error("Parcel purchase rejected: " + ex.Message); }

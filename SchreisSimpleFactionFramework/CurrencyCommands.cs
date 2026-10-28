@@ -7,7 +7,7 @@ using Vintagestory.API.Server;
 
 namespace FactionFramework;
 
-public sealed class CurrencyCommands
+public sealed class CurrencyCommands : IDisposable
 {
     private sealed record Quote(string Payer, string Recipient, CurrencyCost Cost, string Fingerprint, DateTimeOffset Expires);
     private readonly Dictionary<string, Quote> quotes = new();
@@ -19,6 +19,7 @@ public sealed class CurrencyCommands
 
     public void Register()
     {
+        api.Event.PlayerDisconnect += OnDisconnect;
         var root = api.ChatCommands.Create("currency").WithDescription("Currency catalogue and payments. Quote values containing spaces.")
             .RequiresPrivilege(Privilege.chat);
         Add("list", "List currencies.", false);
@@ -30,19 +31,19 @@ public sealed class CurrencyCommands
         Add("held", "Inspect held item code and available attribute names.", true);
         Add("create", "Create a disabled draft currency. Tags use 1-32 lowercase letters, digits, underscores or hyphens, starting with a letter.", true, "currency tag", "display name");
         Add("capture", "Capture the held item as a disabled draft using an optional server preset.", true, "currency tag");
-        Add("name", "Set an item's display name.", true, "currency tag", "item ID", "display name");
+        Add("name", "Set an item's display name.", true, "currency tag", "catalogue ID", "display name");
         Add("units", "Set singular and plural base-unit names.", true, "currency tag", "singular name", "plural name");
-        Add("plural", "Set a denomination's plural display name.", true, "currency tag", "item ID", "plural name");
+        Add("plural", "Set a denomination's plural display name.", true, "currency tag", "catalogue ID", "plural name");
         Add("amount", "Show base-unit value and equivalent denomination breakdown.", false, "currency tag", "base units");
-        Add("equivalent", "Show a specified denomination plus a base-unit remainder.", false, "currency tag", "base units", "item ID");
-        Add("enableitem", "Enable or disable a configured denomination.", true, "currency tag", "item ID", "enabled");
+        Add("equivalent", "Show a specified denomination plus a base-unit remainder.", false, "currency tag", "base units", "catalogue ID");
+        Add("enableitem", "Enable or disable a configured denomination.", true, "currency tag", "catalogue ID", "enabled");
         Add("attributes", "Select captured matching/output keys; comma-separated or none. Disable the item first.", true,
-            "currency tag", "item ID", "identity attributes", "output attributes");
+            "currency tag", "catalogue ID", "identity attributes", "output attributes");
         Add("enable", "Enable or disable a currency (true/false). Enabling requires a one-unit item.", true, "currency tag", "enabled");
         Add("value", "Change denomination value. Changes purchasing power of existing coins; final argument must be confirm.", true,
-            "currency tag", "item ID", "base units", "confirm");
-        Add("move", "Move an item to a one-based catalogue position; affects equal-value ties.", true, "currency tag", "item ID", "position");
-        Add("removeitem", "Remove a denomination; cannot remove the last enabled one-unit item.", true, "currency tag", "item ID");
+            "currency tag", "catalogue ID", "base units", "confirm");
+        Add("move", "Move an item to a one-based catalogue position; its numeric catalogue ID stays unchanged. Affects equal-value ties.", true, "currency tag", "catalogue ID", "position");
+        Add("removeitem", "Remove a denomination; cannot remove the last enabled one-unit item.", true, "currency tag", "catalogue ID");
         Add("remove", "Remove an unreferenced currency.", true, "currency tag");
         Add("reload", "Validate and reload the currency catalogue.", true);
         Add("cost", "Set a faction type's additional consumed currency founding cost.", true, "faction type", "currency tag", "base units");
@@ -60,21 +61,11 @@ public sealed class CurrencyCommands
         }
     }
 
-    private static string DescribeItemAttributes(CurrencyItemDefinition item)
+    private void OnDisconnect(IServerPlayer player)
     {
-        var groups = new List<(Dictionary<string, string> Attributes, List<string> Labels)>();
-        void Add(string label, Dictionary<string, string> attributes)
-        {
-            var existing = groups.FirstOrDefault(g => CurrencyCatalogue.SameAttributes(g.Attributes, attributes));
-            if (existing.Labels != null) existing.Labels.Add(label);
-            else groups.Add((attributes, new List<string> { label }));
-        }
-        // Empty legacy captures mean no snapshot is available; keep their configured lists visible.
-        if (item.CapturedAttributes.Count > 0) Add("captured", item.CapturedAttributes);
-        Add("identity", item.IdentityAttributes);
-        Add("output", item.OutputAttributes);
-        return string.Join("; ", groups.Select(g => string.Join("/", g.Labels) + ": " + CurrencyService.DescribeAttributes(g.Attributes)));
+        foreach (string key in quotes.Where(q => q.Value.Payer == player.PlayerUID).Select(q => q.Key).ToArray()) quotes.Remove(key);
     }
+    public void Dispose() { api.Event.PlayerDisconnect -= OnDisconnect; quotes.Clear(); }
 
     private TextCommandResult Handle(string operation, TextCommandCallingArgs args)
     {
@@ -107,10 +98,7 @@ public sealed class CurrencyCommands
                     result = FactionOperationResult.Success(string.Join("\n", currency.Snapshot().Currencies.Select(c =>
                         $"{c.Key}: {c.Value.DisplayName} ({(c.Value.Enabled ? "enabled" : "draft/disabled")}), {c.Value.Items.Count} items."))); break;
                 case "info":
-                    var snapshot = currency.Snapshot(); var definition = Find(snapshot);
-                    result = FactionOperationResult.Success($"{p[0]}: {definition.DisplayName}; enabled: {definition.Enabled}; base-unit names: {definition.BaseUnitName ?? "(legacy default)"}/{definition.BaseUnitPluralName ?? "(legacy default)"}\n" +
-                        string.Join("\n", definition.OrderedItems().Select(i => $"{i.Id}: {i.DisplayName ?? "(name unset)"}, {(i.BaseUnits.HasValue ? CurrencyAmountFormatter.BaseUnits(p[0], definition, i.BaseUnits.Value) : "(value unset)")}; enabled: {i.Enabled}; preset: {i.CapturePreset ?? "none"}; catalogue position {definition.Items.IndexOf(i) + 1}; {i.ItemCode}; {DescribeItemAttributes(i)}")) +
-                        "\nFounding costs: " + string.Join(", ", snapshot.FoundingCosts.Where(c => c.Value.CurrencyId == p[0]).Select(c => $"{c.Key}={c.Value.BaseUnits}"))); break;
+                    result = FactionOperationResult.Success(NativeChatText.Escape(CurrencyInfoFormatter.Format(p[0], currency.Snapshot()))); break;
                 case "held":
                     var stack = Player().InventoryManager.ActiveHotbarSlot?.Itemstack;
                     if (stack?.Item == null) throw new InvalidOperationException("Hold an item first.");

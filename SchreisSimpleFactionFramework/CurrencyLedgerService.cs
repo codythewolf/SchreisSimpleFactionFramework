@@ -10,12 +10,40 @@ namespace FactionFramework;
 public sealed class CurrencyLedgerService : IDisposable
 {
     private readonly ICoreServerAPI api;private readonly ParcelService parcels;private readonly CurrencyService currency;
-    public CurrencyLedgerService(ICoreServerAPI api,ParcelService parcels,CurrencyService currency){this.api=api;this.parcels=parcels;this.currency=currency;}
-    private static bool FundingMatches(CurrencyCredit credit,CurrencyTransaction? funding)=>funding!=null&&funding.Kind=="parcelsale"&&funding.ActionId==credit.Id&&funding.ReferenceId==credit.ParcelId&&funding.PayerUid==credit.BuyerUid&&funding.Cost?.CurrencyId==credit.CurrencyTag&&funding.Cost.BaseUnits==credit.BaseUnits&&(funding.CreditPlan==null||(funding.CreditPlan.RecipientUid==credit.RecipientUid&&funding.CreditPlan.ListingId==credit.ListingId));
+    private readonly EconomyService? economy;
+    public CurrencyLedgerService(ICoreServerAPI api,ParcelService parcels,CurrencyService currency,EconomyService? economy=null){this.api=api;this.parcels=parcels;this.currency=currency;this.economy=economy;}
+    public void ReconcileLedgerCredits()
+    {
+        if(economy==null || !currency.Journal.IsAvailable)return;
+        CurrencyCredit[] credits;
+        try{credits=parcels.Credits().Where(c=>c.Delivery=="ledger"&&c.PayoutState=="pending").ToArray();}
+        catch{return; /* The unavailable register retains its existing recovery fault. */}
+        foreach(var credit in credits)
+        {
+            try
+            {
+                var funding=currency.Journal.Transactions.SingleOrDefault(t=>t.Id==credit.Id);
+                if(!FundingMatches(credit,funding)||funding!.CreditPlan?.Delivery!="ledger")throw new RecoveryRequiredException("Seller credit and funding journal disagree.");
+                if(funding.PaymentLedgerId!=null)
+                {
+                    var reservation=economy.Data().ParcelPayments.SingleOrDefault(p=>p.Id==credit.Id);
+                    if(reservation==null||reservation.State=="cancelled"||reservation.LedgerId!=funding.PaymentLedgerId||reservation.Kind!="parcelsale"
+                        ||reservation.Actor!=credit.BuyerUid||reservation.ParcelId!=credit.ParcelId||reservation.Cost.CurrencyId!=credit.CurrencyTag||reservation.Cost.BaseUnits!=credit.BaseUnits)
+                        throw new RecoveryRequiredException("Seller proceeds lack matching ledger funding evidence.");
+                }
+                currency.Journal.ConfirmWorldCommit(credit.Id);
+                string payout=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("parcel-ledger-proceeds/"+credit.Id)))[..32].ToLowerInvariant();
+                economy.CreditParcelSeller(credit,payout);
+                EconomyService.Require(parcels.SettleCredit(credit.Id,credit.RecipientUid,payout));
+            }
+            catch(Exception ex){try{if(credit.LastMessage!=ex.Message)parcels.CreditMessage(credit.Id,ex.Message);}catch{/* Preserve uncertain evidence for review. */}}
+        }
+    }
+    private static bool FundingMatches(CurrencyCredit credit,CurrencyTransaction? funding)=>funding!=null&&funding.Kind=="parcelsale"&&funding.ActionId==credit.Id&&funding.ReferenceId==credit.ParcelId&&funding.PayerUid==credit.BuyerUid&&funding.Cost?.CurrencyId==credit.CurrencyTag&&funding.Cost.BaseUnits==credit.BaseUnits&&(funding.CreditPlan==null||(funding.CreditPlan.RecipientUid==credit.RecipientUid&&funding.CreditPlan.ListingId==credit.ListingId&&funding.CreditPlan.RecipientKind==credit.RecipientKind&&funding.CreditPlan.Delivery==credit.Delivery&&funding.CreditPlan.CurrencyTag==credit.CurrencyTag&&funding.CreditPlan.BaseUnits==credit.BaseUnits));
     public bool IsCurrencyReferenced(string tag)
     {
         if(!currency.Journal.IsAvailable)throw new InvalidOperationException("Currency journal unavailable; cannot validate outstanding references.");
-        return parcels.Credits().Any(c=>c.CurrencyTag==tag&&(c.PayoutState!="paid" || currency.Journal.Transactions.SingleOrDefault(t=>t.Id==c.PayoutId)?.State!="committed"))
+        return parcels.Credits().Any(c=>c.CurrencyTag==tag&&(c.PayoutState!="paid" || (c.Delivery=="ledger"?c.PayoutId==null||economy?.HasCommitted(c.PayoutId)!=true:currency.Journal.Transactions.SingleOrDefault(t=>t.Id==c.PayoutId)?.State!="committed")))
             ||currency.Journal.Transactions.Any(t=>t.Cost?.CurrencyId==tag&&t.State is "prepared" or "review");
     }
     public string Describe(CurrencyCredit credit)
@@ -25,19 +53,20 @@ public sealed class CurrencyLedgerService : IDisposable
         var funding=currency.Journal.Transactions.SingleOrDefault(t=>t.Id==credit.Id);
         var delivery=currency.Journal.Transactions.LastOrDefault(t=>t.Kind=="creditpayout"&&t.ReferenceId==credit.Id&&t.State is "prepared" or "review");
         var finalPayout=credit.PayoutId==null?null:currency.Journal.Transactions.SingleOrDefault(t=>t.Id==credit.PayoutId);
-        string state=!FundingMatches(credit,funding)||funding!.State is "review" or "rolledback"||(credit.PayoutState=="paid"&&(finalPayout==null||finalPayout.State is "review" or "rolledback"))?"needs review":delivery?.State=="review"?"needs review":delivery?.State=="prepared"?"delivering":credit.PayoutState;
+        bool payoutValid=credit.Delivery=="ledger"?credit.PayoutId!=null&&economy?.HasCommitted(credit.PayoutId)==true:finalPayout!=null&&finalPayout.State is not ("review" or "rolledback");
+        string state=!FundingMatches(credit,funding)||funding!.State is "review" or "rolledback"||(credit.PayoutState=="paid"&&!payoutValid)?"needs review":delivery?.State=="review"?"needs review":delivery?.State=="prepared"?"delivering":credit.PayoutState;
         string transaction=funding?.State=="prepared"?"committed in world; journal recovery pending":funding?.State??"missing journal";
-        return $"{credit.Id}: parcelsale | transaction={transaction} | payout={state}\nParcel: {credit.ParcelId} | Buyer: {credit.BuyerUid} | Recipient: {credit.RecipientUid}\nValue: {amount} (tag={credit.CurrencyTag}) | Created: {credit.CreatedUtc}\nPayout ID: {credit.PayoutId??"none"} | Paid: {credit.PaidUtc??"not yet"}\n{credit.LastMessage}";
+        return $"{credit.Id}: parcelsale | transaction={transaction} | payout={state}\nParcel: {credit.ParcelId} | Buyer: {credit.BuyerUid} | Recipient: {credit.RecipientKind}:{credit.RecipientUid} | Delivery: {credit.Delivery}\nValue: {amount} (tag={credit.CurrencyTag}) | Created: {credit.CreatedUtc}\nPayout ID: {credit.PayoutId??"none"} | Paid: {credit.PaidUtc??"not yet"}\n{credit.LastMessage}";
     }
     public FactionOperationResult Collect(IPlayer player,string? creditId=null)
     {
         int paid=0;
         try
         {
-            currency.Journal.EnsureReady(player);parcels.EnsurePurchaseReady();
+            currency.Journal.EnsureReady(player);parcels.EnsurePurchaseReady();ReconcileLedgerCredits();
             var entries=parcels.Credits().Where(c=>c.RecipientUid==player.PlayerUID&&(creditId==null||c.Id==creditId)).OrderBy(c=>c.CreatedUtc).ThenBy(c=>c.Id).ToArray();
             if(creditId!=null&&entries.Length==0)throw new InvalidOperationException("No credit with that ID belongs to you.");
-            foreach(var credit in entries.Where(c=>c.PayoutState=="pending"))
+            foreach(var credit in entries.Where(c=>c.PayoutState=="pending"&&c.Delivery=="inventory"))
             {
                 try
                 {
@@ -66,6 +95,7 @@ public sealed class CurrencyLedgerService : IDisposable
         try
         {
             bool admin=caller.HasPrivilege(Privilege.controlserver);string? uid=caller.Player?.PlayerUID;
+            if(!admin&&string.IsNullOrWhiteSpace(uid))throw new InvalidOperationException("Ledger inspection requires an identified player or administrator privilege.");
             CurrencyCredit[] credits;string warning="";
             try{credits=parcels.Credits().Where(c=>admin||c.BuyerUid==uid||c.RecipientUid==uid).ToArray();}
             catch(Exception ex){credits=Array.Empty<CurrencyCredit>();warning="World credit register unavailable: "+ex.Message+"\n";}
@@ -74,7 +104,7 @@ public sealed class CurrencyLedgerService : IDisposable
             {
                 var credit=credits.FirstOrDefault(c=>c.Id==p[0]||c.PayoutId==p[0]);if(credit!=null)return FactionOperationResult.Success(Describe(credit));
                 var txn=journal.SingleOrDefault(t=>t.Id==p[0])??throw new InvalidOperationException("Transaction not found or not available to you.");
-                return FactionOperationResult.Success(warning+$"{txn.Id}: {txn.Kind} | {JournalState(txn)} | Reference: {txn.ReferenceId??txn.ActionId}\nInventory participant/payer: {txn.PayerUid} | Recipient: {txn.CreditPlan?.RecipientUid??txn.RecipientUid??"none"}\nCurrency value: {JournalAmount(txn)}\nCreated: {txn.CreatedUtc}\n{txn.Message}");
+                return FactionOperationResult.Success(warning+$"{txn.Id}: {txn.Kind} | {JournalState(txn)} | Reference: {txn.ReferenceId??txn.ActionId}\nInventory participant/payer: {txn.PayerUid} | Payment source: {txn.PaymentLedgerId??"carried inventory"} | Recipient: {txn.CreditPlan?.RecipientUid??txn.RecipientUid??"none"}\nCurrency value: {JournalAmount(txn)}\nCreated: {txn.CreatedUtc}\n{txn.Message}");
             }
             if(p.Length>1)throw new InvalidOperationException("Use /currency ledger [transactionId].");
             var lines=credits.Select(c=>(Date:c.CreatedUtc,Text:Describe(c))).Concat(journal.Where(t=>!credits.Any(c=>c.Id==t.Id)).Select(t=>(Date:t.CreatedUtc,Text:$"{t.Id}: {t.Kind} | {JournalState(t)} | {JournalAmount(t)} | Reference: {t.ReferenceId??t.ActionId}"))).OrderByDescending(r=>r.Date).Take(30).Select(r=>r.Text).ToArray();

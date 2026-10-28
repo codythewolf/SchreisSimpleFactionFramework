@@ -162,7 +162,7 @@ public sealed class ParcelGiftService : IDisposable
                 Audit("failed", offer, Actor(caller)); return result;
             }
             if (p.Length != 3) throw new InvalidOperationException("Use /parcel gift <parcel> player|faction <recipient>; list; info/accept/decline/cancel <offerId>. Quote names containing spaces.");
-            var giving = Source(p[0]);
+            var giving = Source(parcels.ResolveReference(caller, p[0]));
             if (caller.Player == null || parcels.ResolveOwnerAccess(giving.OwnerKind, giving.OwnerId) != caller.Player.PlayerUID)
                 throw new InvalidOperationException("Only the player owner or owning faction's current Leader can offer this parcel. Administrators use /parcel owner for overrides.");
             var target = Recipient(p[1], p[2]);

@@ -32,9 +32,11 @@ public sealed class CurrencyInventoryPlan
         public ItemStack? Before;
         public ItemStack? After;
         public int Reserved;
+        public bool WriteAttempted;
     }
     private readonly List<Entry> entries = new();
     private readonly IWorldAccessor world;
+    private bool applicationStarted;
     public CurrencyInventoryPlan(IWorldAccessor world) { this.world = world; }
 
     public void Include(IPlayer player)
@@ -81,6 +83,37 @@ public sealed class CurrencyInventoryPlan
             if (entry.After.StackSize == 0) entry.After = null;
         }
         if (quantity != 0) throw new InvalidOperationException("Not enough removable payment items.");
+    }
+    public void DeductSlot(IPlayer player, ItemSlot slot, long quantity)
+    {
+        var entry = entries.SingleOrDefault(e => e.Player.PlayerUID == player.PlayerUID && ReferenceEquals(e.Slot, slot))
+            ?? throw new InvalidOperationException("Selected slot is outside the prepared carried inventory.");
+        if (quantity < 1 || entry.After == null || !slot.CanTake() || quantity > entry.After.StackSize - entry.Reserved)
+            throw new InvalidOperationException("Selected stack has insufficient removable items.");
+        entry.After.StackSize -= (int)quantity; if (entry.After.StackSize == 0) entry.After = null;
+    }
+    public void IncludeSlot(IPlayer player, ItemSlot slot)
+    {
+        if (entries.Any(e => ReferenceEquals(e.Slot, slot) && e.Player.PlayerUID == player.PlayerUID)) return;
+        var inventory = slot.Inventory ?? throw new InvalidOperationException("Slot has no inventory.");
+        if (!ReferenceEquals(player.InventoryManager.GetOwnInventory(inventory.ClassName), inventory)) throw new InvalidOperationException("Slot is not owned by this player.");
+        int index = inventory.GetSlotId(slot); if (index < 0 || slot is ItemSlotBackpack) throw new InvalidOperationException("Invalid owned slot.");
+        entries.Add(new Entry { Player = player, Inventory = inventory.ClassName, Index = index, Slot = slot, Before = slot.Itemstack?.Clone(), After = slot.Itemstack?.Clone() });
+    }
+    public long InsertCapacity(IPlayer player, ItemStack template)
+    {
+        var source = new DummySlot(template);
+        return entries.Where(e => e.Player.PlayerUID == player.PlayerUID && e.Slot.CanHold(source) && (e.After == null || e.After.Equals(world, template, Array.Empty<string>())))
+            .Sum(e => (long)Math.Max(0, Math.Min(template.Collectible.MaxStackSize, e.Slot.MaxSlotStackSize) - (e.After?.StackSize ?? 0)));
+    }
+    public void InsertSlot(IPlayer player, ItemSlot slot, ItemStack template, long quantity)
+    {
+        IncludeSlot(player, slot); var entry = entries.Single(e => ReferenceEquals(e.Slot, slot));
+        if (quantity < 1 || quantity > int.MaxValue || !slot.CanHold(new DummySlot(template)) || (entry.After != null && !entry.After.Equals(world, template, Array.Empty<string>()))) throw new InvalidOperationException("Cursor cannot accept these coins.");
+        int room = Math.Min(template.Collectible.MaxStackSize, slot.MaxSlotStackSize) - (entry.After?.StackSize ?? 0);
+        if (quantity > room) throw new InvalidOperationException("Insufficient cursor capacity.");
+        if (entry.After == null) { entry.After = template.Clone(); entry.After.StackSize = 0; }
+        entry.After.StackSize += (int)quantity;
     }
 
     public void Insert(IPlayer player, ItemStack template, long quantity, bool hotbarOnly = false)
@@ -143,14 +176,52 @@ public sealed class CurrencyInventoryPlan
     public void ValidateUnchanged()
     {
         foreach (var entry in entries)
-            if (Encode(entry.Slot.Itemstack) != Encode(entry.Before))
+            if (!SameSlot(entry) || Encode(entry.Slot.Itemstack) != Encode(entry.Before))
                 throw new InvalidOperationException("Inventory changed while preparing payment. Retry the command.");
     }
-    public void Apply() { ValidateUnchanged(); foreach (var e in entries) e.Slot.Itemstack = e.After?.Clone(); }
-    public void Restore() { foreach (var e in entries) e.Slot.Itemstack = e.Before?.Clone(); }
+    private static bool Changed(Entry entry) => Encode(entry.Before) != Encode(entry.After);
+    private static bool SameSlot(Entry entry)
+    {
+        var inventory = entry.Player.InventoryManager.GetOwnInventory(entry.Inventory);
+        return inventory != null && entry.Index < inventory.Count && ReferenceEquals(inventory[entry.Index], entry.Slot);
+    }
+    public void Apply()
+    {
+        if (applicationStarted) throw new InvalidOperationException("An inventory plan cannot be applied twice.");
+        ValidateUnchanged();
+        var writes = entries.Where(Changed).Select(e => (Entry: e, Target: e.After?.Clone())).ToArray();
+        applicationStarted = true;
+        foreach (var write in writes)
+        {
+            var entry = write.Entry;
+            if (!SameSlot(entry) || Encode(entry.Slot.Itemstack) != Encode(entry.Before))
+                throw new InvalidOperationException("Inventory changed while applying payment.");
+            // A setter may throw after accepting the stack. Restore checks its exact before/after image.
+            entry.WriteAttempted = true;
+            entry.Slot.Itemstack = write.Target;
+        }
+    }
+    public void Restore()
+    {
+        var writes = entries.Where(e => e.WriteAttempted).ToArray();
+        foreach (var entry in writes)
+        {
+            string? current = Encode(entry.Slot.Itemstack);
+            if (!SameSlot(entry) || (current != Encode(entry.Before) && current != Encode(entry.After)))
+                throw new RecoveryRequiredException("Inventory restoration found an unexpected slot image or layout. Nothing was overwritten; administrator review required.");
+        }
+        var targets = writes.Select(e => (Entry: e, Target: e.Before?.Clone())).ToArray();
+        foreach (var target in targets)
+        {
+            if (Encode(target.Entry.Slot.Itemstack) == Encode(target.Entry.Before)) continue;
+            if (!SameSlot(target.Entry) || Encode(target.Entry.Slot.Itemstack) != Encode(target.Entry.After))
+                throw new RecoveryRequiredException("Inventory changed during restoration; administrator review required.");
+            target.Entry.Slot.Itemstack = target.Target;
+        }
+    }
     public void Notify(ICoreServerAPI api)
     {
-        foreach (var e in entries.Where(e => Encode(e.Before) != Encode(e.After)))
+        foreach (var e in entries.Where(e => e.WriteAttempted))
             try { e.Slot.MarkDirty(); }
             catch (Exception ex) { api.Logger.Error("[FactionFramework] Inventory notification failed: " + ex); }
     }

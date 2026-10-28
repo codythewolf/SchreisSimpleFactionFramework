@@ -40,7 +40,7 @@ public sealed partial class ParcelService
     public void EnsurePurchaseReady()
     {
         RequireLoaded();
-        if (rollbackFaults.Count != 0) throw new InvalidOperationException("Parcel rollback requires administrator review before further purchases.");
+        if (rollbackFaults.Count != 0) throw new RecoveryRequiredException("Parcel rollback requires administrator review before further purchases.");
     }
     public bool IsCurrencyReferenced(string tag)
     {
@@ -58,6 +58,6 @@ public sealed partial class ParcelService
             Validate(candidate); Store(candidate); data = candidate;
             return FactionOperationResult.Success("Parcel offer saved. Existing purchase previews must be requested again if the offer changed.");
         }
-        catch (Exception ex) { return FactionOperationResult.Error("Parcel offer unchanged: " + ex.Message); }
+        catch (Exception ex) { return MutationFailure("Parcel offer unchanged", ex); }
     }
 }

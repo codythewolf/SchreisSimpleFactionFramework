@@ -5,6 +5,7 @@ namespace FactionFramework
     {
         public bool Succeeded { get; }
         public string Message { get; }
+        public bool RequiresRecovery { get; private set; }
         public System.Collections.Generic.IReadOnlyList<ResidentialMembershipConflict> Conflicts { get; private set; }
             = System.Array.Empty<ResidentialMembershipConflict>();
 
@@ -23,5 +24,8 @@ namespace FactionFramework
 
         public static FactionOperationResult Error(string message)
             => new FactionOperationResult(false, message);
+
+        public static FactionOperationResult RecoveryRequired(string message)
+            => new FactionOperationResult(false, message) { RequiresRecovery = true };
     }
 }

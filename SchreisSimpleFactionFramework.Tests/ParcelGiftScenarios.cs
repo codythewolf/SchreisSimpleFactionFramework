@@ -27,8 +27,8 @@ public sealed class ParcelGiftScenarios : StabilityScenarioBase
     {
         var admin=await World.JoinPlayer("BoundAdmin");
         var result=Currency.Edit(c=>c.Currencies["coins"]=new() {DisplayName="Crowns",Enabled=true,BaseUnitName="crown",BaseUnitPluralName="crowns",Items=[
-            new(){Id="copper",DisplayName="Copper Coin",PluralDisplayName="Copper Coins",ItemCode="game:gear-rusty",BaseUnits=1},
-            new(){Id="gold",DisplayName="Gold Coin",PluralDisplayName="Gold Coins",ItemCode="game:gear-temporal",BaseUnits=20}]});Assert.True(result.Succeeded,result.Message);
+            new(){Id="1",DisplayName="Copper Coin",PluralDisplayName="Copper Coins",ItemCode="game:gear-rusty",BaseUnits=1},
+            new(){Id="3",DisplayName="Gold Coin",PluralDisplayName="Gold Coins",ItemCode="game:gear-temporal",BaseUnits=20}]});Assert.True(result.Succeeded,result.Message);
         await admin.Say($"/parcel wilderness fees coins {fixedFee} {perBlock}");
         if(token)await admin.Say("/parcel wilderness requirement game:ingot-copper 1 consume");
         await admin.Say("/parcel wilderness enable true");Assert.True(Mod.Wilderness!.Snapshot().Enabled);return admin;
@@ -159,7 +159,7 @@ public sealed class ParcelGiftScenarios : StabilityScenarioBase
         foreach(bool uncertain in new[]{false,true})
         {
             var wrapper=new GiftFaults(World.Api.World.Claims){FailRestore=uncertain};var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();using var service=new ParcelGiftService(World.Api,isolated,Mod.Factions!);string offer=Offer(giver,id,"player","GiftFailRecv",service);Assert.False(service.Handle(CallerFor(recipient),["accept",offer]).Succeeded);Assert.False(service.Handle(CallerFor(recipient),["accept",offer]).Succeeded);Assert.Equal(bytes,World.Api.WorldManager.SaveGame.GetData(ParcelService.DataKey));Assert.Equal(giver.Player.PlayerUID,isolated.Find(id).OwnerId);Assert.All(isolated.Find(id).OwnershipHistory,h=>Assert.Null(h.Gift));Assert.Single(isolated.Find(id).PrivilegeRules);
-            if(uncertain){Assert.Throws<InvalidOperationException>(()=>isolated.EnsurePurchaseReady());giver.Player.WorldData.CurrentGameMode=EnumGameMode.Survival;string claimant="";Assert.Equal(EnumWorldAccessResponse.LandClaimed,isolated.CheckOwnerAccess(giver.Player,new BlockSelection{Position=new BlockPos(100,60,100,0)},EnumBlockAccessFlags.BuildOrBreak,ref claimant,null!,EnumWorldAccessResponse.Granted));World.Api.World.Claims.Add(original);Good(Parcels.ReconcileProtection());}else Assert.Same(original,Native(id));
+            if(uncertain){Assert.Throws<RecoveryRequiredException>(()=>isolated.EnsurePurchaseReady());giver.Player.WorldData.CurrentGameMode=EnumGameMode.Survival;string claimant="";Assert.Equal(EnumWorldAccessResponse.LandClaimed,isolated.CheckOwnerAccess(giver.Player,new BlockSelection{Position=new BlockPos(100,60,100,0)},EnumBlockAccessFlags.BuildOrBreak,ref claimant,null!,EnumWorldAccessResponse.Granted));World.Api.World.Claims.Add(original);Good(Parcels.ReconcileProtection());}else Assert.Same(original,Native(id));
         }
         Assert.Equal(20,Balance(giver));Assert.Empty(Currency.Journal.Transactions);NoEngineErrors();
     }

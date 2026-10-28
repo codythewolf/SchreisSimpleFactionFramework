@@ -39,7 +39,7 @@ public sealed class SeparationRestartScenarios : StabilityScenarioBase, IClassFi
         foreach (string name in new[] { "playerdata.json", "playergroups.json" })
             File.Copy(Path.Combine(World.Api.GetOrCreateDataPath("Playerdata"), name),
                 Path.Combine(RestartSeedFixture.SeedPath, "Playerdata", name), true);
-        foreach (string name in new[] { "factionframework.json", "factionframework-separation.json" })
+        foreach (string name in new[] { "factionframework.json", "factionframework-separation.json", "factionframework-economy.json", "factionframework-currencies.json" })
             File.Copy(Path.Combine(World.Api.GetOrCreateDataPath("ModConfig"), name),
                 Path.Combine(RestartSeedFixture.SeedPath, "ModConfig", name), true);
         NoEngineErrors();

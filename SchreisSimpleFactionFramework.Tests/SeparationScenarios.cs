@@ -59,12 +59,12 @@ public sealed class SeparationScenarios : StabilityScenarioBase
         service.Load();
         Assert.True(service.IsLoaded, service.LoadError);
         var loaded = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        Assert.Equal(6, loaded.SchemaVersion);
+        Assert.Equal(7, loaded.SchemaVersion);
         Assert.Equal(beforeRecords, JsonSerializer.Serialize(loaded.Factions));
         Assert.Equal(original, World.Api.WorldManager.SaveGame.GetData("schreissimplefactions:factiondata:backup-v5"));
         var audit = Directory.GetFiles(World.Api.GetOrCreateDataPath("FactionFrameworkAudit"), "audit-*.jsonl", SearchOption.AllDirectories)
             .SelectMany(File.ReadLines).Select(line => JsonSerializer.Deserialize<FactionAuditEntry>(line)!);
-        Assert.Contains(audit, e => e.SchemaVersionBefore == 5 && e.SchemaVersionAfter == 6);
+        Assert.Contains(audit, e => e.SchemaVersionBefore == 5 && e.SchemaVersionAfter == 7);
         NoEngineErrors();
     }
 

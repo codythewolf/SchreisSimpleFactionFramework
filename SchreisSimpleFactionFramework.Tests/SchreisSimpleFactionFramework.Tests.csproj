@@ -19,7 +19,7 @@
     <Reference Include="VintagestoryLib"><HintPath>$(VINTAGE_STORY)/VintagestoryLib.dll</HintPath></Reference>
     <Reference Include="0Harmony"><HintPath>$(VINTAGE_STORY)/Lib/0Harmony.dll</HintPath><Private>false</Private></Reference>
     <ProjectReference Include="../SchreisSimpleFactionFramework/SchreisSimpleFactionFramework.csproj"><AtlasMod>true</AtlasMod></ProjectReference>
-    <None Update="Fixtures/ModConfig/factionframework.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures/ModConfig/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="CheckGameInstall" BeforeTargets="ResolveReferences">
     <Error Condition="!Exists('$(VINTAGE_STORY)/VintagestoryAPI.dll') Or !Exists('$(VINTAGE_STORY)/VintagestoryLib.dll')" Text="Set VINTAGE_STORY to the installed game's directory, then restart Visual Studio." />

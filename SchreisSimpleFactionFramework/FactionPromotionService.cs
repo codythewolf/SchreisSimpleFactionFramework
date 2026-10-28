@@ -138,6 +138,9 @@ namespace FactionFramework
         internal FactionOperationResult SubmitPromotion(IServerPlayer player, string name)
         {
             if (!IsLoaded) return FactionOperationResult.Error("Faction data is unavailable.");
+            if (InventoryJournal == null) return FactionOperationResult.Error("Inventory recovery is unavailable.");
+            try { InventoryJournal.EnsureReady(player); }
+            catch (Exception ex) { return FactionOperationResult.Error("Promotion inventory is unavailable: " + ex.Message); }
             var target = FindFoundingParent(name);
             if (target == null || !target.MemberUids.Contains(player.PlayerUID)) return FactionOperationResult.Error("Choose a faction where you are a direct member.");
             if (Unavailable(target) || !types.TryGetType(target.TypeId, out var type) || !type.Enabled)
@@ -162,11 +165,26 @@ namespace FactionFramework
             }
             catch (Exception ex)
             {
-                plan.Restore(); plan.Notify(api);
+                try { plan.Restore(); plan.Notify(api); }
+                catch (Exception rollback)
+                {
+                    plan.Notify(api);
+                    return InventoryJournal.RecordInventoryReview(player, plan.Plan,
+                        new OperationRollbackException("Promotion inventory restoration requires administrator review.", ex, rollback).ToString());
+                }
                 api.Logger.Warning("[FactionFramework] Promotion failed; inventory restored: " + ex.Message);
                 return FactionOperationResult.Error("Promotion did not complete. Your items were restored.");
             }
-            if (!saved.Succeeded) { plan.Restore(); plan.Notify(api); return saved; }
+            if (!saved.Succeeded)
+            {
+                if (saved.RequiresRecovery) { plan.Notify(api); return InventoryJournal.RecordInventoryReview(player, plan.Plan, saved.Message); }
+                try { plan.Restore(); plan.Notify(api); return saved; }
+                catch (Exception rollback)
+                {
+                    plan.Notify(api);
+                    return InventoryJournal.RecordInventoryReview(player, plan.Plan, "Promotion inventory restoration requires review: " + rollback);
+                }
+            }
             plan.Notify(api);
             return WithSynchronization($"You were promoted to {FactionRanks.Required(target, FactionRankKind.Member).Name} in '{target.Name}'. Requirements fulfilled.");
         }

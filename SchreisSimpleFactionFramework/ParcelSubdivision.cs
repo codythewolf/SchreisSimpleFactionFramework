@@ -38,7 +38,7 @@ public sealed partial class ParcelService
 {
     internal (ParcelRecord Source, List<ParcelSubplot> Remaining, List<ParcelSubplot> Moved) ValidateSubdivision(Caller caller, string reference, string name, IReadOnlyList<string> subplotIds)
     {
-        var source = Find(reference);
+        var source = Find(caller, reference);
         if (source.IsDraft) throw new InvalidOperationException("Subdivision requires a registered parcel.");
         RequireManagement(caller, source, ParcelManagementPermission.SubdivideParcel); RequireEditable(source.Id);
         WildernessName(name);
@@ -75,7 +75,6 @@ public sealed partial class ParcelService
                 MovedSubplotIds = partition.Moved.Select(s => s.Id).ToList() };
             remaining.SubdivisionHistory.Add(Copy(change)); created.SubdivisionHistory.Add(Copy(change));
             candidate.Parcels.Add(created); Validate(candidate);
-            byte[] original = JsonSerializer.SerializeToUtf8Bytes(data);
             try
             {
                 // Nested projections compensate in reverse order: remove the new claim, then restore the original footprint.
@@ -86,9 +85,7 @@ public sealed partial class ParcelService
             catch (Exception ex)
             {
                 string? fault = null;
-                try { api.WorldManager.SaveGame.StoreData(DataKey, original); }
-                catch (Exception restore) { fault = "Subdivision data rollback failed: " + restore.Message; rollbackFaults["world-register"] = fault; }
-                if (ex.Message.Contains("rollback failed", StringComparison.OrdinalIgnoreCase)) fault = ex.Message;
+                if (OperationRollbackException.ContainsRollback(ex)) fault = ex.Message;
                 try
                 {
                     protection.CheckCurrent(previous);
@@ -104,7 +101,7 @@ public sealed partial class ParcelService
         catch (Exception ex)
         {
             return committed ? FactionOperationResult.Success("Subdivision committed; inspect diagnostics for follow-up.")
-                : FactionOperationResult.Error("Subdivision rejected: " + ex.Message);
+                : MutationFailure("Subdivision rejected", ex);
         }
     }
 }

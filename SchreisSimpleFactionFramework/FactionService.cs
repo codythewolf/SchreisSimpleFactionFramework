@@ -21,7 +21,10 @@ namespace FactionFramework
             new HashSet<string>(StringComparer.Ordinal);
         private readonly FactionTypeService types;
 
-        public bool IsLoaded => factionDataLoaded && types.IsLoaded;
+        private string? persistenceFault;
+        private bool registerWriteInProgress;
+        public bool IsLoaded => factionDataLoaded && types.IsLoaded && persistenceFault == null;
+        internal CurrencyJournal? InventoryJournal { get; set; }
         public string? LoadError { get; private set; }
         internal System.Func<FactionWorldData, FactionOperationResult>? CheckExternalChanges { get; set; }
         internal event Action? Changed;
@@ -74,6 +77,7 @@ namespace FactionFramework
         public void Load()
         {
             factionDataLoaded = false;
+            persistenceFault = null;
             LoadError = null;
 
             try
@@ -93,18 +97,24 @@ namespace FactionFramework
 
                 if (stored == null)
                 {
-                    loaded = new FactionWorldData { SchemaVersion = 6 };
+                    loaded = new FactionWorldData { SchemaVersion = 7 };
                 }
                 else
                 {
                     string json = Encoding.UTF8.GetString(stored);
+                    using (var document = JsonDocument.Parse(json))
+                    {
+                        if (document.RootElement.TryGetProperty("SchemaVersion", out var version) && version.GetInt32() >= 7
+                            && !document.RootElement.TryGetProperty("Economy", out _))
+                            throw new InvalidOperationException("Economy register is missing from version 7 data; saved bytes preserved.");
+                    }
 
                     loaded = JsonSerializer.Deserialize<FactionWorldData>(json)
                         ?? throw new Exception("Saved faction data was null.");
                 }
 
                 int originalVersion = loaded.SchemaVersion;
-                bool migrated = originalVersion is 2 or 3 or 4 or 5;
+                bool migrated = originalVersion is 2 or 3 or 4 or 5 or 6;
                 FactionWorldData? legacy = migrated ? loaded.Copy() : null;
                 if (originalVersion == 2)
                 {
@@ -136,7 +146,7 @@ namespace FactionFramework
                     foreach (var child in loaded.Factions.Where(f => f.ParentResidenceId != null))
                         GrantChildLeaderStanding(loaded.Factions.Single(f => f.Id == child.ParentResidenceId), child.LeaderUid);
                 }
-                if (migrated) loaded.SchemaVersion = 6;
+                if (migrated) loaded.SchemaVersion = 7;
                 ValidateFactionData(loaded);
                 if (migrated)
                 {
@@ -202,13 +212,19 @@ namespace FactionFramework
         }
 
         private FactionOperationResult SaveAndActivate(
-            FactionWorldData candidate)
+            FactionWorldData candidate, bool economyWrite = false)
         {
             if (!IsLoaded)
             {
                 return FactionOperationResult.Error(
                     "Faction world data is unavailable.");
             }
+
+            if (registerWriteInProgress) return FactionOperationResult.Error("A faction/economy register write is already in progress.");
+            long expectedEconomy = factionData.Economy.Revision;
+            if ((!economyWrite && candidate.Economy.Revision != expectedEconomy)
+                || (economyWrite && candidate.Economy.Revision != expectedEconomy && candidate.Economy.Revision != checked(expectedEconomy + 1)))
+                return FactionOperationResult.Error("Economy changed while this faction operation was prepared; retry without overwriting current funds.");
 
             foreach (var existing in factionData.Factions)
             {
@@ -217,8 +233,12 @@ namespace FactionFramework
                 {
                     var check = CheckExternalRemoval?.Invoke(existing.Id);
                     if (check != null && !check.Succeeded) return check;
+                    var economyCheck = CheckEconomyRemoval?.Invoke(existing.Id);
+                    if (economyCheck != null && !economyCheck.Succeeded) return economyCheck;
                 }
             }
+            var previousData = factionData.Copy();
+            var previousBytes = JsonSerializer.SerializeToUtf8Bytes(previousData);
             try
             {
                 NormalizeRankMemberships(candidate);
@@ -229,12 +249,19 @@ namespace FactionFramework
                 string json = JsonSerializer.Serialize(candidate);
                 byte[] bytes = Encoding.UTF8.GetBytes(json);
 
-                api.WorldManager.SaveGame.StoreData(
-                    FactionDataKey,
-                    bytes);
+                registerWriteInProgress = true;
+                try { WorldRegisterCommit.Store(api, FactionDataKey, bytes, previousBytes); }
+                finally { registerWriteInProgress = false; }
             }
             catch (Exception exception)
             {
+                factionData = previousData;
+                if (RecoveryRequiredException.Contains(exception))
+                {
+                    persistenceFault = LoadError = exception.Message;
+                    api.Logger.Error("[FactionFramework] Faction register outcome requires review: " + exception);
+                    return FactionOperationResult.RecoveryRequired("Faction register outcome requires administrator review. " + exception.Message);
+                }
                 api.Logger.Error(
                     "[FactionFramework] Could not store faction data: "
                     + exception);
@@ -244,7 +271,7 @@ namespace FactionFramework
                     + "Check the server log for details.");
             }
 
-            var previous = factionData;
+            var previous = previousData;
             factionData = candidate;
             WriteAudit(previous, candidate);
             // Faction data has committed. Projection failures must not report a failed faction mutation.
@@ -304,7 +331,11 @@ namespace FactionFramework
                 "Faction record stored.");
         }
 
-        public bool HasCompletedFoundingTransaction(string id) => IsLoaded && factionData.CompletedFoundingTransactions.Contains(id);
+        public bool HasCompletedFoundingTransaction(string id)
+        {
+            if (!IsLoaded) throw new RecoveryRequiredException("Faction evidence is unavailable. " + LoadError);
+            return factionData.CompletedFoundingTransactions.Contains(id);
+        }
 
         public List<FactionRecord> GetFactions()
         {
@@ -620,10 +651,12 @@ namespace FactionFramework
 
             InvalidateParentApprovals(candidate, target.Id, true);
             InvalidateAffiliationApprovals(candidate, target.Id);
+            try { ApplyEconomyRemoval?.Invoke(candidate, target); }
+            catch (Exception ex) { return RecoveryRequiredException.Contains(ex) ? FactionOperationResult.RecoveryRequired(ex.Message) : FactionOperationResult.Error(ex.Message); }
             candidate.Factions.Remove(target);
 
             FactionOperationResult saved =
-                SaveAndActivate(candidate);
+                SaveAndActivate(candidate, economyWrite: true);
 
             if (!saved.Succeeded)
             {
@@ -1073,10 +1106,13 @@ namespace FactionFramework
         //Validation Services
         private void ValidateFactionData(FactionWorldData candidate)
         {
-            if (candidate.SchemaVersion != 6)
+            if (candidate.Economy == null) throw new InvalidOperationException("Missing economy register. Data preserved.");
+            candidate.Economy.Validate();
+            ValidateEconomyOwners(candidate);
+            if (candidate.SchemaVersion != 7)
             {
                 throw new Exception(
-                    $"Unsupported faction data version: {candidate.SchemaVersion}. Expected 6 (versions 2–5 migrate on load). Data was preserved."
+                    $"Unsupported faction data version: {candidate.SchemaVersion}. Expected 7 (versions 2–6 migrate on load). Data was preserved."
                 );
             }
 

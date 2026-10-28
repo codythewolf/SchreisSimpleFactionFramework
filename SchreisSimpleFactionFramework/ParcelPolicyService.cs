@@ -105,7 +105,7 @@ public sealed partial class ParcelService
     {
         try
         {
-            var previous = Find(reference); var faction = InteractionFaction(previous);
+            var previous = Find(caller, reference); var faction = InteractionFaction(previous);
             if (p.Length == 1 && p[0] == "info")
             {
                 string last = previous.LastAppliedPolicyId == null ? "none" : (faction?.ParcelPolicies.FirstOrDefault(policy => policy.Id == previous.LastAppliedPolicyId)?.Name ?? "deleted policy") + " (ID=" + previous.LastAppliedPolicyId + ")";
@@ -128,13 +128,13 @@ public sealed partial class ParcelService
             next.PrivilegeRules = policy?.Rules.Select(r => r.Copy()).ToList() ?? new(); next.LastAppliedPolicyId = policy?.Id;
             return SavePolicyEdit(previous, next, candidate, caller, policy == null ? "policy cleared (owner only)" : "policy applied: " + policy.Name);
         }
-        catch (Exception ex) { return FactionOperationResult.Error("Parcel policy unchanged: " + ex.Message); }
+        catch (Exception ex) { return MutationFailure("Parcel policy unchanged", ex); }
     }
     public FactionOperationResult ParcelRulesCommand(Caller caller, string reference, string[] p)
     {
         try
         {
-            var previous = Find(reference); var faction = InteractionFaction(previous);
+            var previous = Find(caller, reference); var faction = InteractionFaction(previous);
             if (p.Length == 1 && p[0] == "list") return FactionOperationResult.Success(ParcelPolicies.Describe(previous.PrivilegeRules));
             if (previous.OwnerKind == "unowned") throw new InvalidOperationException("Assign ownership before configuring parcel access rules.");
             RequireManagement(caller, previous, ParcelManagementPermission.EditInteraction); RequireEditable(previous.Id);
@@ -162,17 +162,17 @@ public sealed partial class ParcelService
             else throw new InvalidOperationException("Use /parcel rules <parcel> list; set <ruleTag> exactrank|minrank|ancestor|descendant|association|player <selector> <scope> [management]; remove <ruleTag>.");
             return SavePolicyEdit(previous, next, candidate, caller, "rules edited");
         }
-        catch (Exception ex) { return FactionOperationResult.Error("Parcel rules unchanged: " + ex.Message); }
+        catch (Exception ex) { return MutationFailure("Parcel rules unchanged", ex); }
     }
     public FactionOperationResult RenameParcel(Caller caller, string reference, string name)
     {
         try
         {
-            var previous = Find(reference); RequireManagement(caller, previous, ParcelManagementPermission.RenameParcel); RequireEditable(previous.Id);
+            var previous = Find(caller, reference); RequireManagement(caller, previous, ParcelManagementPermission.RenameParcel); RequireEditable(previous.Id);
             var candidate = Copy(data); var next = candidate.Parcels.Single(p => p.Id == previous.Id);
             next.Name = ParcelWorldData.ValidateName(name);
             return SavePolicyEdit(previous, next, candidate, caller, "renamed");
         }
-        catch (Exception ex) { return FactionOperationResult.Error("Parcel rename rejected: " + ex.Message); }
+        catch (Exception ex) { return MutationFailure("Parcel rename rejected", ex); }
     }
 }

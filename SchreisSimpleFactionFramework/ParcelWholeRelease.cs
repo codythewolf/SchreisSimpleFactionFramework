@@ -8,7 +8,7 @@ public sealed partial class ParcelService
 {
     internal ParcelRecord WholeReleaseTarget(Caller caller, string reference)
     {
-        var parcel = Find(reference);
+        var parcel = Find(caller, reference);
         if (parcel.IsDraft) throw new InvalidOperationException("Whole-parcel release requires a registered parcel with land.");
         RequireManagement(caller, parcel, ParcelManagementPermission.ReleaseParcel);
         RequireEditable(parcel.Id);
@@ -26,7 +26,6 @@ public sealed partial class ParcelService
             candidate.Parcels.RemoveAll(p => p.Id == id);
             // Completed payment markers are global evidence, retained even after the parcel ceases to exist.
             Validate(candidate);
-            byte[] original = JsonSerializer.SerializeToUtf8Bytes(data);
             try
             {
                 protection.Remove(previous, () => Store(candidate));
@@ -34,9 +33,7 @@ public sealed partial class ParcelService
             }
             catch (Exception ex)
             {
-                try { api.WorldManager.SaveGame.StoreData(DataKey, original); }
-                catch (Exception restore) { rollbackFaults[id] = "Parcel data rollback failed: " + restore.Message; rollbackFaults["world-register"] = rollbackFaults[id]; }
-                if (ex.Message.Contains("rollback failed", StringComparison.OrdinalIgnoreCase)) rollbackFaults[id] = ex.Message;
+                if (OperationRollbackException.ContainsRollback(ex)) rollbackFaults[id] = ex.Message;
                 throw;
             }
             api.Logger.Notification($"[FactionFramework] Whole parcel released: parcel={id}; actor={caller.Player?.PlayerUID ?? "server"}; operation={operationId}; owner={previous.OwnerKind}/{previous.OwnerId}; area={previous.Area}; subplots={previous.Subplots.Count}; gameDay={api.World.Calendar.TotalDays}.");
@@ -45,7 +42,7 @@ public sealed partial class ParcelService
         catch (Exception ex)
         {
             return committed ? FactionOperationResult.Success("Whole parcel release committed; inspect diagnostics for follow-up.")
-                : FactionOperationResult.Error("Whole parcel release rejected: " + ex.Message);
+                : MutationFailure("Whole parcel release rejected", ex);
         }
     }
 }

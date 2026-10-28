@@ -223,6 +223,7 @@ namespace FactionFramework
 
                             if (!committed.Succeeded)
                             {
+                                if (committed.RequiresRecovery) { Finish(committed); return; }
                                 FailAndCleanUp(
                                     committed.Message,
                                     groupId.Value,

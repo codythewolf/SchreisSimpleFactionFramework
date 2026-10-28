@@ -32,6 +32,9 @@ public sealed class ParcelSaleRestartScenarios : StabilityScenarioBase,IClassFix
 
 
     private FactionFrameworkModSystem Mod=>World.Api.ModLoader.GetModSystem<FactionFrameworkModSystem>();private ParcelService Parcels=>Mod.Parcels!;private CurrencyService Currency=>Mod.Currencies!;
+    // Historical credits retain inventory delivery through actual server restarts.
+    private ParcelSaleService? legacySales;private object? saleApi;
+    private ParcelSaleService Sales {get{if(!ReferenceEquals(saleApi,World.Api)){saleApi=World.Api;legacySales=new(World.Api,Parcels,Mod.Factions!,Currency,Mod.Ledger!,legacyInventoryCredits:true);}return legacySales!;}}
     private static string parcelId="",saleId="",payoutId="",orphanId="",sellerUid="",buyerUid="";
     private static Caller CallerFor(ITestPlayer p)=>new(){Player=p.Player,Type=EnumCallerType.Player};
     private static void Good(FactionOperationResult r)=>Assert.True(r.Succeeded,r.Message);
@@ -43,9 +46,9 @@ public sealed class ParcelSaleRestartScenarios : StabilityScenarioBase,IClassFix
     public async Task S01_OfflineSaleCreditOutlivesReleasedParcelAndPreparedFundingJournal()
     {
         var admin=await World.JoinPlayer("SaleRestAdmin");var seller=await Ordinary("LedgerRestSeller");var buyer=await Ordinary("LedgerRestBuyer");sellerUid=seller.Player.PlayerUID;buyerUid=buyer.Player.PlayerUID;
-        Good(Currency.Edit(c=>c.Currencies["coins"]=new(){Enabled=true,DisplayName="Crowns",BaseUnitName="crown",BaseUnitPluralName="crowns",Items=[new(){Id="copper",DisplayName="Copper",ItemCode="game:gear-rusty",BaseUnits=1},new(){Id="gold",DisplayName="Gold",ItemCode="game:gear-temporal",BaseUnits=20}]}));
-        parcelId=Guid.NewGuid().ToString("N");Good(Parcels.Register(parcelId,"Sold Restart",0,[ParcelSubplot.Between(100,100,101,101)],"test-admin"));int start=admin.Client.ChatLines().Count();await admin.Say($"/parcel owner {parcelId} player LedgerRestSeller");await admin.Say(admin.Client.ChatLines().Skip(start).SelectMany(s=>s.Split('\n')).Single(s=>s.StartsWith("/parcel owner confirm ",StringComparison.Ordinal)));Good(Mod.Sales!.List(CallerFor(seller),[parcelId,"coins","14"]));await Disconnect(seller);await buyer.GiveItem("game:gear-temporal",1);
-        string quote=Token(Mod.Sales.Buy(CallerFor(buyer),[parcelId]),"/parcel buy confirm ");Good(Mod.Sales.Buy(CallerFor(buyer),["confirm",quote]));Assert.Equal(6,Balance(buyer));var credit=Assert.Single(Parcels.Credits());saleId=credit.Id;Assert.Equal("pending",credit.PayoutState);
+        Good(Currency.Edit(c=>c.Currencies["coins"]=new(){Enabled=true,DisplayName="Crowns",BaseUnitName="crown",BaseUnitPluralName="crowns",Items=[new(){Id="1",DisplayName="Copper",ItemCode="game:gear-rusty",BaseUnits=1},new(){Id="3",DisplayName="Gold",ItemCode="game:gear-temporal",BaseUnits=20}]}));
+        parcelId=Guid.NewGuid().ToString("N");Good(Parcels.Register(parcelId,"Sold Restart",0,[ParcelSubplot.Between(100,100,101,101)],"test-admin"));int start=admin.Client.ChatLines().Count();await admin.Say($"/parcel owner {parcelId} player LedgerRestSeller");await admin.Say(admin.Client.ChatLines().Skip(start).SelectMany(s=>s.Split('\n')).Single(s=>s.StartsWith("/parcel owner confirm ",StringComparison.Ordinal)));Good(Sales.List(CallerFor(seller),[parcelId,"coins","14"]));await Disconnect(seller);await buyer.GiveItem("game:gear-temporal",1);
+        string quote=Token(Sales.Buy(CallerFor(buyer),[parcelId]),"/parcel buy confirm ");Good(Sales.Buy(CallerFor(buyer),["confirm",quote]));Assert.Equal(6,Balance(buyer));var credit=Assert.Single(Parcels.Credits());saleId=credit.Id;Assert.Equal("pending",credit.PayoutState);
         string release=Token(Mod.Boundaries!.ReleaseAll(CallerFor(buyer),[parcelId]),"/parcel releaseall confirm ");Good(Mod.Boundaries.ReleaseAll(CallerFor(buyer),["confirm",release]));Assert.Empty(Parcels.Snapshot().Parcels);Assert.True(Parcels.HasCompletedLedgerAction("parcelsale",saleId,parcelId));
         var prepared=JsonSerializer.Deserialize<CurrencyTransaction>(JsonSerializer.Serialize(Assert.Single(Currency.Journal.Transactions)))!;prepared.State="prepared";File.WriteAllText(JournalPath(saleId),JsonSerializer.Serialize(prepared));await Disconnect(admin,buyer);await FlushNativeFiles();Seed();NoEngineErrors();
     }

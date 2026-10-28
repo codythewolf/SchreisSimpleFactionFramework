@@ -14,15 +14,17 @@ Native claims are enforcement projections with no player or group owner. Ownersh
 - Area is calculated from boundaries, never independently edited or persisted as an authoritative total.
 - `/parcel create [name]` immediately saves an unowned record with a null owner reference. Omitting the name generates the first available `Parcel N` name. An empty parcel is a saved draft: it has zero area, does not reserve any location and is not returned by `/parcel here`. Its first confirmed subplot gives it a footprint. Existing parcels and their IDs remain valid.
 - The creation date uses elapsed in-game calendar days, not real time. Its initial ownership-history entry records the registering player's UID and that date.
-- Administrator ownership assignment is implemented through the shared transfer executor. Administrator-listed unowned parcel purchases use the shared transfer service and currency journal. Wilderness acquisition creates owned parcels through server-level fees and requirements. Gifts, player-owner sales, assembly, subdivision, release and physical documents are available; diplomacy conditions remain a later stage.
+- Administrator ownership assignment is implemented through the shared transfer executor. Administrator-listed unowned parcel purchases use the shared transfer service and currency journal. Wilderness acquisition creates owned parcels through server-level fees and requirements. Gifts, player/faction sales, assembly, subdivision, release and physical documents are available; diplomacy conditions remain a later stage.
 
 ## Commands
 
-All commands require chat access. Creation, selection, subplot changes and ownership assignment additionally require `controlserver`. Player-independent list/info commands also work from the server console. New records begin unowned. Ownership changes require confirmed boundaries; empty drafts cannot be assigned.
+All commands require chat access. Creation, selection, subplot changes, draft discard and ownership assignment additionally require `controlserver`. Player-independent list/info commands also work from the server console. New records begin unowned. Ownership changes require confirmed boundaries; empty drafts cannot be assigned. Existing-parcel arguments accept `@held` through the shared [document resolver](PARCEL_DOCUMENTS.md); possession never grants authority.
 
 | Command | Purpose |
 |---|---|
 | `/parcel create [name]` | Create and select an unowned parcel record. The name is optional; quote names containing spaces. Reports the parcel's ID and directs you to add its first subplot. |
+| `/parcel discard <draftNameOrId>` | Administrator preview deleting an empty unowned draft with no native protection. No archive or refund. |
+| `/parcel discard confirm <token>` | Confirm the same administrator's single-use preview within 60 seconds. Rechecks the draft and clears selections/previews referring to the removed draft. |
 | `/parcel select <nameOrId>` | Select an existing parcel for further subplot additions, including unfinished drafts after reconnect/restart. Selecting a parcel cancels your previous temporary subplot. |
 | `/parcel addsubplot start` | Create a temporary subplot with a stable ID and a start corner at your feet. Starting again replaces the previous temporary subplot. |
 | `/parcel addsubplot end` | Set its end corner at your feet, normalize the bounds and validate map bounds, overlap and connectivity. No parcel boundaries are changed yet. |
@@ -31,6 +33,9 @@ All commands require chat access. Creation, selection, subplot changes and owner
 | `/parcel addsubplot cancel` | Discard only the temporary subplot, preserving confirmed boundaries. |
 | `/parcel list` | List saved parcels and drafts, IDs, areas and subplot counts. |
 | `/parcel sync` | Administrator verification of native links, migration of unlinked legacy parcels, and reporting of blocked or orphan links. |
+| `/parcel repair <nameOrId>` | Administrator preview restoring a missing native claim; refuses existing or overlapping claims. |
+| `/parcel repair confirm <token>` | Restore the previewed protection within 60 seconds after checking authority, parcel data and effective access again. |
+| `/parcel repairhistory <nameOrId>` | Administrator inspection of the latest 20 successful repairs; use the stable ID after parcel release. |
 | `/parcel info <nameOrId>` | Show the parcel name and labelled ID, pipe-separated status/owner/dimension and area/subplot summary lines, creation/actor details, bracketed start/end coordinates relative to world spawn, and native protection status. |
 | `/parcel owner <parcel> player <playerNameOrUid>` | Administrator preview assigning a known online or offline player. |
 | `/parcel owner <parcel> faction <factionNameOrId>` | Administrator preview assigning the faction's stable ID. Rejects pending dissolution or leadership recovery. |
@@ -57,6 +62,8 @@ This replaces the previous selection-first `/parcel corner1`, `/parcel corner2`,
 
 The server-level register lives inside each world's save under `schreissimplefactions:parceldata`, with its own schema version (currently 1). Creation and subplot confirmation each validate and store a candidate before activating it. Periodic and shutdown saves also store loaded valid data. Returned records are copies, preventing inspection callers from changing authoritative data.
 
+Failed register writes restore the previous validated snapshot and read it back, including failures reported after the backend accepted a candidate. A restoration whose outcome cannot be verified blocks further register mutations and purchases for administrator review. Native compensation remains coordinated with these writes. Discarding an empty draft uses this same persistence path, deletes its entry without an archive and frees its name; it cannot release registered land or erase an unexpected native link. Financial completion markers and credits remain in the global register.
+
 Unknown schema versions, missing required fields, inconsistent history, overlapping geometry and other invalid saved data block parcel operations. The original saved bytes are preserved, and subsequent save callbacks do not replace unavailable data with an empty register. Existing faction/currency data uses its existing independent storage.
 
 ## Native protection and reconciliation
@@ -65,7 +72,13 @@ Managed claims use `FactionFramework.Parcel/<parcelId>` as a reserved descriptio
 
 Startup, world-save and 15-second retry reconciliation verify each parcel against its native claim. Old parcel records whose optional `NativeProtectionLinked` flag is absent/false receive protection only when conflicts are absent. An exact, uniquely marked native claim can be adopted after a previously interrupted link write. The link flag is then saved. Native geometry and permission comparisons do not depend on area-list order.
 
-Already-linked parcels with missing, duplicate, altered or overlapping native claims are reported and their edits are blocked. Drafts with an unexpected native claim and managed claims without a parcel record are also reported. Ambiguous native claims are not overwritten, adopted by geometry alone, or deleted automatically. Inspect `/parcel info`, `/parcel sync` and the server log; resolve inconsistent data from a known-good backup or trusted administrator tooling, then verify again. This stage intentionally has no force-repair/delete command.
+Already-linked parcels with missing, duplicate, altered or overlapping native claims are reported and their edits are blocked. Drafts with an unexpected native claim and managed claims without a parcel record are also reported. Ambiguous native claims are not overwritten, adopted by geometry alone, or deleted automatically. Inspect `/parcel info`, `/parcel sync` and the server log; restore inconsistent data from a known-good backup or review trusted evidence before editing it.
+
+For a confirmed missing claim, a server administrator may run `/parcel repair <nameOrId>` and review the owner, area, relative subplot corners, full-height projection and access summary. Quote names containing spaces. Run the displayed `/parcel repair confirm <token>` within 60 real seconds. The token belongs to that administrator, is single-use, and is cleared on disconnect or restart. Confirmation rechecks privileges, parcel state, current ownership/leadership, effective rule grants and native overlaps. Empty drafts, existing marked claims (including altered or duplicate claims), unresolved register/parcel recovery faults and overlaps reject. A renamed native claim occupying the land also blocks repair. No existing claim is removed to make room.
+
+Repair restores full-height native protection from the saved parcel and current effective access. It preserves IDs, boundaries, ownership history, offers and copied privilege rules without applying a default policy, transferring ownership, charging a fee or generating financial completion markers. Successful repairs append a world-level audit with a repair ID, parcel ID, actor, real/in-game time and a SHA-256 parcel fingerprint, also reported in the server log. The audit survives later parcel release without archiving its geometry. Inspect it with `/parcel repairhistory <nameOrId>`. Known failures roll back the newly inserted native claim; uncertain storage or cleanup failures block further edits for administrator review and retain available evidence. Save/restart and check `/parcel info` after success. Repair does not explain or prevent the original disappearance, and automatic reconciliation still refuses to recreate a previously linked missing claim.
+
+The authoritative access guard enforces unowned parcels independently of their projection: ordinary Use and BuildOrBreak remain denied when the native claim is permissive or missing, while public traversal and traversal-enabled doors remain available. Native creative/administrator bypass and denials from other protection checks remain respected. This does not automatically repair the native mismatch.
 
 Native update/parcel-storage operations use compensating rollback: the original claim is retained without mutating it, replacement is applied through the native API (including spatial indexes and client synchronization), and parcel data is activated only after that succeeds. Failures remove partial replacement entries and restore the prior claim/data. Failed rollback blocks the parcel for administrator review. World save is still the persistence boundary; universal atomicity through process termination or other mods' concurrent/native API mutations is not guaranteed.
 
@@ -76,6 +89,8 @@ Native `/land` editing/loading/deletion of managed claims is guarded, including 
 Geometry tests cover inclusive/reversed coordinates, edge connectivity, diagonal rejection, overlaps, holes, map bounds, missing persisted boundaries, checked area arithmetic and seeded connected shapes. Atlas scenarios cover administrator permissions, optional/default names, persistent empty drafts, temporary start/end boundaries, info/confirm, spawn-relative coordinate display, unchanged stored geometry after spawn changes, inspection, immutable returned copies, repeated confirmation, competing registrations, selecting another parcel, disconnect cleanup, invalid-data preservation and an actual world restart retaining IDs, area, dates, history, holes and resumable drafts. Additional native scenarios verify full-height inclusive boundaries, traversal/use/build access, holes, unmanaged-claim conflicts, native editing guards, rollback after a failure following native insertion, legacy migration, orphan reporting, and blocking of missing/duplicate/altered links.
 
 ## Ownership transfers
+
+Confirmation comparisons include authoritative parcel data, current owner/Leader, rules, geometry and offers. The derived per-player interaction-access cache is excluded: an unrelated membership refresh alone does not invalidate an otherwise unchanged agreement. Live authority and native protection are still checked on confirmation.
 
 The administrator transfer case resolves player names/UIDs through known server player records and faction names/IDs through the faction register. It previews the old and new owner, clears older previews by that administrator, and binds a single-use confirmation to that administrator for 60 real seconds. Disconnect clears their preview. Changed parcel data, native protection, recipient leadership, lost administrator privilege or expired confirmation reject without transferring ownership. Unknown players/factions and no-op assignments also reject. Server-console administrators can use the same workflow.
 
@@ -109,6 +124,6 @@ For combining parcels with identical ownership into one surviving record and rig
 
 Owners can offer voluntary parcel gifts with recipient acceptance. See [PARCEL_GIFTS.md](PARCEL_GIFTS.md) for the ten-minute offer workflow and access-reset rules.
 
-Player-owned parcel sales, offline seller credits, whole-credit collection and persistent audit inspection are described in [PARCEL_SALES_LEDGER.md](PARCEL_SALES_LEDGER.md).
+Player/faction parcel sales, explicit ledger payment sources, offline seller ledger proceeds, legacy whole-credit inventory collection and persistent audit inspection are described in [PARCEL_SALES_LEDGER.md](PARCEL_SALES_LEDGER.md).
 
 Physical parcel reference copies, document inspection, the `IssueDocuments` management permission and supported `@held` lookups are described in [PARCEL_DOCUMENTS.md](PARCEL_DOCUMENTS.md).

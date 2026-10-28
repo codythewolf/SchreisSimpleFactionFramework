@@ -41,7 +41,9 @@ public sealed class ParcelDocumentService
     public const string AttributeKey = "schreissimplefactions:parceldocument";
     private readonly ICoreServerAPI api;
     private readonly ParcelService parcels;
-    public ParcelDocumentService(ICoreServerAPI api, ParcelService parcels) { this.api = api; this.parcels = parcels; }
+    private readonly CurrencyJournal recovery;
+    public ParcelDocumentService(ICoreServerAPI api, ParcelService parcels, CurrencyJournal recovery)
+    { this.api = api; this.parcels = parcels; this.recovery = recovery; parcels.HeldParcelReference = caller => Resolve(caller, "@held"); }
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private string WorldId()
     {
@@ -92,6 +94,7 @@ public sealed class ParcelDocumentService
         try
         {
             var player = caller.Player ?? throw new InvalidOperationException("Issuing a physical copy requires a player inventory.");
+            recovery.EnsureReady(player);
             var parcel = parcels.DocumentParcel(caller, Resolve(caller, reference));
             var item = api.World.GetItem(new AssetLocation("game:paper-parchment")) ?? throw new InvalidOperationException("The parchment item is unavailable.");
             var document = new ParcelDocumentReference { DocumentId = Guid.NewGuid().ToString("N"), WorldId = WorldId(), ParcelId = parcel.Id,
@@ -126,7 +129,16 @@ public sealed class ParcelDocumentService
         }
         catch (Exception ex)
         {
-            if (applied) { plan!.Restore(); plan.Notify(api); }
+            if (applied)
+            {
+                try { plan!.Restore(); plan.Notify(api); }
+                catch (Exception rollback)
+                {
+                    plan!.Notify(api);
+                    return recovery.RecordInventoryReview(caller.Player!, plan,
+                        new OperationRollbackException("Document inventory restoration requires administrator review.", ex, rollback).ToString());
+                }
+            }
             return FactionOperationResult.Error("Document issuance rejected: " + ex.Message);
         }
     }
@@ -150,7 +162,7 @@ public sealed partial class ParcelService
 {
     internal ParcelRecord DocumentParcel(Caller caller, string reference)
     {
-        var parcel = Find(reference);
+        var parcel = Find(caller, reference);
         if (parcel.IsDraft) throw new InvalidOperationException("Confirm parcel boundaries before issuing a document.");
         RequireManagement(caller, parcel, ParcelManagementPermission.IssueDocuments);
         return parcel;

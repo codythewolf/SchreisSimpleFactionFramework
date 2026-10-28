@@ -90,9 +90,11 @@ public sealed class ParcelNativeProtection
                 // Remove also clears partial spatial-index entries when Add threw before reaching the All list.
                 claims.Remove(replacement);
                 if (old != null && !claims.All.Contains(old)) claims.Add(old);
+                if (previous != null) CheckCurrent(previous);
+                else if (Linked(candidate.Id).Count != 0) throw new InvalidOperationException("Partial native protection remains after restoration.");
             }
             catch (Exception restore)
-            { throw new InvalidOperationException("Native update and rollback failed; parcel edits are blocked pending administrator review. " + restore.Message, ex); }
+            { throw new OperationRollbackException("Native update and rollback failed; parcel edits require administrator review.", ex, restore); }
             throw;
         }
     }
@@ -116,7 +118,7 @@ public sealed class ParcelNativeProtection
                 CheckCurrent(parcel);
             }
             catch (Exception restore)
-            { throw new InvalidOperationException("Native removal and rollback failed; parcel edits are blocked pending administrator review. " + restore.Message, ex); }
+            { throw new OperationRollbackException("Native removal and rollback failed; parcel edits require administrator review.", ex, restore); }
             throw;
         }
     }
@@ -130,6 +132,35 @@ public sealed class ParcelNativeProtection
             parcel.NativeProtectionLinked = true; persist(); return;
         }
         Apply(null, parcel, persist);
+    }
+    // Explicit administrator recovery only. Existing or ambiguous native claims are never replaced.
+    public void RestoreMissing(ParcelRecord parcel, Action persist)
+    {
+        if (Linked(parcel.Id).Count != 0) throw new InvalidOperationException("Native protection already exists; missing-claim repair cannot replace it.");
+        var expected = Project(parcel);
+        CheckFree(expected);
+        try
+        {
+            claims.Add(expected);
+            if (!claims.All.Contains(expected)) throw new InvalidOperationException("Native claim registration did not retain the repaired claim.");
+            CheckCurrent(parcel);
+            persist();
+        }
+        catch (Exception error)
+        {
+            // An uncertain register write may have saved the repair audit. Retain native evidence for review.
+            if (RecoveryRequiredException.Contains(error)) throw;
+            try
+            {
+                claims.Remove(expected); // Also clears a partially inserted spatial index.
+                if (Linked(parcel.Id).Count != 0 || parcel.Subplots.Any(s => claims.Get(new BlockPos(s.MinX, 0, s.MinZ, parcel.DimensionId))
+                    .Any(c => c.Description == Marker(parcel.Id))))
+                    throw new InvalidOperationException("Repaired native protection could not be removed after rejection.");
+            }
+            catch (Exception rollback)
+            { throw new OperationRollbackException("Protection repair and native restoration require administrator review.", error, rollback); }
+            throw;
+        }
     }
     public IEnumerable<string> Orphans(IEnumerable<ParcelRecord> parcels)
     {
