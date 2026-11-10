@@ -65,6 +65,7 @@ public sealed partial class ParcelService
         }
         var combined = records.SelectMany(p => p.Subplots).ToList();
         ParcelWorldData.ValidateGeometry(combined, api.WorldManager.MapSizeX, api.WorldManager.MapSizeZ);
+        Authority?.ValidateAssembly(records);
         var projected = Copy(survivor); projected.Subplots = combined;
         protection.Project(projected); // The assembled native full-height volume must fit too.
         return records;

@@ -200,7 +200,7 @@ public sealed class PromotionScenarios : StabilityScenarioBase
         await Join(alice, bob, "Town");
         await alice.Say("/faction rank \"Town\" rename member Citizen");
         var old = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        old.SchemaVersion = 3;
+        old.SchemaVersion = 3; old.Territory = new();
         foreach (var f in old.Factions) f.MemberSinceUnixSeconds.Clear();
         byte[] original = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(old));
         World.Api.WorldManager.SaveGame.StoreData("schreissimplefactions:factiondata", original);
@@ -211,7 +211,7 @@ public sealed class PromotionScenarios : StabilityScenarioBase
         service.Load();
         Assert.True(service.IsLoaded, service.LoadError);
         var migrated = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        Assert.Equal(7, migrated.SchemaVersion);
+        Assert.Equal(9, migrated.SchemaVersion);
         var town = Assert.Single(migrated.Factions);
         Assert.False(town.PromotionPolicy.Enabled);
         Assert.Equal("Citizen", FactionRanks.Required(town, FactionRankKind.Member).Name);

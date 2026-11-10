@@ -92,7 +92,7 @@ public sealed class ParcelRepairScenarios : StabilityScenarioBase
     [AtlasScenario(FreshWorld=true,TimeoutMs=120000)]
     public async Task NativeAddFailuresRestoreMissingStateAndUncertainCleanupQuarantinesRepair()
     {
-        string id=Register("Repair Native Fault");Missing(id);var faulty=new FaultClaims(World.Api.World.Claims);var isolated=new ParcelService(World.Api,faulty,Factions);isolated.Load();var helper=new ParcelProtectionRepairService(World.Api,isolated);
+        string id=Register("Repair Native Fault");Missing(id);var faulty=new FaultClaims(World.Api.World.Claims);var isolated=new ParcelService(World.Api,faulty,Factions);isolated.Load();using var isolatedAuthority=AttachAuthority(isolated);var helper=new ParcelProtectionRepairService(World.Api,isolated);
         foreach(int kind in new[]{0,1,2})
         {
             faulty.FailBefore=kind==0;faulty.FailAfter=kind==1;faulty.IgnoreAdd=kind==2;string token=Token(helper.Handle(Admin,[id]));var result=helper.Handle(Admin,["confirm",token]);Assert.False(result.Succeeded);Assert.False(result.RequiresRecovery,result.Message);Assert.Empty(World.Api.World.Claims.All);Assert.Empty(isolated.ProtectionRepairHistory(Admin,id));
@@ -113,7 +113,7 @@ public sealed class ParcelRepairScenarios : StabilityScenarioBase
     [AtlasScenario(FreshWorld=true,TimeoutMs=120000)]
     public async Task NativeCallbackCannotOverwriteAnUnrelatedCommittedParcelChange()
     {
-        string id=Register("Repair Reentrant");Missing(id);var claims=new FaultClaims(World.Api.World.Claims);var isolated=new ParcelService(World.Api,claims,Factions);isolated.Load();var helper=new ParcelProtectionRepairService(World.Api,isolated);
+        string id=Register("Repair Reentrant");Missing(id);var claims=new FaultClaims(World.Api.World.Claims);var isolated=new ParcelService(World.Api,claims,Factions);isolated.Load();using var isolatedAuthority=AttachAuthority(isolated);var helper=new ParcelProtectionRepairService(World.Api,isolated);
         claims.AfterAdd=()=>Good(isolated.Create("Concurrent Draft",0,"admin",out _));string token=Token(helper.Handle(Admin,[id]));var result=helper.Handle(Admin,["confirm",token]);Assert.False(result.Succeeded);Assert.False(result.RequiresRecovery,result.Message);Assert.Empty(World.Api.World.Claims.All);Assert.True(isolated.Find("Concurrent Draft").IsDraft);Assert.Empty(isolated.ProtectionRepairHistory(Admin,id));NoEngineErrors();
     }
     [AtlasScenario(FreshWorld=true,TimeoutMs=120000)]

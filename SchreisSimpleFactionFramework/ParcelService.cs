@@ -26,10 +26,11 @@ public sealed partial class ParcelService
         : HeldParcelReference?.Invoke(caller) ?? throw new InvalidOperationException("Held parcel-document lookup is unavailable.");
     public ParcelRecord Find(Caller caller, string reference) => Find(ResolveReference(caller, reference));
     public ParcelService(ICoreServerAPI api, ILandClaimAPI? nativeClaims = null, FactionService? factions = null)
-    { this.api = api; this.factions = factions; protection = new ParcelNativeProtection(api, nativeClaims ?? api.World.Claims); }
+    { this.api = api; this.factions = factions; protection = new ParcelNativeProtection(api, nativeClaims ?? api.World.Claims); if (factions != null) protection.MutationScope = factions.TerritoryGate.Projection; }
     private void EnsureProtection()
     {
         RequireLoaded();
+        Authority?.EnsureReady();
         if (!protectionInitialized && !reconciling) ReconcileProtection();
     }
     public void ReconcileAtStartup() => ReconcileProtection();
@@ -134,9 +135,24 @@ public sealed partial class ParcelService
         try
         {
             var bytes = api.WorldManager.SaveGame.GetData(DataKey);
-            var candidate = bytes == null ? new ParcelWorldData() : JsonSerializer.Deserialize<ParcelWorldData>(bytes)
-                ?? throw new InvalidOperationException("Saved parcel register was null.");
-            Validate(candidate); data = candidate; IsLoaded = true;
+            bool migrated = false; string? json = bytes == null ? null : System.Text.Encoding.UTF8.GetString(bytes);
+            if (json != null)
+            {
+                var node = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+                if (node["SchemaVersion"]?.GetValue<int>() == 1)
+                {
+                    if (node["Authority"] != null) throw new InvalidOperationException("Unexpected authority data in legacy parcel register.");
+                    node["SchemaVersion"] = 2; node["Authority"] = JsonSerializer.SerializeToNode(new ParcelAuthorityWorldData()); json = node.ToJsonString(); migrated = true;
+                }
+            }
+            var candidate = json == null ? new ParcelWorldData() : JsonSerializer.Deserialize<ParcelWorldData>(json) ?? throw new InvalidOperationException("Saved parcel register was null.");
+            Validate(candidate, authorityReady: true);
+            if (migrated)
+            {
+                if (api.WorldManager.SaveGame.GetData(DataKey + ":backup-v1") == null) api.WorldManager.SaveGame.StoreData(DataKey + ":backup-v1", bytes);
+                WorldRegisterCommit.Store(api, DataKey, JsonSerializer.SerializeToUtf8Bytes(candidate), bytes!);
+            }
+            data = candidate; IsLoaded = true;
         }
         catch (Exception ex)
         { LoadError = ex.Message; api.Logger.Error("[FactionFramework] Parcel register unavailable; saved data preserved: " + ex.Message); }
@@ -147,21 +163,25 @@ public sealed partial class ParcelService
         try { ReconcileProtection(); Validate(data); Store(data); }
         catch (Exception ex) { api.Logger.Error("[FactionFramework] Could not save parcel register: " + ex.Message); }
     }
-    private void Store(ParcelWorldData candidate)
+    private void Store(ParcelWorldData candidate, bool authoritySynchronization = false)
     {
         if (storingRegister) throw new InvalidOperationException("A parcel register write is already in progress.");
         if (rollbackFaults.ContainsKey("world-register")) throw new RecoveryRequiredException("World-register rollback requires administrator review before further writes.");
-        Validate(candidate);
+        var prepared = Copy(candidate);
+        Authority?.PrepareStore(data, prepared, authoritySynchronization);
+        prepared.Authority.Seal(api.World.Calendar.TotalDays);
+        Validate(prepared, authorityReady: true);
         try
         {
             storingRegister = true;
-            WorldRegisterCommit.Store(api, DataKey, JsonSerializer.SerializeToUtf8Bytes(candidate), JsonSerializer.SerializeToUtf8Bytes(data));
+            WorldRegisterCommit.Store(api, DataKey, JsonSerializer.SerializeToUtf8Bytes(prepared), JsonSerializer.SerializeToUtf8Bytes(data));
+            candidate.Authority = prepared.Authority;
         }
         catch (Exception ex) when (RecoveryRequiredException.Contains(ex))
         { rollbackFaults["world-register"] = ex.Message; throw; }
         finally { storingRegister = false; }
     }
-    private void Validate(ParcelWorldData candidate) => candidate.Validate(api.WorldManager.MapSizeX, api.WorldManager.MapSizeZ);
+    private void Validate(ParcelWorldData candidate, bool authorityReady = false) => candidate.Validate(api.WorldManager.MapSizeX, api.WorldManager.MapSizeZ, validateAuthority: authorityReady);
     public void ValidateSelection(int dimensionId, IReadOnlyList<ParcelSubplot> subplots, string? exceptParcelId = null)
     {
         EnsureProtection();

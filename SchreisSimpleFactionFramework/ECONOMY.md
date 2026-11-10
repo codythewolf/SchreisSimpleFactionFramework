@@ -2,6 +2,8 @@
 
 This specification consolidates the agreed design of 2026-10-27. Implementation and executed verification are tracked separately below. Existing currency catalogue tags, coin identity/output templates, named base units and denomination ordering remain in use. Taxation and crafting are deferred.
 
+The subsequent 2026-10-28 territorial/tax design is recorded separately in [SOI_SPECIFICATION.md](SOI_SPECIFICATION.md), [TAX_OBLIGATION_SPECIFICATION.md](TAX_OBLIGATION_SPECIFICATION.md) and [the implementation review](SOI_TAX_IMPLEMENTATION_REVIEW.md). It specifies in-game shared billing and ledger-only automatic collection, while SoI membership grace uses real time. Those services remain unimplemented; existing ledger and parcel-payment verification does not test them.
+
 ## Agreed behavior
 
 - Personal, faction and administrator-controlled server ledgers hold multiple currencies. Coin groups preserve item code and complete typed attributes, with a quantity and stable group ID; individual coin objects are not persisted. Holdings are authoritative, with calculated current base-unit totals. There is no gameplay capacity limit; checked quantities, values, serialized sizes and bounded operations provide technical safeguards.
@@ -72,7 +74,7 @@ Ledger-to-ledger payments and ledger charges now also fund explicit parcel purch
 
 ## Persistence, audit and recovery
 
-Funds, Coffer reservations, retained audit decisions and catalogue migration intents are part of faction world data **schema 7**. Versions 2–6 migrate with an original-byte backup under `schreissimplefactions:factiondata:backup-vN`. Rank/membership migrations preserve their previous version-specific rules. Version 7 requires an intact economy component: missing fund fields cannot silently reset balances. Older mod builds do not support this save schema.
+Funds, Coffer reservations, retained audit decisions and catalogue migration intents are part of faction world data **schema 8**, alongside the SoI register. Versions 2–7 migrate with an original-byte backup under `schreissimplefactions:factiondata:backup-vN`. Rank/membership migrations preserve their previous version-specific rules. Versions 7/8 require an intact economy component; version 8 also requires its SoI component: missing fund fields cannot silently reset balances. Older mod builds do not support this save schema.
 
 Inventory transfers use the existing durable currency journal and player receipts. A verified world decision proves the ledger side committed. Known failures restore only recognized inventory states; uncertain writes retain evidence and block unsafe further movements. A revision check rejects stale snapshots, and nested register writes are rejected. Ledger-to-ledger transfers and faction disposal commit their holdings and audit together. Catalogue edits first persist an intent, then verify the actual configuration and commit/restore the corresponding holdings. An originating world audit remains after a ledger closes. Personal recipients see only their own dissolution credit in ledger history; the complete distribution and former treasury templates remain in the administrator-inspected audit record.
 
@@ -115,3 +117,8 @@ Currency catalogue schema 2 uses stable numeric denomination IDs. Legacy IDs are
 
 
 Window layout and block-model editing are explained in `COFFER_DESIGN.md`. `CofferDialogLayout.cs` groups spacing and bounds in one presentation component. The outer background/title bar share a frame; the content is padded below the title, and page text is centred within its own footer bounds. The physical placeholder model is unchanged. Plain-text ledger/Coffer notifications preserve literal quotes while escaping markup, and ledger help escapes its argument placeholders. Invalid `/ledger balance` returns a correction pointing to `/ledger info me`; balance is not a new command alias. The follow-up report `coffer-layout-chat-verified.trx` passed19/19 targeted checks.
+
+
+## SoI foundation payments
+
+[SoI foundation](SOI_FOUNDATION.md) can require several currencies together. Its `influence` journal records use `Costs` for the full bundle while existing single-currency journal records retain `Cost`. Ledger debits, grant consumption, territorial records and completion proof share one faction-world outcome. Physical item requirements still use the carried-inventory plan. Known failures restore the prior image; uncertain results retain evidence and use the existing administrator `/ledger recover` workflow. Reconciliation checks the recorded bundle and matching ledger debit evidence. Historical audit values remain historical when catalogue values change.

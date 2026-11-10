@@ -93,3 +93,7 @@ Whole-parcel release adds eight Atlas scenarios covering personal/faction/admin 
 For moving whole subplots into a new parcel with the same owner, see [PARCEL_SUBDIVISION.md](PARCEL_SUBDIVISION.md).
 
 For combining parcels with identical ownership into one surviving record and rights policy, see [PARCEL_ASSEMBLY.md](PARCEL_ASSEMBLY.md).
+
+## Territorial integration
+
+Expansion now evaluates territorial authority and eligibility over the whole resulting parcel. See [SOI_AUTHORITY.md](SOI_AUTHORITY.md) for rules, tie choices and directly issued approvals.

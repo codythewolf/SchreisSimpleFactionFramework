@@ -11,6 +11,7 @@ namespace FactionFramework
         private readonly ICoreServerAPI api;
         private readonly FactionService factions;
         private readonly FactionGroupService groups;
+        internal System.Func<TextCommandCallingArgs, FactionRecord, System.Action<FactionOperationResult>, bool>? InfluencePreview { get; set; }
 
         private readonly HashSet<string> pendingFactionIds =
             new HashSet<string>(StringComparer.Ordinal);
@@ -179,6 +180,8 @@ namespace FactionFramework
                 onComplete(check);
                 return;
             }
+
+            if (InfluencePreview?.Invoke(request, faction, onComplete) == true) return;
 
             if (!pendingFactionIds.Add(faction.Id))
             {

@@ -39,6 +39,6 @@ public sealed partial class ParcelBoundaryService
                 + "\nBoth parcels keep the same owner and independent copies of applied rules. Subplot IDs are retained. Existing sale offers are cleared; no fee or refund."
                 + "\nConfirm within 60 seconds:\n/parcel subdivide confirm " + token);
         }
-        catch (Exception ex) { return FactionOperationResult.Error("Subdivision rejected: " + ex.Message); }
+        catch (Exception ex) { return RecoveryRequiredException.Contains(ex) ? FactionOperationResult.RecoveryRequired("Subdivision rejected: " + ex.Message) : FactionOperationResult.Error("Subdivision rejected: " + ex.Message); }
     }
 }

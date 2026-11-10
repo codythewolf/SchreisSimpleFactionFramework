@@ -11,7 +11,9 @@ namespace FactionFramework
         // Persisted values: append new permissions without renumbering existing entries.
         Invite = 0, RevokeInvitations = 1, Kick = 2, Promote = 3, Demote = 4,
         RenameFaction = 5, EditDescription = 6, EditCharter = 7, ConfigureInvitationLifetime = 8, ReadAudit = 9,
-        LedgerView = 10, LedgerDeposit = 11, LedgerWithdraw = 12, LedgerPay = 13, ManageCoffers = 14
+        LedgerView = 10, LedgerDeposit = 11, LedgerWithdraw = 12, LedgerPay = 13, ManageCoffers = 14,
+        FoundSoI = 15, RelocateSoI = 16, DeleteSoI = 17, DisableSoI = 18, ReactivateSoI = 19,
+        ConfigureEstablishmentPolicy = 20, IssueEstablishmentAuthorization = 21, RevokeEstablishmentAuthorization = 22
     }
 
     public sealed class FactionRank

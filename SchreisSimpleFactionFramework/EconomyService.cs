@@ -104,8 +104,17 @@ public sealed partial class EconomyService : IDisposable
         var previous = Data();
         if (next.Revision != previous.Revision) return FactionOperationResult.Error("Economy changed while this operation was prepared. Retry against current holdings.");
         next.Revision = checked(previous.Revision + 1);
+        var audit = AppendAudit(previous, next, operation, actor, ledgerIds, reason, id);
+        var saved = factions.CommitEconomy(next);
+        if (saved.Succeeded)
+            try { api.Logger.Notification("{0}", $"[FactionFramework] Economy {operation}: transaction={audit.Id}; actor={actor}; ledgers={string.Join(",", audit.LedgerIds)}; reason={reason}"); }
+            catch { /* The authoritative audit entry already committed with the holdings. */ }
+        return saved;
+    }
+    internal static EconomyTransaction AppendAudit(EconomyWorldData previous, EconomyWorldData next, string operation, string actor, IEnumerable<string> ledgerIds, string reason, string? id)
+    {
         var audit = new EconomyTransaction { Id = id ?? Guid.NewGuid().ToString("N"), Actor = actor, Operation = operation, Reason = reason, LedgerIds = ledgerIds.Distinct().ToList() };
-        if (previous.Transactions.Any(t => t.Id == audit.Id)) return FactionOperationResult.Error("Transaction was already committed; it was not repeated.");
+        if (previous.Transactions.Any(t => t.Id == audit.Id)) throw new InvalidOperationException("Transaction was already committed; it was not repeated.");
         foreach (var ledger in next.Ledgers)
         foreach (var tag in ledger.Currencies.Select(c => c.Tag).Union(previous.Ledgers.FirstOrDefault(l => l.Id == ledger.Id)?.Currencies.Select(c => c.Tag) ?? Array.Empty<string>()))
         {
@@ -121,11 +130,7 @@ public sealed partial class EconomyService : IDisposable
             }
         }
         next.Transactions.Add(audit); next.Validate();
-        var saved = factions.CommitEconomy(next);
-        if (saved.Succeeded)
-            try { api.Logger.Notification("{0}", $"[FactionFramework] Economy {operation}: transaction={audit.Id}; actor={actor}; ledgers={string.Join(",", audit.LedgerIds)}; reason={reason}"); }
-            catch { /* The authoritative audit entry already committed with the holdings. */ }
-        return saved;
+        return audit;
     }
     public bool HasCommitted(string id)
     {

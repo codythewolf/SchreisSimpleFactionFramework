@@ -44,7 +44,7 @@ public sealed class CurrencyLedgerService : IDisposable
     {
         if(!currency.Journal.IsAvailable)throw new InvalidOperationException("Currency journal unavailable; cannot validate outstanding references.");
         return parcels.Credits().Any(c=>c.CurrencyTag==tag&&(c.PayoutState!="paid" || (c.Delivery=="ledger"?c.PayoutId==null||economy?.HasCommitted(c.PayoutId)!=true:currency.Journal.Transactions.SingleOrDefault(t=>t.Id==c.PayoutId)?.State!="committed")))
-            ||currency.Journal.Transactions.Any(t=>t.Cost?.CurrencyId==tag&&t.State is "prepared" or "review");
+            ||currency.Journal.Transactions.Any(t=>(t.Cost?.CurrencyId==tag||t.Costs?.Any(c=>c.CurrencyId==tag)==true)&&t.State is "prepared" or "review");
     }
     public string Describe(CurrencyCredit credit)
     {
@@ -125,6 +125,11 @@ public sealed class CurrencyLedgerService : IDisposable
     }
     private static string JournalAmount(CurrencyTransaction t)
     {
+        if(t.Costs!=null)
+        {
+            try { var c=JsonSerializer.Deserialize<CurrencyCatalogue>(t.CatalogueSnapshot)!;return t.Costs.Count==0?"no currency component":string.Join(", ",t.Costs.Select(cost=>CurrencyAmountFormatter.BaseUnits(cost.CurrencyId,c.Currencies[cost.CurrencyId],cost.BaseUnits))); }
+            catch { return string.Join(", ",t.Costs.Select(cost=>$"{cost.BaseUnits} {cost.CurrencyId} base units")); }
+        }
         if(t.Cost==null)return "no currency component";
         try{var catalogue=JsonSerializer.Deserialize<CurrencyCatalogue>(t.CatalogueSnapshot)!;return CurrencyAmountFormatter.BaseUnits(t.Cost.CurrencyId,catalogue.Currencies[t.Cost.CurrencyId],t.Cost.BaseUnits);}
         catch{return $"{t.Cost.BaseUnits} {t.Cost.CurrencyId} base units";}

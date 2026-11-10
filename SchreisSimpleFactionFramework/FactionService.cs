@@ -51,6 +51,8 @@ namespace FactionFramework
         public FactionMembershipModel MembershipModel() => new(GetFactions(), types.GetTypes());
 
         //Contructor
+        public TerritoryMutationGate TerritoryGate { get; } = new();
+
         public FactionService(
             ICoreServerAPI api,
             FactionTypeService types)
@@ -94,10 +96,11 @@ namespace FactionFramework
                 );
 
                 FactionWorldData loaded;
+                bool influenceMigrated = false;
 
                 if (stored == null)
                 {
-                    loaded = new FactionWorldData { SchemaVersion = 7 };
+                    loaded = new FactionWorldData { SchemaVersion = 9 };
                 }
                 else
                 {
@@ -109,12 +112,19 @@ namespace FactionFramework
                             throw new InvalidOperationException("Economy register is missing from version 7 data; saved bytes preserved.");
                     }
 
+                    using (var document = JsonDocument.Parse(json))
+                        if (document.RootElement.GetProperty("SchemaVersion").GetInt32() >= 8
+                            && !document.RootElement.TryGetProperty("Influence", out _))
+                            throw new InvalidOperationException("SoI register is missing from version 8 data; saved bytes preserved.");
+
+                    json = InfluenceWorldData.UpgradeLegacyJson(json, out influenceMigrated);
+                    json = TerritoryOutboxData.UpgradeWorldJson(json);
                     loaded = JsonSerializer.Deserialize<FactionWorldData>(json)
                         ?? throw new Exception("Saved faction data was null.");
                 }
 
                 int originalVersion = loaded.SchemaVersion;
-                bool migrated = originalVersion is 2 or 3 or 4 or 5 or 6;
+                bool migrated = originalVersion is 2 or 3 or 4 or 5 or 6 or 7 or 8;
                 FactionWorldData? legacy = migrated ? loaded.Copy() : null;
                 if (originalVersion == 2)
                 {
@@ -146,17 +156,27 @@ namespace FactionFramework
                     foreach (var child in loaded.Factions.Where(f => f.ParentResidenceId != null))
                         GrantChildLeaderStanding(loaded.Factions.Single(f => f.Id == child.ParentResidenceId), child.LeaderUid);
                 }
-                if (migrated) loaded.SchemaVersion = 7;
-                ValidateFactionData(loaded);
+                if (originalVersion is 2 or 3 or 4 or 5 or 6 or 7)
+                {
+                    if (loaded.Influence == null || loaded.Influence.HasState) throw new InvalidOperationException("Legacy data contains unexpected SoI state; preserved for review.");
+                    foreach (var faction in loaded.Factions) faction.Age ??= new FactionAge { SinceGameDays = api.World.Calendar.TotalDays, Source = "tracked" };
+                    loaded.SchemaVersion = 9;
+                }
                 if (migrated)
                 {
-                    string backupKey = FactionDataKey + ":backup-v" + originalVersion;
+                    loaded.SchemaVersion = 9;
+                    loaded.Territory.Capture(new TerritorySourceState(), TerritorySourceState.Capture(loaded, types), api.World.Calendar.TotalDays);
+                }
+                ValidateFactionData(loaded);
+                if (migrated || influenceMigrated)
+                {
+                    string backupKey = FactionDataKey + (migrated ? ":backup-v" + originalVersion : ":backup-influence-v1");
                     if (api.WorldManager.SaveGame.GetData(backupKey) == null)
                         api.WorldManager.SaveGame.StoreData(backupKey, stored);
-                    api.WorldManager.SaveGame.StoreData(FactionDataKey, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(loaded)));
+                    WorldRegisterCommit.Store(api, FactionDataKey, JsonSerializer.SerializeToUtf8Bytes(loaded), stored!);
                     string oldAction = auditAction;
                     auditAction = "faction schema migration from v" + originalVersion;
-                    try { WriteAudit(legacy!, loaded); }
+                    try { if (legacy != null) WriteAudit(legacy, loaded); if (influenceMigrated) api.Logger.Notification("[FactionFramework] Migrated SoI maintenance register to version 2; original bytes backed up."); }
                     finally { auditAction = oldAction; }
                 }
 
@@ -212,7 +232,7 @@ namespace FactionFramework
         }
 
         private FactionOperationResult SaveAndActivate(
-            FactionWorldData candidate, bool economyWrite = false)
+            FactionWorldData candidate, bool economyWrite = false, bool influenceWrite = false)
         {
             if (!IsLoaded)
             {
@@ -220,7 +240,12 @@ namespace FactionFramework
                     "Faction world data is unavailable.");
             }
 
+            if (candidate.Territory.Sequence != factionData.Territory.Sequence || candidate.Territory.Events.LastOrDefault()?.Hash != factionData.Territory.Events.LastOrDefault()?.Hash)
+                return FactionOperationResult.Error("Territorial source changed; retry against the current world.");
             if (registerWriteInProgress) return FactionOperationResult.Error("A faction/economy register write is already in progress.");
+            long expectedInfluence = factionData.Influence.Revision;
+            if (candidate.Influence.Revision != expectedInfluence && !(influenceWrite && candidate.Influence.Revision == checked(expectedInfluence + 1)))
+                return FactionOperationResult.Error("Influence changed while this world operation was prepared; retry without overwriting territory.");
             long expectedEconomy = factionData.Economy.Revision;
             if ((!economyWrite && candidate.Economy.Revision != expectedEconomy)
                 || (economyWrite && candidate.Economy.Revision != expectedEconomy && candidate.Economy.Revision != checked(expectedEconomy + 1)))
@@ -242,6 +267,10 @@ namespace FactionFramework
             try
             {
                 NormalizeRankMemberships(candidate);
+                var beforeTerritory = TerritorySourceState.Capture(previousData, types);
+                var nextTerritory = TerritorySourceState.Capture(candidate, types);
+                TerritoryGate.CheckSource(beforeTerritory.Fingerprint() != nextTerritory.Fingerprint() || JsonSerializer.Serialize(previousData.Factions) != JsonSerializer.Serialize(candidate.Factions));
+                candidate.Territory.Capture(beforeTerritory, nextTerritory, api.World.Calendar.TotalDays, auditActor?.PlayerUID ?? "system", auditAction);
                 ValidateFactionData(candidate);
                 var external = CheckExternalChanges?.Invoke(candidate);
                 if (external != null && !external.Succeeded) return external;
@@ -252,6 +281,11 @@ namespace FactionFramework
                 registerWriteInProgress = true;
                 try { WorldRegisterCommit.Store(api, FactionDataKey, bytes, previousBytes); }
                 finally { registerWriteInProgress = false; }
+            }
+            catch (TerritoryMutationConflictException exception)
+            {
+                factionData = previousData;
+                return FactionOperationResult.Error(exception.Message);
             }
             catch (Exception exception)
             {
@@ -309,6 +343,7 @@ namespace FactionFramework
             candidate.CompletedFoundingTransactions.Add(record.Id);
 
             var founded = record.Copy();
+            founded.Age = new FactionAge { SinceGameDays = api.World.Calendar.TotalDays, Source = "founded" };
             founded.RankData = FactionRankData.Create(founded, false);
             founded.MemberSinceUnixSeconds = founded.MemberUids.ToDictionary(uid => uid, _ => DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             candidate.Factions.Add(founded);
@@ -653,10 +688,11 @@ namespace FactionFramework
             InvalidateAffiliationApprovals(candidate, target.Id);
             try { ApplyEconomyRemoval?.Invoke(candidate, target); }
             catch (Exception ex) { return RecoveryRequiredException.Contains(ex) ? FactionOperationResult.RecoveryRequired(ex.Message) : FactionOperationResult.Error(ex.Message); }
+            RemoveInfluenceForDissolution(candidate, target);
             candidate.Factions.Remove(target);
 
             FactionOperationResult saved =
-                SaveAndActivate(candidate, economyWrite: true);
+                SaveAndActivate(candidate, economyWrite: true, influenceWrite: true);
 
             if (!saved.Succeeded)
             {
@@ -1109,10 +1145,15 @@ namespace FactionFramework
             if (candidate.Economy == null) throw new InvalidOperationException("Missing economy register. Data preserved.");
             candidate.Economy.Validate();
             ValidateEconomyOwners(candidate);
-            if (candidate.SchemaVersion != 7)
+            if (candidate.Influence == null) throw new InvalidOperationException("Missing SoI register.");
+            if (candidate.Territory == null || candidate.Territory.Replay().Fingerprint() != TerritorySourceState.Capture(candidate, types).Fingerprint()) throw new InvalidOperationException("Territorial source evidence disagrees with faction state.");
+            candidate.Influence.Validate(candidate.Factions, api.WorldManager.MapSizeX, api.WorldManager.MapSizeY, api.WorldManager.MapSizeZ);
+            ValidateInfluenceFinance(candidate);
+            if (JsonSerializer.SerializeToUtf8Bytes(candidate.Influence).Length > 64 * 1024 * 1024) throw new InvalidOperationException("SoI register exceeds the 64 MiB technical safeguard.");
+            if (candidate.SchemaVersion != 9)
             {
                 throw new Exception(
-                    $"Unsupported faction data version: {candidate.SchemaVersion}. Expected 7 (versions 2–6 migrate on load). Data was preserved."
+                    $"Unsupported faction data version: {candidate.SchemaVersion}. Expected 9 (versions 2–8 migrate on load). Data was preserved."
                 );
             }
 
@@ -1129,6 +1170,10 @@ namespace FactionFramework
 
             foreach (var faction in candidate.Factions)
             {
+                if (faction.Age == null) throw new InvalidOperationException("Missing faction age provenance.");
+                faction.Age.Validate();
+                if (faction.EstablishmentPolicy == null) throw new InvalidOperationException("Missing establishment policy.");
+                faction.EstablishmentPolicy.Validate();
                 FactionRanks.Validate(faction);
                 ValidatePromotionState(faction);
                 //Checks to make sure there is a Faction Id specified.

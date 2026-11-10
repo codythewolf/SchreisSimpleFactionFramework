@@ -116,10 +116,12 @@ namespace FactionFramework
                             if (!int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int order)) return RankSyntax();
                             rank.Precedence = order; break;
                         case "permission" when parts.Length == 4:
-                            if (!Enum.TryParse<FactionPermission>(parts[2], true, out var permission) || !Enum.IsDefined(permission)
-                                || !bool.TryParse(parts[3], out bool enabled)) return RankSyntax();
-                            if (enabled && !rank.Permissions.Contains(permission)) rank.Permissions.Add(permission);
-                            if (!enabled) rank.Permissions.Remove(permission);
+                            if (!bool.TryParse(parts[3], out bool enabled)) return RankSyntax();
+                            foreach (var permission in InfluencePermissions.Resolve(parts[2]))
+                            {
+                                if (enabled && !rank.Permissions.Contains(permission)) rank.Permissions.Add(permission);
+                                if (!enabled) rank.Permissions.Remove(permission);
+                            }
                             break;
                         case "assignable" when parts.Length == 3:
                             data.Ranks.Single(r => r.Id == rank.Id).AssignableRankIds = parts[2].Equals("none", StringComparison.OrdinalIgnoreCase)

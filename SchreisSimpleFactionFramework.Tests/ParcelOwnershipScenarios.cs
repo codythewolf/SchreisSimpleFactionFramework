@@ -141,7 +141,7 @@ public sealed class ParcelOwnershipScenarios : StabilityScenarioBase
     {
         var admin=await World.JoinPlayer("RollbackAdmin"); var target=await Ordinary("RollbackOwner"); string id=Register();
         var wrapper=new FailOnceClaims(World.Api.World.Claims);
-        var isolated=new ParcelService(World.Api,wrapper,Mod.Factions); isolated.Load(); isolated.Snapshot();
+        var isolated=new ParcelService(World.Api,wrapper,Mod.Factions); isolated.Load();using var isolatedAuthority=AttachAuthority(isolated); isolated.Snapshot();
         var handler=new ParcelAdministratorTransferService(World.Api,isolated,Mod.Factions!);
         var caller=new Caller {Player=admin.Player,Type=EnumCallerType.Player};
         var result=handler.Handle(caller,[id,"player",target.Player.PlayerUID]); Assert.True(result.Succeeded,result.Message);

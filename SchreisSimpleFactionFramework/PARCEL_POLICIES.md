@@ -47,6 +47,7 @@ Management grants are separate from interaction scope and are explicit, additive
 | `ReleaseParcel` | Release all land and delete the entire parcel record through explicit preview/confirmation. |
 | `SubdivideParcel` | Move whole subplots into a new parcel with the same owner and copied applied rules. |
 | `AssembleParcel` | Incorporate parcels with identical ownership into one survivor; required on every participating parcel. |
+| `ChooseAuthority` | Choose among final tied governing factions; direct full membership and an explicit rank grant are required. It cannot override automatic precedence or establish/expand land. |
 | `IssueDocuments` | Issue physical parcel reference copies; direct full membership and an explicit rank grant are required. |
 
 Specify comma-separated management permissions or `none`. Omitting the optional management argument on a template rule sets no management grants. Only ownership authority can create/change parcel management grants directly. Delegated policy application can apply owner-approved management grants already present in the selected template. Management does not grant interaction automatically. Acquisition, transfer, dissolution and administrative geometry editing are not delegated. Paid expansion, whole-subplot release and whole-parcel release use their separate permissions; see [PARCEL_BOUNDARIES.md](PARCEL_BOUNDARIES.md).

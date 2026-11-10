@@ -127,7 +127,7 @@ public sealed class ParcelSubdivisionScenarios : StabilityScenarioBase
     public async Task FailureOfEitherProjectionOrFinalPersistenceRestoresCompleteOriginal()
     {
         var admin=await Configure();var owner=await Ordinary("SplitFailure");var plots=Chain();string id=await Owned(admin,owner,plots);var original=Assert.Single(World.Api.World.Claims.All);var bytes=World.Api.WorldManager.SaveGame.GetData(ParcelService.DataKey);
-        var wrapper=new AdditionFaults(World.Api.World.Claims,ParcelNativeProtection.Marker(id));var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();using var service=new ParcelBoundaryService(World.Api,isolated,Currency,new ParcelPurchaseService(World.Api,isolated,Mod.Factions!,Currency));
+        var wrapper=new AdditionFaults(World.Api.World.Claims,ParcelNativeProtection.Marker(id));var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();using var isolatedAuthority=AttachAuthority(isolated);using var service=new ParcelBoundaryService(World.Api,isolated,Currency,new ParcelPurchaseService(World.Api,isolated,Mod.Factions!,Currency));
         foreach(int failAt in new[]{1,2})
         {
             wrapper.AddCalls=0;wrapper.FailAt=failAt;string token=Preview(owner,id,plots[3].Id,"New Land",service);Assert.False(service.Subdivide(CallerFor(owner),["confirm",token]).Succeeded);
@@ -144,7 +144,7 @@ public sealed class ParcelSubdivisionScenarios : StabilityScenarioBase
         foreach(bool silent in new[]{false,true})
         {
             var wrapper=new AdditionFaults(World.Api.World.Claims,ParcelNativeProtection.Marker(id)){FailAt=2,FailCleanup=true,SilentCleanup=silent};
-            var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();using var service=new ParcelBoundaryService(World.Api,isolated,Currency,new ParcelPurchaseService(World.Api,isolated,Mod.Factions!,Currency));string token=Preview(owner,id,plots[3].Id,"New Land",service);Assert.False(service.Subdivide(CallerFor(owner),["confirm",token]).Succeeded);
+            var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();using var isolatedAuthority=AttachAuthority(isolated);using var service=new ParcelBoundaryService(World.Api,isolated,Currency,new ParcelPurchaseService(World.Api,isolated,Mod.Factions!,Currency));string token=Preview(owner,id,plots[3].Id,"New Land",service);Assert.False(service.Subdivide(CallerFor(owner),["confirm",token]).Succeeded);
             Assert.Single(isolated.Snapshot().Parcels);Assert.Throws<RecoveryRequiredException>(()=>isolated.EnsurePurchaseReady());Assert.False(service.Subdivide(CallerFor(owner),[id,"Again",plots[3].Id]).Succeeded);owner.Player.WorldData.CurrentGameMode=EnumGameMode.Survival;
             foreach(int x in new[]{100,106}){string claimant="";Assert.Equal(EnumWorldAccessResponse.LandClaimed,isolated.CheckOwnerAccess(owner.Player,new BlockSelection{Position=new BlockPos(x,60,100,0)},EnumBlockAccessFlags.BuildOrBreak,ref claimant,null!,EnumWorldAccessResponse.Granted));}
             foreach(var claim in World.Api.World.Claims.All.Where(c=>!ReferenceEquals(c,original)).ToArray())World.Api.World.Claims.Remove(claim);if(!World.Api.World.Claims.All.Contains(original))World.Api.World.Claims.Add(original);Good(Parcels.ReconcileProtection());

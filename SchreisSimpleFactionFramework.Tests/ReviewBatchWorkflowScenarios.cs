@@ -119,7 +119,7 @@ public sealed partial class ReviewBatchScenarios
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
     public async Task NativeQuarantineUsesRollbackTypeRatherThanErrorWording()
     {
-        var claims = new FaultClaims(World.Api.World.Claims); var service = new ParcelService(World.Api, claims); service.Load();
+        var claims = new FaultClaims(World.Api.World.Claims); var service = new ParcelService(World.Api, claims, Mod.Factions); service.Load(); using var isolatedAuthority=AttachAuthority(service);
         Good(service.Create("Typed Failure", 0, "test-admin", out var draft));
         claims.FailAdd = true; var rejected = service.AddSubplot(draft!.Id, ParcelSubplot.Between(100,100,101,101), "test-admin");
         Assert.False(rejected.Succeeded); Assert.False(rejected.RequiresRecovery); Assert.Equal("none (draft)", service.ProtectionStatus(draft.Id));

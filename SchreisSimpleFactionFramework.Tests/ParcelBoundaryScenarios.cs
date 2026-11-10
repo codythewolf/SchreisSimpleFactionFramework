@@ -112,7 +112,7 @@ public sealed class ParcelBoundaryScenarios : StabilityScenarioBase
     public async Task NativeReplacementFailureRestoresGeometryFeesAndReleaseState()
     {
         var admin=await Configure();Fees(admin);var owner=await Ordinary("BoundFailure");Wallet(owner);string id=await Owned(admin,owner,ParcelSubplot.Between(100,100,101,101),ParcelSubplot.Between(102,100,103,101));
-        var wrapper=new FailOnceClaims(World.Api.World.Claims);var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();
+        var wrapper=new FailOnceClaims(World.Api.World.Claims);var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();using var isolatedAuthority=AttachAuthority(isolated);
         using var service=new ParcelBoundaryService(World.Api,isolated,Currency,new ParcelPurchaseService(World.Api,isolated,Mod.Factions!,Currency));Good(service.Load());var c=CallerFor(owner);
         string before=JsonSerializer.Serialize(isolated.Find(id));Good(service.Expand(c,["select",id]));Add(owner,service,104,100,105,101);string token=Token(service.Expand(c,["preview"]),"/parcel expand confirm ");
         wrapper.FailAfterAdd=true;Assert.False(service.Expand(c,["confirm",token]).Succeeded);Assert.Equal(before,JsonSerializer.Serialize(isolated.Find(id)));Assert.Equal(20,Balance(owner));Assert.Contains(Slots(owner),s=>!s.Empty&&s.Itemstack.Item?.Code.ToString()=="game:ingot-copper");

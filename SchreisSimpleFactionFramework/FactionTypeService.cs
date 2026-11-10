@@ -6,6 +6,7 @@ namespace FactionFramework
 {
     public sealed class FactionTypeService
     {
+        public event Action? Changed;
         private const string ConfigFileName = "factionframework.json";
         private readonly ICoreServerAPI api;
         private readonly FactionRequirementService requirements;
@@ -192,6 +193,10 @@ namespace FactionFramework
                     + " faction type(s)."
                 );
 
+                if (Changed != null)
+                    foreach (Action listener in Changed.GetInvocationList())
+                        try { listener(); } catch (Exception ex) { api.Logger.Warning("[FactionFramework] Configuration projection update pending: " + ex.Message); }
+
                 return true;
             }
             catch (Exception exception)
@@ -297,6 +302,7 @@ namespace FactionFramework
                     );
                 }
 
+                (type.Influence ?? InfluenceSettings.Defaults(entry.Key)).Validate();
                 if (!Enum.IsDefined(typeof(FactionCategory), type.Category))
                     throw new Exception("Unknown faction category.");
 

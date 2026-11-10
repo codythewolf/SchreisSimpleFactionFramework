@@ -12,7 +12,7 @@ public enum ParcelInteractionScope { None = 0, Traverse = 1, Use = 2, Build = 3 
 // Persisted values: append new conditions without renumbering existing ones.
 public enum ParcelRuleCondition { ExactRank = 0, MinimumRank = 1, DirectAncestor = 2, DirectDescendant = 3,
     IndirectAncestor = 4, IndirectDescendant = 5, Association = 6, Player = 7 }
-public enum ParcelManagementPermission { ApplyPolicy = 0, EditInteraction = 1, RenameParcel = 2, ExpandParcel = 3, ReleaseLand = 4, ReleaseParcel = 5, SubdivideParcel = 6, AssembleParcel = 7, IssueDocuments = 8 }
+public enum ParcelManagementPermission { ApplyPolicy = 0, EditInteraction = 1, RenameParcel = 2, ExpandParcel = 3, ReleaseLand = 4, ReleaseParcel = 5, SubdivideParcel = 6, AssembleParcel = 7, IssueDocuments = 8, ChooseAuthority = 9 }
 
 public sealed class ParcelPrivilegeRule
 {
@@ -159,7 +159,7 @@ public static class ParcelPolicies
             ? scope : throw new InvalidOperationException("Unknown interaction scope.");
         if (p.Length == 5 && p[4] != "none")
             foreach (var token in p[4].Split(',')) rule.Management.Add(Enum.TryParse<ParcelManagementPermission>(token, true, out var permission) && Enum.IsDefined(permission)
-                ? permission : throw new InvalidOperationException("Management permissions: ApplyPolicy, EditInteraction, RenameParcel, ExpandParcel, ReleaseLand, ReleaseParcel, SubdivideParcel, AssembleParcel, IssueDocuments."));
+                ? permission : throw new InvalidOperationException("Management permissions: " + string.Join(", ", Enum.GetNames<ParcelManagementPermission>()) + "."));
         ValidateRules(new[] { rule }, faction); return rule;
     }
 }

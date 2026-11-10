@@ -193,7 +193,7 @@ public sealed class ChildLeaderScenarios : StabilityScenarioBase
         await alice.Say("/faction approvechild \"FloorBob\" \"town\" \"Province\"");
         await Found(bob, "town", "Town", "Province");
         var legacy = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        legacy.SchemaVersion = 4;
+        legacy.SchemaVersion = 4; legacy.Territory = new();
         var parent = legacy.Factions.Single(f => f.Name == "Province");
         parent.MemberUids.Remove(bob.Player.PlayerUID);
         parent.RankData!.MemberRankIds.Remove(bob.Player.PlayerUID);
@@ -208,7 +208,7 @@ public sealed class ChildLeaderScenarios : StabilityScenarioBase
         var service = new FactionService(World.Api, types);
         service.Load();
         Assert.True(service.IsLoaded, service.LoadError);
-        Assert.Equal(7, JsonSerializer.Deserialize<FactionWorldData>(Data())!.SchemaVersion);
+        Assert.Equal(9, JsonSerializer.Deserialize<FactionWorldData>(Data())!.SchemaVersion);
         Assert.Equal("member", Rank("Province", bob));
         Assert.True(Find("Province")!.PromotionPolicy.Enabled);
         Assert.Equal(60, Find("Province")!.PromotionPolicy.MembershipMinutes);
@@ -262,7 +262,7 @@ public sealed class ChildLeaderScenarios : StabilityScenarioBase
         await alice.Say("/faction approvechild \"FloorBob\" \"town\" \"Province\"");
         await Found(bob, "town", "Town", "Province");
         var legacy = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        legacy.SchemaVersion = 4;
+        legacy.SchemaVersion = 4; legacy.Territory = new();
         var parent = legacy.Factions.Single(f => f.Name == "Province");
         parent.MemberUids.Remove(bob.Player.PlayerUID);
         parent.RankData!.MemberRankIds.Remove(bob.Player.PlayerUID);

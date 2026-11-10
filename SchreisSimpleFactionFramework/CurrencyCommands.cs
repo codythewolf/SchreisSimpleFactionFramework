@@ -161,7 +161,7 @@ public sealed class CurrencyCommands : IDisposable
                         ?? throw new InvalidOperationException("Recipient is no longer online.");
                     result = currency.Pay(Player(), target, quote.Cost, p[0], quote.Fingerprint); break;
                 case "transactions": result = FactionOperationResult.Success(string.Join("\n", currency.Journal.Transactions.TakeLast(20).Select(t =>
-                    $"{t.Id}: {t.State}; {t.Kind}; payer={t.PayerUid}; destination={t.RecipientUid ?? "consumed server fee"}; {t.Cost?.BaseUnits ?? 0} {t.Cost?.CurrencyId}; {t.CreatedUtc}"))); break;
+                    $"{t.Id}: {t.State}; {t.Kind}; payer={t.PayerUid}; destination={t.RecipientUid ?? "consumed server fee"}; {(t.Costs == null ? $"{t.Cost?.BaseUnits ?? 0} {t.Cost?.CurrencyId}" : string.Join(", ", t.Costs.Select(c => $"{c.BaseUnits} {c.CurrencyId}")))}; {t.CreatedUtc}"))); break;
                 case "transaction":
                     var transaction = currency.Journal.Transactions.SingleOrDefault(t => t.Id == p[0]) ?? throw new InvalidOperationException("Unknown transaction ID.");
                     result = FactionOperationResult.Success(System.Text.Json.JsonSerializer.Serialize(transaction, new System.Text.Json.JsonSerializerOptions { WriteIndented = true })); break;

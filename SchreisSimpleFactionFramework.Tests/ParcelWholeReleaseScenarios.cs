@@ -134,7 +134,7 @@ public sealed class ParcelWholeReleaseScenarios : StabilityScenarioBase
     {
         var admin=await Configure();var owner=await Ordinary("AllFailure");string id=await Owned(admin,owner,ParcelSubplot.Between(100,100,101,101));
         var original=Assert.Single(World.Api.World.Claims.All);var bytes=World.Api.WorldManager.SaveGame.GetData(ParcelService.DataKey);
-        var wrapper=new RemovalFaults(World.Api.World.Claims);var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();
+        var wrapper=new RemovalFaults(World.Api.World.Claims);var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();using var isolatedAuthority=AttachAuthority(isolated);
         using var service=new ParcelBoundaryService(World.Api,isolated,Currency,new ParcelPurchaseService(World.Api,isolated,Mod.Factions!,Currency));
         foreach(int mode in new[]{1,2,3})
         {
@@ -150,7 +150,7 @@ public sealed class ParcelWholeReleaseScenarios : StabilityScenarioBase
     public async Task UncertainRollbackBlocksFurtherEditsAndOrdinaryInteraction()
     {
         var admin=await Configure();var owner=await Ordinary("AllUncertain");string id=await Owned(admin,owner,ParcelSubplot.Between(100,100,101,101));
-        var wrapper=new RemovalFaults(World.Api.World.Claims);var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();
+        var wrapper=new RemovalFaults(World.Api.World.Claims);var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();using var isolatedAuthority=AttachAuthority(isolated);
         using var service=new ParcelBoundaryService(World.Api,isolated,Currency,new ParcelPurchaseService(World.Api,isolated,Mod.Factions!,Currency));string token=Preview(owner,service,id);
         wrapper.Failure=3;wrapper.FailRestore=true;Assert.False(service.ReleaseAll(CallerFor(owner),["confirm",token]).Succeeded);
         Assert.Single(isolated.Snapshot().Parcels);Assert.Throws<RecoveryRequiredException>(()=>isolated.EnsurePurchaseReady());Assert.False(service.ReleaseAll(CallerFor(owner),[id]).Succeeded);

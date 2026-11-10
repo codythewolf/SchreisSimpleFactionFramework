@@ -13,6 +13,15 @@ namespace SchreisSimpleFactionFramework.Tests;
 
 public abstract class StabilityScenarioBase : AtlasScenarioBase
 {
+    // Standalone fault-injection parcel services use the same authority dependency as production.
+    protected ParcelAuthorityService AttachAuthority(ParcelService parcels)
+    {
+        var mod = World.Api.ModLoader.GetModSystem<FactionFrameworkModSystem>();
+        var authority = new ParcelAuthorityService(World.Api, mod.Factions!, mod.FactionTypes!, parcels);
+        authority.Start();
+        return authority;
+    }
+
     protected async Task<ITestPlayer> Ordinary(string name)
     {
         var p = await World.JoinPlayer(name);

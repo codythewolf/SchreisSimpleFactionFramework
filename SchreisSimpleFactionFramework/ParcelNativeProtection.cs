@@ -13,6 +13,7 @@ public sealed class ParcelNativeProtection
     public const string MarkerPrefix = "FactionFramework.Parcel/";
     private readonly ICoreServerAPI api;
     private readonly ILandClaimAPI claims;
+    internal System.Func<IDisposable>? MutationScope { get; set; }
     public ParcelNativeProtection(ICoreServerAPI api, ILandClaimAPI claims) { this.api = api; this.claims = claims; }
     public static bool IsManaged(LandClaim claim) => claim.Description?.StartsWith(MarkerPrefix, StringComparison.Ordinal) == true;
     public static string Marker(string id) => MarkerPrefix + id;
@@ -70,6 +71,7 @@ public sealed class ParcelNativeProtection
     // Store the parcel only after native protection succeeds. Any native or storage failure restores the old projection.
     public void Apply(ParcelRecord? previous, ParcelRecord candidate, Action persist)
     {
+        using var territoryScope = MutationScope?.Invoke();
         LandClaim? old = previous == null ? null : CheckCurrent(previous);
         var replacement = Project(candidate);
         if (previous == null && Linked(candidate.Id).Count != 0) throw new InvalidOperationException("Native parcel marker already exists.");
@@ -100,6 +102,7 @@ public sealed class ParcelNativeProtection
     }
     public void Remove(ParcelRecord parcel, Action persist)
     {
+        using var territoryScope = MutationScope?.Invoke();
         var old = CheckCurrent(parcel) ?? throw new InvalidOperationException("A registered parcel is required.");
         try
         {
@@ -124,6 +127,7 @@ public sealed class ParcelNativeProtection
     }
     public void InstallInitial(ParcelRecord parcel, Action persist)
     {
+        using var territoryScope = MutationScope?.Invoke();
         var expected = Project(parcel);
         var linked = Linked(parcel.Id);
         if (linked.Count != 0)
@@ -136,6 +140,7 @@ public sealed class ParcelNativeProtection
     // Explicit administrator recovery only. Existing or ambiguous native claims are never replaced.
     public void RestoreMissing(ParcelRecord parcel, Action persist)
     {
+        using var territoryScope = MutationScope?.Invoke();
         if (Linked(parcel.Id).Count != 0) throw new InvalidOperationException("Native protection already exists; missing-claim repair cannot replace it.");
         var expected = Project(parcel);
         CheckFree(expected);

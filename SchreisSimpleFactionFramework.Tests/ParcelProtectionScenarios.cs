@@ -110,7 +110,7 @@ public sealed class ParcelProtectionScenarios : StabilityScenarioBase
         string id=Register("Rollback Parcel",ParcelSubplot.Between(100,100,101,101));
         var original=Native(id); byte[] stored=World.Api.WorldManager.SaveGame.GetData(ParcelService.DataKey);
         var failing=new FailOnceClaims(World.Api.World.Claims);
-        var isolated=new ParcelService(World.Api,failing); isolated.Load(); isolated.Snapshot();
+        var isolated=new ParcelService(World.Api,failing,World.Api.ModLoader.GetModSystem<FactionFrameworkModSystem>().Factions); isolated.Load();using var isolatedAuthority=AttachAuthority(isolated); isolated.Snapshot();
         failing.FailAfterAdd=true;
         var result=isolated.AddSubplot(id,ParcelSubplot.Between(102,100,103,101),"test-admin");
         Assert.False(result.Succeeded); Assert.Equal(4,isolated.Find(id).Area);

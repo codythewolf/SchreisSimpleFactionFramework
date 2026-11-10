@@ -56,3 +56,7 @@ Manual multiplayer and visual checks remain deferred to beta.
 Nine Atlas scenarios cover stable parcel/subplot identities, independent interaction and management copies, policy provenance, linked audit history, both disconnected-result cases, invalid selections, holes, unowned sale offers, explicit direct-member delegation, live permission revocation, stale/expired/disconnected previews, late name conflicts, failure of either native installation, final persistence failure, thrown and silent rollback-cleanup failures, and actual restart with both projections and payment recovery. The 44-test related regression suite passed. All nine subdivision scenarios passed again after the final rollback verification change. The production build completed with zero warnings or errors.
 
 For combining parcels with identical ownership into one surviving record and rights policy, see [PARCEL_ASSEMBLY.md](PARCEL_ASSEMBLY.md).
+
+## Territorial integration
+
+Each result now derives its own spatial influence history and governing authority, including the record retaining the original ID. See [SOI_AUTHORITY.md](SOI_AUTHORITY.md) for rules, tie choices and directly issued approvals.

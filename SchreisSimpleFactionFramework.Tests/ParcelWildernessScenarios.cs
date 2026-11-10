@@ -109,7 +109,7 @@ public sealed class ParcelWildernessScenarios : StabilityScenarioBase
     public async Task NativeRegistrationFailureRestoresCurrencyAndTokenWithoutCreatingAParcel()
     {
         await Configure();var buyer=await Ordinary("WildFailure");Wallet(buyer);
-        var wrapper=new FailOnceClaims(World.Api.World.Claims);var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();
+        var wrapper=new FailOnceClaims(World.Api.World.Claims);var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();using var isolatedAuthority=AttachAuthority(isolated);
         var purchases=new ParcelPurchaseService(World.Api,isolated,Mod.Factions!,Currency);
         using var service=new ParcelWildernessService(World.Api,isolated,Currency,purchases);Assert.True(service.Load().Succeeded);
         var caller=new Caller{Player=buyer.Player,Type=EnumCallerType.Player};Assert.True(service.Claim(caller,["new","Failure Land"]).Succeeded);

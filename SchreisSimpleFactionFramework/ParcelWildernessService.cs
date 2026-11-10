@@ -30,7 +30,7 @@ public sealed class ParcelWildernessService : IDisposable
             var bounds = ParcelSubplot.Between(Start.X, Start.Z, End.X, End.Z); bounds.Id = Id; return bounds;
         }
     }
-    private sealed record Quote(string Token, string Selection, string Config, string Catalogue, string Policy, string LeaderUid, DateTimeOffset Expires, string? Source);
+    private sealed record Quote(string Token, string Selection, string Config, string Catalogue, string Policy, string LeaderUid, DateTimeOffset Expires, string? Source, string? AuthorityStamp = null, string? AuthorizationId = null);
     private sealed class Selection
     {
         public string Id = Guid.NewGuid().ToString("N");
@@ -40,6 +40,7 @@ public sealed class ParcelWildernessService : IDisposable
         public List<ParcelSubplot> Plots = new();
         public Temporary? Temporary;
         public Quote? Quote;
+        public TerritoryChoice AuthorityChoice = new();
         public long Area => Plots.Aggregate(0L, (sum, p) => checked(sum + p.Area));
     }
     private readonly Dictionary<string, Selection> selections = new();
@@ -62,6 +63,14 @@ public sealed class ParcelWildernessService : IDisposable
         fees.Available(); if (s.Temporary != null) throw new InvalidOperationException("Add or discard the temporary subplot before previewing or confirming.");
         Validate(s, s.Plots); parcels.WildernessName(s.Name);
         return fees.PrepareFees(player, s.Area, ledger);
+    }
+    private static TerritoryLandSelection Territory(Selection s) => new() { Id = s.Id, Dimension = s.Dimension, OwnerKind = s.Kind, OwnerId = s.OwnerId, Plots = s.Plots.Select(p => new ParcelSubplot { Id = p.Id, MinX = p.MinX, MinZ = p.MinZ, MaxX = p.MaxX, MaxZ = p.MaxZ }).ToList(), Choice = s.AuthorityChoice };
+    internal TerritoryLandSelection? ReadTerritorySelection(Caller caller, string reference)
+    {
+        Selection? s = reference == "@selection" ? selections.GetValueOrDefault(caller.Player?.PlayerUID ?? "") : reference.StartsWith("selection:", StringComparison.Ordinal) ? selections.Values.FirstOrDefault(v => v.Id == reference[10..]) : null;
+        if (s == null) return null;
+        if (s.Temporary != null || s.Plots.Count == 0) throw new InvalidOperationException("Complete and add selected corners before referencing this proposal.");
+        return Territory(s);
     }
     public FactionOperationResult Claim(Caller caller, string[] p)
     {
@@ -111,11 +120,17 @@ public sealed class ParcelWildernessService : IDisposable
                     if (s.Plots.Count > 0) try { Validate(s, s.Plots); var fee = fees.Snapshot().Cost(s.Area); info += "\nTotal currency fee: " + (fee == null ? "none" : currency.FormatAmount(fee.CurrencyId, fee.BaseUnits)); }
                         catch (Exception ex) { info += "\nNot currently acquirable: " + ex.Message; }
                     return FactionOperationResult.Success(info + "\nFixed item requirements: " + fees.Requirements());
+                case "authority" when p.Length is 1 or 2:
+                    if (s.Temporary != null) throw new InvalidOperationException("Add or discard pending corners first.");
+                    purchases.Recipient(caller, s.Kind, s.OwnerId);
+                    if (p.Length == 2) { s.AuthorityChoice = parcels.Authority!.ChooseSelection(caller, Territory(s), p[1]); s.Quote = null; }
+                    return FactionOperationResult.Success(parcels.Authority!.Describe(parcels.Authority.Prepare(caller, Territory(s), requireEligibility: false)));
                 case "preview" when p.Length == 1 || p.Length == 2 && p[1] == "inventory" || p.Length == 3 && p[1] == "ledger":
                     var recipient = purchases.Recipient(caller, s.Kind, s.OwnerId);
+                    var authority = parcels.Authority?.Prepare(caller, Territory(s));
                     var source = purchases.Payments.Source(caller, p.Length == 3 ? p[2] : null, fees.Snapshot().Cost(s.Area)); var prepared = Prepare(player, s, source != null);
                     string token = Guid.NewGuid().ToString("N"); s.Quote = new(token, Basis(s), Fingerprint, currency.Fingerprint,
-                        parcels.DefaultPolicyFingerprint(s.Kind, s.OwnerId), recipient.Access, now().AddSeconds(60), source);
+                        parcels.DefaultPolicyFingerprint(s.Kind, s.OwnerId), recipient.Access, now().AddSeconds(60), source, authority?.Stamp(), authority?.AuthorizationId);
                     string cost = prepared.Cost == null ? "no currency fee" : currency.FormatAmount(prepared.Cost.CurrencyId, prepared.Cost.BaseUnits)
                         + " (equivalent: " + currency.FormatEquivalent(prepared.Cost.CurrencyId, prepared.Cost.BaseUnits) + ")";
                     string payment = prepared.Payment == null ? "" : $"\nDeduct value: {fees.Money(prepared.Payment.Paid)}; return change value: {fees.Money(prepared.Payment.Change)}.";
@@ -123,8 +138,9 @@ public sealed class ParcelWildernessService : IDisposable
                     return FactionOperationResult.Success($"Acquire '{s.Name}' (ID={s.Id}) | Area: {s.Area} square blocks\nRecipient: "
                         + parcels.OwnerDescription(new() { OwnerKind = s.Kind, OwnerId = s.OwnerId }) + "\n" + Description()
                         + "\nPayment source: " + purchases.Payments.Describe(caller, source) + "\nTotal currency fee: " + cost + payment + "\nAccess: " + (policy == null ? "owner only" : policy.Name + " (ID=" + policy.Id + ")")
-                        + ". Consumed fees go to the server, not a treasury.\nConfirm within 60 seconds:\n/parcel claim confirm " + token);
+                        + ". Consumed fees go to the server, not a treasury." + (authority == null ? "" : "\n" + parcels.Authority!.Describe(authority)) + "\nConfirm within 60 seconds:\n/parcel claim confirm " + token);
                 case "confirm" when p.Length == 2:
+                {
                     var quote = s.Quote ?? throw new InvalidOperationException("No acquisition preview. Run /parcel claim preview.");
                     s.Quote = null;
                     if (quote.Token != p[1] || quote.Expires <= now()) throw new InvalidOperationException("Acquisition preview missing or expired.");
@@ -132,6 +148,9 @@ public sealed class ParcelWildernessService : IDisposable
                     if (quote.Selection != Basis(s) || quote.Config != Fingerprint || quote.Catalogue != currency.Fingerprint
                         || quote.LeaderUid != destination.Access || quote.Policy != parcels.DefaultPolicyFingerprint(s.Kind, s.OwnerId))
                         throw new InvalidOperationException("Selection, fees, currency or recipient changed. Request a fresh preview.");
+                    var admission = parcels.Authority?.Prepare(caller, Territory(s), quote.AuthorizationId, lockAuthorization: true);
+                    if (admission?.Stamp() != quote.AuthorityStamp) throw new InvalidOperationException("Authority/authorization eligibility changed; request a fresh acquisition preview.");
+                    using var territoryAdmission = admission == null ? null : parcels.Authority!.BeginAdmission(caller, quote.Token, admission);
                     purchases.Payments.Source(caller, quote.Source, fees.Snapshot().Cost(s.Area));
                     var current = Prepare(player, s, quote.Source != null);
                     var result = purchases.Payments.Execute(caller, quote.Source, quote.Token, "wilderness", s.Id, current.Cost, current.Plan,
@@ -143,10 +162,11 @@ public sealed class ParcelWildernessService : IDisposable
                         return FactionOperationResult.Success(result.Message + "\nServer acquisition fee: " + paid + ". Fixed items consumed/kept as previewed.\nTransaction: " + quote.Token);
                     }
                     return result;
+                }
                 default: throw new InvalidOperationException("Use /parcel claim new/start/end/add/info/remove/discard/preview/confirm/cancel. Claim selection does not reserve land.");
             }
         }
-        catch (Exception ex) { return FactionOperationResult.Error("Wilderness acquisition rejected: " + ex.Message); }
+        catch (Exception ex) { return RecoveryRequiredException.Contains(ex) ? FactionOperationResult.RecoveryRequired("Wilderness acquisition rejected: " + ex.Message) : FactionOperationResult.Error("Wilderness acquisition rejected: " + ex.Message); }
     }
     public void RegisterCommands()
     {

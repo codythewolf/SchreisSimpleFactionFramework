@@ -18,6 +18,10 @@ namespace FactionFramework
         private CurrencyCommands? currencyCommands;
         public CurrencyService? Currencies => currency;
         public EconomyService? Economy { get; private set; }
+        public InfluenceService? Influence { get; private set; }
+        public ParcelAuthorityService? Authority { get; private set; }
+        public InfluenceMaintenanceService? InfluenceMaintenance { get; private set; }
+        public FactionTypeService? FactionTypes { get; private set; }
         public ParcelPaymentService? ParcelPayments { get; private set; }
         private ParcelService? parcels;
         private ParcelCommands? parcelCommands;
@@ -53,6 +57,7 @@ namespace FactionFramework
             var requirements = new FactionRequirementService(api);
 
             var types = new FactionTypeService(api, requirements);
+            FactionTypes = types;
 
             factions = new FactionService(api, types);
             currency = new CurrencyService(api, types, factions);
@@ -65,7 +70,11 @@ namespace FactionFramework
             factions.InventoryJournal = currency.Journal;
             requirements.Currency = currency;
             parcels = new ParcelService(api, factions: factions);
+            Authority = new ParcelAuthorityService(api, factions, types, parcels);
+            Authority.Start();
             currency.Journal.ParcelActionCommitted = parcels.HasCompletedPurchaseTransaction;
+            currency.Journal.InfluenceActionCommitted = factions.HasInfluenceOutcome;
+            Influence = new InfluenceService(api, types, factions, parcels, currency, Economy);
             currency.Journal.LedgerActionCommitted = parcels.HasCompletedLedgerAction;
             ParcelPayments = new ParcelPaymentService(currency, parcels, Economy);
             ledger = new CurrencyLedgerService(api, parcels, currency, Economy);
@@ -74,7 +83,9 @@ namespace FactionFramework
             var purchaseService = new ParcelPurchaseService(api, parcels, factions, currency, payments: ParcelPayments);
             wilderness = new ParcelWildernessService(api, parcels, currency, purchaseService);
             boundaries = new ParcelBoundaryService(api, parcels, currency, purchaseService);
-            currency.IsExternallyReferenced = tag => parcels.IsCurrencyReferenced(tag) || ledger.IsCurrencyReferenced(tag) || wilderness.IsCurrencyReferenced(tag) || boundaries.IsCurrencyReferenced(tag) || Economy.IsCurrencyReferenced(tag);
+            Authority.AcquisitionSelection = wilderness.ReadTerritorySelection;
+            Authority.ExpansionSelection = boundaries.ReadTerritorySelection;
+            currency.IsExternallyReferenced = tag => parcels.IsCurrencyReferenced(tag) || ledger.IsCurrencyReferenced(tag) || wilderness.IsCurrencyReferenced(tag) || boundaries.IsCurrencyReferenced(tag) || Economy.IsCurrencyReferenced(tag) || Influence.IsCurrencyReferenced(tag);
             factions.CheckExternalRemoval = parcels.CheckFactionRemoval;
             factions.CheckExternalChanges = parcels.CheckFactionChanges;
             factions.Changed += parcels.ReconcileAtStartup;
@@ -127,7 +138,11 @@ namespace FactionFramework
                 api,
                 factions,
                 groups);
-            Economy.RemoveFaction = removal.Remove;
+            Influence.Removal = removal;
+            removal.InfluencePreview = Influence.PreviewRemoval;
+            Economy.InfluenceDissolutionState = Influence.DissolutionState;
+            Economy.InfluenceDissolutionSummary = Influence.DissolutionSummary;
+            Economy.RemoveFaction = (request, name, callback) => Influence.WithDissolutionConsent(request.Caller, name, () => removal.Remove(request, name, callback));
             Economy.RegisterCommands();
             Economy.ReconcileParcelPayments = () => { var result = ParcelPayments.Recover(); ledger.ReconcileLedgerCredits(); return result.Succeeded
                 ? FactionOperationResult.Success(result.Message + "\nSeller ledger credits still pending: " + parcels.Credits().Count(c => c.Delivery == "ledger" && c.PayoutState == "pending")) : result; };
@@ -194,6 +209,11 @@ namespace FactionFramework
                     return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
                 }, "faction parcelpolicy")).EndSubCommand();
 
+            Influence.RegisterCommands();
+            Authority.RegisterCommands();
+            InfluenceMaintenance = new InfluenceMaintenanceService(api, factions, types);
+            InfluenceMaintenance.Start();
+
             //Loads group debugs commands
             new FactionGroupDebugCommands(
                 api,
@@ -253,6 +273,9 @@ namespace FactionFramework
             currencyCommands?.Dispose(); currencyCommands = null;
             if (serverApi != null && Economy != null) serverApi.Event.SaveGameLoaded -= Economy.Initialize;
             if (factions != null && Economy != null) factions.Changed -= Economy.Notify;
+            Authority?.Dispose(); Authority = null;
+            InfluenceMaintenance?.Dispose(); InfluenceMaintenance = null;
+            Influence?.Dispose(); Influence = null;
             Economy?.Dispose(); Economy = null;
             ledger?.Dispose(); ledger = null;
             sales?.Dispose(); sales = null;

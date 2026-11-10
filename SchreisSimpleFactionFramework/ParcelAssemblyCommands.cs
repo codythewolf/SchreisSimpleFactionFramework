@@ -45,6 +45,6 @@ public sealed partial class ParcelBoundaryService
                 + "\nAbsorbed records are deleted. This becomes ONE parcel, with the survivor's identity and rights; no parcel hierarchy remains. Sale offers are cleared. Payment evidence is retained. No fee or refund."
                 + "\nConfirm within 60 seconds:\n/parcel assemble confirm " + token);
         }
-        catch (Exception ex) { return FactionOperationResult.Error("Assembly rejected: " + ex.Message); }
+        catch (Exception ex) { return RecoveryRequiredException.Contains(ex) ? FactionOperationResult.RecoveryRequired("Assembly rejected: " + ex.Message) : FactionOperationResult.Error("Assembly rejected: " + ex.Message); }
     }
 }

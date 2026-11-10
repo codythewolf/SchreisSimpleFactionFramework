@@ -241,7 +241,7 @@ public sealed class RankScenarios : StabilityScenarioBase
         AssertClientGroup(alice, "Town", EnumPlayerGroupMemberShip.Member);
         AssertClientGroup(bob, "Town", EnumPlayerGroupMemberShip.Owner);
         var legacy = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        legacy.SchemaVersion = 2;
+        legacy.SchemaVersion = 2; legacy.Territory = new();
         foreach (var f in legacy.Factions) f.RankData = null;
         byte[] originalBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(legacy));
         World.Api.WorldManager.SaveGame.StoreData("schreissimplefactions:factiondata", originalBytes);
@@ -251,7 +251,7 @@ public sealed class RankScenarios : StabilityScenarioBase
         migrated.Load();
         Assert.True(migrated.IsLoaded, migrated.LoadError);
         var data = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        Assert.Equal(7, data.SchemaVersion);
+        Assert.Equal(9, data.SchemaVersion);
         Assert.Equal(originalBytes, World.Api.WorldManager.SaveGame.GetData("schreissimplefactions:factiondata:backup-v2"));
         Assert.Equal("leader", FactionRanks.Rank(Assert.Single(data.Factions), bob.Player.PlayerUID).Id);
         Assert.Equal("member", FactionRanks.Rank(Assert.Single(data.Factions), alice.Player.PlayerUID).Id);

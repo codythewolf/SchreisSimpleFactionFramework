@@ -8,6 +8,8 @@ namespace FactionFramework
         // Written in the same world-data object as founding; retained after faction deletion.
         public List<string> CompletedFoundingTransactions { get; set; } = new();
         public EconomyWorldData Economy { get; set; } = new();
+        public InfluenceWorldData Influence { get; set; } = new();
+        [System.Text.Json.Serialization.JsonRequired] public TerritoryOutboxData Territory { get; set; } = new();
 
         [System.Text.Json.Serialization.JsonRequired]
         public List<FactionRecord> Factions { get; set; }
@@ -20,6 +22,8 @@ namespace FactionFramework
                 SchemaVersion = SchemaVersion,
                 CompletedFoundingTransactions = new(CompletedFoundingTransactions),
                 Economy = Economy.Copy(),
+                Influence = Influence.Copy(),
+                Territory = Territory.Copy(),
 
                 Factions = Factions.ConvertAll(faction => faction.Copy())
             };
@@ -35,6 +39,8 @@ namespace FactionFramework
         public string Name { get; set; } = "";
 
         public string TypeId { get; set; } = "";
+        public FactionAge? Age { get; set; }
+        [System.Text.Json.Serialization.JsonRequired] public FactionEstablishmentPolicy EstablishmentPolicy { get; set; } = new();
 
         public List<FactionParcelPolicy> ParcelPolicies { get; set; } = new();
         public string? DefaultParcelPolicyId { get; set; }
@@ -82,6 +88,8 @@ namespace FactionFramework
                 Id = Id,
                 Name = Name,
                 TypeId = TypeId,
+                Age = Age == null ? null : new FactionAge { SinceGameDays = Age.SinceGameDays, Source = Age.Source },
+                EstablishmentPolicy = EstablishmentPolicy.Copy(),
                 RankData = RankData?.Copy(),
                 ParcelPolicies = ParcelPolicies.ConvertAll(p => p.Copy()),
                 DefaultParcelPolicyId = DefaultParcelPolicyId,

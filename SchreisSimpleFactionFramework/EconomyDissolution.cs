@@ -45,6 +45,8 @@ public static class EconomyDistribution
 public sealed partial class EconomyService
 {
     private sealed record DissolutionPreview(string Token, string LedgerId, string Basis, DateTimeOffset Expires);
+    internal System.Func<string,string>? InfluenceDissolutionState { get; set; }
+    internal System.Func<string,string>? InfluenceDissolutionSummary { get; set; }
     private readonly Dictionary<string, DissolutionPreview> dissolutionPreviews = new();
     internal Action<TextCommandCallingArgs, string, Action<FactionOperationResult>>? RemoveFaction { get; set; }
     private void Owner(Caller caller, EconomyLedger ledger)
@@ -56,11 +58,13 @@ public sealed partial class EconomyService
     private string DissolutionBasis(EconomyLedger ledger, string? catalogueFingerprint = null)
     {
         var f = Faction(ledger.OwnerId);
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new {
+        string basis = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new {
             ledger.Id, ledger.Currencies, ledger.Disposal, ledger.Shares, f.Name, f.LeaderUid,
             Ranks = f.RankData!.Ranks.Select(r => new { r.Id, r.Kind, r.Precedence }), f.RankData.MemberRankIds,
             Beneficiaries = factions.EconomyBeneficiaries(f.Id), config.AllowedDisposalPolicies, Catalogue = catalogueFingerprint ?? currency.Fingerprint
         }))));
+        string influence = InfluenceDissolutionState?.Invoke(f.Id) ?? "";
+        return basis + (influence.Length == 0 ? "" : "/" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(influence))));
     }
     private EconomyDissolution PlanDissolution(EconomyLedger ledger)
     {
@@ -116,6 +120,7 @@ public sealed partial class EconomyService
             return FactionOperationResult.Success($"Dissolve '{Faction(l.OwnerId).Name}' | Policy: {l.Disposal}\n"
                 + string.Join("\n", l.Currencies.Select(c => currency.FormatAmount(c.Tag, c.Value)))
                 + "\n" + string.Join("\n", plan.Allocations.Select(a => $"Player {a.PlayerUid}: {currency.FormatAmount(a.Currency, a.Amount)}"))
+                + (InfluenceDissolutionSummary?.Invoke(l.OwnerId) ?? "")
                 + "\nSettings, holdings, leadership and eligible membership must remain unchanged. Confirm within 60 seconds:\n/ledger dissolve " + l.Id + " confirm " + token);
         }
         catch (Exception ex) { return FactionOperationResult.Error(ex.Message); }

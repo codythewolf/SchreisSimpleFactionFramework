@@ -89,3 +89,11 @@ The installed Vintage Story 1.22.7 `CmdArgs.PopWord`/`WordArgParser` split on sp
 This uses the game's command dispatch and help infrastructure. No native command, global tokenizer, world-save schema or faction record is patched. The native-parser baseline is checked against the installed assembly in `CommandArgumentTests`; quoted handlers and copied reply commands are exercised through Atlas.
 
 References: [official argument parser source](https://github.com/anegostudios/vsapi/blob/master/Common/API/ChatCommand/CommandArgumentParsers.cs), [official CmdArgs source](https://github.com/anegostudios/vsapi/blob/master/Common/API/ChatCommand/CmdArgs.cs).
+
+## SoI foundation
+
+`/faction soi <faction> <operation>` uses the same quoted argument parser. For example, `/faction soi "Test Town" found "Town Centre" ledger "faction:Test Town"` previews registration at the selected native sign/plaque's supporting block. Copy its returned confirmation command to commit. `list`, `info`, `config` and separately authorized `history [page]` provide inspection; relocation/state changes, grants and administrator corrections are documented in `SOI_FOUNDATION.md`. Automatic membership maintenance and its private `/faction soi <faction> maintenance` inspection are implemented; territorial authority and establishment are documented in `SOI_AUTHORITY.md`; taxes remain a later milestone. See `SOI_MAINTENANCE.md`.
+
+## Territorial authority and establishment
+
+`/parcel authority`, `/parcel claim authority`, `/parcel expand authority` and `/faction establishment` use the same quote-aware parser. See [SOI_AUTHORITY.md](SOI_AUTHORITY.md) for argument order, confirmation commands and private grant inspection. No authorization-request command is provided.

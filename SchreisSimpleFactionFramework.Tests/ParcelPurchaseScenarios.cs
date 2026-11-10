@@ -134,7 +134,7 @@ public sealed class ParcelPurchaseScenarios : StabilityScenarioBase
     public async Task RollbackFaultBlocksFurtherPurchasesAndOrdinaryNativeGrants()
     {
         await Configure();var player=await Ordinary("FaultBuyer");player.Player.WorldData.CurrentGameMode=EnumGameMode.Survival;string id=Register();
-        var wrapper=new FailOnceClaims(World.Api.World.Claims);var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();isolated.Snapshot();
+        var wrapper=new FailOnceClaims(World.Api.World.Claims);var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();using var isolatedAuthority=AttachAuthority(isolated);isolated.Snapshot();
         wrapper.FailEveryAdd=true;var result=isolated.AddSubplot(id,ParcelSubplot.Between(103,100,103,102),"test-admin");Assert.False(result.Succeeded);
         Assert.Throws<RecoveryRequiredException>(()=>isolated.EnsurePurchaseReady());Assert.StartsWith("blocked:",isolated.ProtectionStatus(id));
         var native=Assert.Single(World.Api.World.Claims.All,c=>c.Description==ParcelNativeProtection.Marker(id));string claimant="";
@@ -145,7 +145,7 @@ public sealed class ParcelPurchaseScenarios : StabilityScenarioBase
     public async Task NativeFailureRefundsPaymentAndLeavesOfferOwnershipAndHistoryIntact()
     {
         var admin=await Configure();var buyer=await Ordinary("RollbackBuyer");string id=Register();await Offer(admin,id,14);await buyer.GiveItem("game:gear-temporal",1);
-        var wrapper=new FailOnceClaims(World.Api.World.Claims);var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();isolated.Snapshot();
+        var wrapper=new FailOnceClaims(World.Api.World.Claims);var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();using var isolatedAuthority=AttachAuthority(isolated);isolated.Snapshot();
         var service=new ParcelPurchaseService(World.Api,isolated,Mod.Factions!,Currency);var caller=new Caller{Player=buyer.Player,Type=EnumCallerType.Player};
         var preview=service.Buy(caller,[id]);Assert.True(preview.Succeeded,preview.Message);string token=preview.Message.Split('\n').Single(s=>s.StartsWith("/parcel buy confirm ",StringComparison.Ordinal)).Split(' ')[3];
         var before=World.Api.WorldManager.SaveGame.GetData(ParcelService.DataKey);wrapper.FailAfterAdd=true;var result=service.Buy(caller,["confirm",token]);Assert.False(result.Succeeded,result.Message);

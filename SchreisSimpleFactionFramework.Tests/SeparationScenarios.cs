@@ -50,7 +50,7 @@ public sealed class SeparationScenarios : StabilityScenarioBase
         await alice.Say("/faction approveparent Town Province");
         var data = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
         string beforeRecords = JsonSerializer.Serialize(data.Factions);
-        data.SchemaVersion = 5;
+        data.SchemaVersion = 5; data.Territory = new();
         byte[] original = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(data));
         World.Api.WorldManager.SaveGame.StoreData("schreissimplefactions:factiondata", original);
         var types = new FactionTypeService(World.Api, new FactionRequirementService(World.Api));
@@ -59,12 +59,12 @@ public sealed class SeparationScenarios : StabilityScenarioBase
         service.Load();
         Assert.True(service.IsLoaded, service.LoadError);
         var loaded = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        Assert.Equal(7, loaded.SchemaVersion);
+        Assert.Equal(9, loaded.SchemaVersion);
         Assert.Equal(beforeRecords, JsonSerializer.Serialize(loaded.Factions));
         Assert.Equal(original, World.Api.WorldManager.SaveGame.GetData("schreissimplefactions:factiondata:backup-v5"));
         var audit = Directory.GetFiles(World.Api.GetOrCreateDataPath("FactionFrameworkAudit"), "audit-*.jsonl", SearchOption.AllDirectories)
             .SelectMany(File.ReadLines).Select(line => JsonSerializer.Deserialize<FactionAuditEntry>(line)!);
-        Assert.Contains(audit, e => e.SchemaVersionBefore == 5 && e.SchemaVersionAfter == 7);
+        Assert.Contains(audit, e => e.SchemaVersionBefore == 5 && e.SchemaVersionAfter == 9);
         NoEngineErrors();
     }
 

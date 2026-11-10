@@ -63,7 +63,8 @@ public sealed class ParcelRecord
 
 public sealed class ParcelWorldData
 {
-    [JsonRequired] public int SchemaVersion { get; set; } = 1;
+    [JsonRequired] public int SchemaVersion { get; set; } = 2;
+    [JsonRequired] public ParcelAuthorityWorldData Authority { get; set; } = new();
     [JsonRequired] public List<ParcelRecord> Parcels { get; set; } = new();
     public List<string> CompletedPurchaseTransactionIds { get; set; } = new();
     public List<CurrencyCredit> CurrencyCredits { get; set; } = new();
@@ -109,14 +110,15 @@ public sealed class ParcelWorldData
             || (kind == "faction" && !Guid.TryParseExact(id, "N", out _)))
             throw new InvalidOperationException("Invalid parcel owner kind or identity.");
     }
-    public void Validate(int mapSizeX, int mapSizeZ)
+    public void Validate(int mapSizeX, int mapSizeZ, bool validateAuthority = true)
     {
-        if (SchemaVersion != 1 || Parcels == null) throw new InvalidOperationException("Unsupported or invalid parcel register schema.");
+        if (SchemaVersion != 2 || Parcels == null || Authority == null) throw new InvalidOperationException("Unsupported or invalid parcel register schema.");
         if (CompletedPurchaseTransactionIds == null || CompletedPurchaseTransactionIds.Any(id => !Guid.TryParseExact(id, "N", out _))
             || CompletedPurchaseTransactionIds.Distinct().Count() != CompletedPurchaseTransactionIds.Count)
             throw new InvalidOperationException("Invalid parcel purchase completion records.");
         CurrencyCredit.ValidateAll(CurrencyCredits, CompletedPurchaseTransactionIds);
         ParcelProtectionRepairEvent.ValidateHistory(ProtectionRepairs);
+        if (validateAuthority) Authority.Validate(Parcels, CompletedPurchaseTransactionIds);
         var ids = new HashSet<string>(); var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var earlier = new List<ParcelRecord>(); var gifts = new HashSet<string>();
         foreach (var parcel in Parcels)

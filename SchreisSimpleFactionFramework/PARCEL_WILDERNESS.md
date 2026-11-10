@@ -87,3 +87,7 @@ Managed native projections with no matching parcel record are quarantined from o
 Automated checks cover fixed/area cost combinations, zero components, one-time tokens, retained currency, limits/overflow, holes, disabled defaults, temporary selections, competing acquisitions, late native conflicts, faction authority/default policies, expiry, disconnect cleanup, native failure/refund, orphan protection, persisted configuration/ownership and actual restart recovery for both completed and unfinished transactions. Manual multiplayer and visual checks remain deferred to beta.
 
 For paid expansion of an existing owned parcel and whole-subplot release, see [PARCEL_BOUNDARIES.md](PARCEL_BOUNDARIES.md). Expansion requirements are independent of wilderness acquisition settings.
+
+## Territorial integration
+
+Acquisition now resolves governing authority and establishment eligibility before payment. See [SOI_AUTHORITY.md](SOI_AUTHORITY.md) for rules, tie choices and directly issued approvals.

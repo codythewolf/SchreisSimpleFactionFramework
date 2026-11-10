@@ -63,3 +63,7 @@ Manual multiplayer and visual checks remain deferred to beta.
 ## Verification
 
 Eleven new Atlas scenarios cover multi-parcel assembly, quoted names, stable identities and subplot IDs, interaction and management rights replacement, retained policy provenance, ownership mismatches even for administrators/common Leaders, permissions on every parcel, inherited-membership rejection, revocation, stale/expired/disconnected confirmations, holes and unowned offers, pending purchases, subplot/native-volume limits, failures before/after every native phase, persistence compensation, thrown/silent cleanup failures, and actual restart recovery after the payment-bearing parcel is absorbed. The related 55-test regression run passed without failures. The production build completed with zero warnings or errors.
+
+## Territorial integration
+
+Assembly now also requires a shared resolved jurisdiction (or all ungoverned) which the result retains. Different governors, pending ties and governed/ungoverned mixing reject. See [SOI_AUTHORITY.md](SOI_AUTHORITY.md) for rules, tie choices and directly issued approvals.

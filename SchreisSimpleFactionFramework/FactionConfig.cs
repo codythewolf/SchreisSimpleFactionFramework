@@ -57,6 +57,7 @@ namespace FactionFramework
 
     public class FactionTypeDefinition
     {
+        public InfluenceSettings? Influence { get; set; }
         public FactionCategory Category { get; set; } = FactionCategory.Residence;
 
         // Direct type edges; eligible ancestors are resolved transitively.
@@ -89,6 +90,7 @@ namespace FactionFramework
             {
                 DisplayName = DisplayName,
                 Category = Category,
+                Influence = Influence?.Copy(),
                 AllowedParentTypeIds = new List<string>(AllowedParentTypeIds),
                 ChildFoundingApprovalLifetimeMinutes = ChildFoundingApprovalLifetimeMinutes,
                 ParentAdmissionApprovalLifetimeMinutes = ParentAdmissionApprovalLifetimeMinutes,
