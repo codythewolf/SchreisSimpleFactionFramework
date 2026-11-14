@@ -32,7 +32,7 @@ public sealed partial class EconomyService
             .HandleWith(HandleCommand);
         api.Event.PlayerDisconnect += Disconnected;
     }
-    private void Disconnected(IServerPlayer player) { dissolutionPreviews.Remove(player.PlayerUID); ForgetCofferPreviews(player.PlayerUID); cofferSessions.Remove(player.PlayerUID); }
+    private void Disconnected(IServerPlayer player) { dissolutionPreviews.Remove(player.PlayerUID); taxResolutionPreviews.Remove(player.PlayerUID); ForgetCofferPreviews(player.PlayerUID); cofferSessions.Remove(player.PlayerUID); }
     private TextCommandResult HandleCommand(TextCommandCallingArgs args)
     {
         try
@@ -44,10 +44,15 @@ public sealed partial class EconomyService
             {
                 string help = "Use /ledger info <ledger>; deposit <ledger> <currency> [quantity]; withdraw <ledger> <currency> <groupId> <quantity>; pay <sourceLedger> <recipientLedger> <currency> <baseUnits>; history <ledger> [page]; disposal <factionLedger> policy|share|removeshare ...; dissolve <factionLedger> [confirm token].\nLedger references: me, player:<nameOrUid>, faction:<nameOrId>, server, or ledger ID. Quote references containing spaces.";
                 if (caller.HasPrivilege(Privilege.controlserver)) help += "\nAdministrator tools: freeze <ledger> true|false <reason>; adjust <ledger> <currency> add|remove <catalogueId|groupId> <quantity> <reason>; transaction <id>; export <id>; recover <id> <reason>; reload; reconcilecatalogue; reconcilepayments.";
+                help += "\nInventory tax refunds: /ledger taxrefund [billId].";
+                help += "\nFor unpaid taxes owed to a dissolving faction: /ledger dissolve <faction-ledger> forgive|treasury.";
+                if (caller.HasPrivilege(Privilege.controlserver)) help += "\nHeld tax payments: /ledger taxresolve list|info|confirm or /ledger taxresolve <billId> treasury|refund <reason>.";
                 return TextCommandResult.Success(NativeChatText.Escape(help));
             }
             switch (p[0])
             {
+                case "taxresolve": result = ResolveHeldTax(caller, p[1..]); break;
+                case "taxrefund": result = CollectTaxRefund(caller, p[1..]); break;
                 case "reconcilepayments" when p.Length == 1:
                     if (!caller.HasPrivilege(Privilege.controlserver)) throw new InvalidOperationException("Administrator privilege required.");
                     result = ReconcileParcelPayments?.Invoke() ?? FactionOperationResult.Error("Parcel payment reconciliation unavailable."); break;
@@ -64,7 +69,9 @@ public sealed partial class EconomyService
                         return $"{t.Id} | {t.Utc} | {t.Operation} | Actor: {t.Actor} | {(reason.Length <= 600 ? reason : reason[..600] + "...")}\n" + string.Join("\n", t.Changes.Where(c => c.LedgerId == l.Id).Take(10).Select(c => $"{c.Currency}/{c.GroupId}: {c.Before} -> {c.After}; entry={c.EntryId}; unit value={c.UnitValue}"));
                     }))); break;
                 case "disposal" when p.Length >= 4: result = ConfigureDisposal(caller, p[1], p.Skip(2).ToArray()); break;
-                case "dissolve" when p.Length == 2: result = PreviewDissolution(caller, p[1]); break;
+                case "dissolve" when p.Length == 2 || p.Length == 3 && p[2] is "forgive" or "treasury":
+                    result = PreviewDissolution(caller, p[1], p.Length == 2 ? null
+                        : p[2] == "forgive" ? TaxReceivableDisposition.Forgive : TaxReceivableDisposition.Treasury); break;
                 case "dissolve" when p.Length == 4 && p[2] == "confirm":
                     result = AcceptDissolution(caller, p[1], p[3]);
                     if (result.Succeeded)
@@ -127,6 +134,9 @@ public sealed partial class EconomyService
             if (!caller.HasPrivilege(Privilege.controlserver) || string.IsNullOrWhiteSpace(reason) || reason.Length > 1000) throw new InvalidOperationException("Administrator privilege and a reason of 1-1000 characters are required.");
             var l = InspectLedger(caller, reference); var next = Data(); var target = next.Ledgers.Single(x => x.Id == l.Id); target.Frozen = value; target.FreezeReason = reason;
             Require(Commit(next, value ? "ledger-frozen" : "ledger-unfrozen", Actor(caller), new[] { l.Id }, reason));
+            if (!value && l.OwnerKind is "faction" or "server")
+                try { RetryHeldTaxPayments(l.OwnerId); }
+                catch (Exception ex) { api.Logger.Warning("[FactionFramework] Held tax payment delivery will retry: " + ex.Message); }
         });
     }
     public FactionOperationResult Adjust(Caller caller, string reference, string tag, string operation, string groupOrEntry, long quantity, string reason)

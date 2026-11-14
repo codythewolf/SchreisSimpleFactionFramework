@@ -37,14 +37,24 @@ namespace FactionFramework
         private ParcelWildernessService? wilderness;
         public ParcelWildernessService? Wilderness => wilderness;
         private ParcelNativeClaimCommandGuard? parcelClaimGuard;
+        private ParcelTaxClockCommands? parcelTaxClock;
+        private ParcelTaxScheduler? parcelTaxScheduler;
         private long parcelRetryListener;
         public ParcelService? Parcels => parcels;
+        internal TaxNotebookReader? TaxNotebookReader { get; private set; }
 
         public override void Start(ICoreAPI api)
         {
             base.Start(api);
             api.RegisterBlockClass("EconomyCoffer", typeof(BlockEconomyCoffer));
             api.RegisterBlockEntityClass("EconomyCoffer", typeof(BlockEntityEconomyCoffer));
+            api.RegisterItemClass("ParcelTaxNotebook", typeof(ItemTaxNotebook));
+        }
+
+        public override void StartClientSide(Vintagestory.API.Client.ICoreClientAPI api)
+        {
+            base.StartClientSide(api);
+            TaxNotebookReader = new TaxNotebookReader(api);
         }
 
         public override void StartServerSide(ICoreServerAPI api)
@@ -70,6 +80,8 @@ namespace FactionFramework
             factions.InventoryJournal = currency.Journal;
             requirements.Currency = currency;
             parcels = new ParcelService(api, factions: factions);
+            Economy.TaxParcels = parcels;
+            parcels.FormatTaxReminderAmount = currency.FormatAmount;
             Authority = new ParcelAuthorityService(api, factions, types, parcels);
             Authority.Start();
             currency.Journal.ParcelActionCommitted = parcels.HasCompletedPurchaseTransaction;
@@ -93,6 +105,8 @@ namespace FactionFramework
             parcelCommands = new ParcelCommands(api, parcels, new ParcelAdministratorTransferService(api, parcels, factions), purchaseService, sales, Documents);
             api.Event.SaveGameLoaded += parcels.Load;
             api.Event.GameWorldSave += parcels.Save;
+            api.Event.PlayerNowPlaying += parcels.DeliverTaxTransferNotices;
+            api.Event.PlayerNowPlaying += parcels.DeliverTaxRemindersOnLogin;
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, parcels.Save);
             parcelCommands.Register();
             Documents.RegisterCommands();
@@ -211,6 +225,19 @@ namespace FactionFramework
 
             Influence.RegisterCommands();
             Authority.RegisterCommands();
+            new ParcelTaxCommands(api, factions, parcels, currency).Register();
+            new ParcelTaxPaymentCommands(api, parcels, factions, Economy, currency).Register();
+            var taxLog = new ParcelTaxCreditorLog(api, parcels, factions, currency);
+            taxLog.Register(Economy);
+            new ParcelTaxNotebookService(api, parcels, factions, taxLog, currency.Journal).Register();
+            parcelTaxClock = new ParcelTaxClockCommands(api, parcels);
+            try { parcelTaxClock.Install(); }
+            catch (System.Exception ex)
+            {
+                api.Logger.Warning("[FactionFramework] Tax calendar tracking is unavailable: {0}", ex.Message);
+            }
+            parcelTaxScheduler = new ParcelTaxScheduler(api, parcels, parcelTaxClock, Economy);
+            api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, parcelTaxScheduler.Start);
             InfluenceMaintenance = new InfluenceMaintenanceService(api, factions, types);
             InfluenceMaintenance.Start();
 
@@ -253,6 +280,8 @@ namespace FactionFramework
 
         public override void Dispose()
         {
+            TaxNotebookReader?.Dispose();
+            TaxNotebookReader = null;
             if (serverApi != null && factions != null)
             {
                 serverApi.Event.SaveGameLoaded -= factions.Load;
@@ -287,6 +316,10 @@ namespace FactionFramework
             wilderness = null;
             parcelClaimGuard?.Dispose();
             parcelClaimGuard = null;
+            parcelTaxScheduler?.Dispose();
+            parcelTaxScheduler = null;
+            parcelTaxClock?.Dispose();
+            parcelTaxClock = null;
             parcelCommands?.Dispose();
             parcelCommands = null;
             if (serverApi != null && parcels != null)
@@ -296,6 +329,8 @@ namespace FactionFramework
                 if (factions != null) { factions.Changed -= parcels.ReconcileAtStartup; factions.CheckExternalRemoval = null; factions.CheckExternalChanges = null; }
                 serverApi.Event.SaveGameLoaded -= parcels.Load;
                 serverApi.Event.GameWorldSave -= parcels.Save;
+                serverApi.Event.PlayerNowPlaying -= parcels.DeliverTaxTransferNotices;
+                serverApi.Event.PlayerNowPlaying -= parcels.DeliverTaxRemindersOnLogin;
             }
             synchronization?.Dispose();
             promotionListener?.Dispose();

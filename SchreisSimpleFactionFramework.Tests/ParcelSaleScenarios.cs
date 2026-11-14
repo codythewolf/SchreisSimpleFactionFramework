@@ -144,4 +144,43 @@ public sealed class ParcelSaleScenarios : StabilityScenarioBase
     {
         var admin=await Configure();var seller=await Ordinary("SaleFailSeller");var buyer=await Ordinary("SaleFailBuyer");Wallet(buyer,tokens:0);string id=await Personal(admin,seller);List(seller,id);var wrapper=new FailClaims(World.Api.World.Claims);var isolated=new ParcelService(World.Api,wrapper,Mod.Factions);isolated.Load();using var isolatedAuthority=AttachAuthority(isolated);using var ledger=new CurrencyLedgerService(World.Api,isolated,Currency);using var sales=new ParcelSaleService(World.Api,isolated,Mod.Factions!,Currency,ledger);string token=Token(sales.Buy(CallerFor(buyer),[id]),"/parcel buy confirm ");wrapper.Fail=true;Assert.False(sales.Buy(CallerFor(buyer),["confirm",token]).Succeeded);Assert.Equal(20,Balance(buyer));Assert.Empty(isolated.Credits());Assert.Equal(seller.Player.PlayerUID,isolated.Find(id).OwnerId);Assert.NotNull(isolated.Find(id).SaleOffer);Assert.Equal("rolledback",Assert.Single(Currency.Journal.Transactions).State);NoEngineErrors();
     }
+
+    [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
+    public async Task ParcelTaxStaleSaleConfirmationLeavesFundsUntouched()
+    {
+        var admin = await Configure();
+        var seller = await Ordinary("TaxSaleSeller");
+        var buyer = await Ordinary("TaxSaleBuyer");
+        Wallet(buyer, tokens: 0);
+        string id = await Personal(admin, seller, "Tax Sale Estate");
+        List(seller, id, 14);
+        string stale = Preview(buyer, id);
+
+        var snapshot = Parcels.Snapshot();
+        var parcel = snapshot.Parcels.Single(p => p.Id == id);
+        var bill = snapshot.Taxes.StartCycle(parcel, Guid.NewGuid().ToString("N"), new("coins", 7, 0), 1, 2);
+        snapshot.Taxes.Issue(bill.Id, 2);
+        World.Api.WorldManager.SaveGame.StoreData(ParcelService.DataKey, JsonSerializer.SerializeToUtf8Bytes(snapshot));
+        Parcels.Load();
+
+        var rejected = Sales.Buy(CallerFor(buyer), ["confirm", stale]);
+        Assert.False(rejected.Succeeded);
+        Assert.Contains("tax obligations or billing cycles changed", rejected.Message);
+        Assert.Equal(20, Balance(buyer));
+        Assert.Empty(Currency.Journal.Transactions);
+        Assert.Empty(Parcels.Credits());
+        Assert.Equal(seller.Player.PlayerUID, Parcels.Find(id).OwnerId);
+
+        var quote = Sales.Buy(CallerFor(buyer), [id]);
+        string fresh = Token(quote, "/parcel buy confirm ");
+        Assert.Contains("Totals by currency: 7 coins base units", quote.Message);
+        Assert.Contains("Price: 14 crowns", quote.Message);
+        Good(Sales.Buy(CallerFor(buyer), ["confirm", fresh]));
+        Assert.Equal(6, Balance(buyer));
+        Assert.Equal(buyer.Player.PlayerUID, Parcels.Find(id).OwnerId);
+        var taxes = Parcels.Snapshot().Taxes;
+        Assert.Equal(7, taxes.OutstandingAmount(Assert.Single(taxes.Obligations)));
+        NoEngineErrors();
+    }
+
 }

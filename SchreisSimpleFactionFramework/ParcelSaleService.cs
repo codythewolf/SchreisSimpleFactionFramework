@@ -10,7 +10,7 @@ namespace FactionFramework;
 
 public sealed class ParcelSaleService : IDisposable
 {
-    private sealed record Quote(string Id,string Buyer,string Parcel,string Snapshot,string Kind,string OwnerId,string Access,string Policy,string Catalogue,DateTimeOffset Expires,string? Source);
+    private sealed record Quote(string Id,string Buyer,string Parcel,string Snapshot,string Kind,string OwnerId,string Access,string Policy,string Catalogue,string TaxStamp,DateTimeOffset Expires,string? Source);
     private readonly ICoreServerAPI api;private readonly ParcelService parcels;private readonly FactionService factions;private readonly CurrencyService currency;private readonly CurrencyLedgerService ledger;private readonly ParcelTransferService transfers;private readonly Func<DateTimeOffset> now;
     private readonly Dictionary<string,Quote> quotes=new();
     private readonly ParcelPaymentService payments;
@@ -70,11 +70,12 @@ public sealed class ParcelSaleService : IDisposable
                 var parcel=parcels.Find(quote.Parcel);var target=Recipient(caller,quote.Kind,quote.OwnerId);
                 if(quote.Expires<=now()||ParcelService.Fingerprint(parcel)!=quote.Snapshot||currency.Fingerprint!=quote.Catalogue||target.Access!=quote.Access||parcels.DefaultPolicyFingerprint(target.Kind,target.Id)!=quote.Policy)
                     throw new InvalidOperationException("Sale preview expired or parcel, listing, currency or recipient policy changed.");
+                parcels.RequireTaxTransferDisclosure(parcel.Id,target.Kind,target.Id,quote.TaxStamp);
                 payments.Source(caller,quote.Source,parcel.SaleOffer!.Price);var prepared=Prepare(buyer,parcel,quote.Source!=null);var listing=parcel.SaleOffer!;
                 var credit=new CurrencyCredit{Delivery=ledgerProceeds||listing.SellerKind=="faction"?"ledger":"inventory",Id=quote.Id,ParcelId=parcel.Id,ListingId=listing.Id,BuyerUid=buyer.PlayerUID,RecipientUid=listing.SellerUid,RecipientKind=listing.SellerKind,
                     CurrencyTag=listing.Price.CurrencyId,BaseUnits=listing.Price.BaseUnits,CurrencySnapshot=JsonSerializer.Serialize(currency.Resolve(listing.Price.CurrencyId)),CreatedUtc=now().ToString("O")};
                 var result=payments.Execute(caller,quote.Source,quote.Id,"parcelsale",parcel.Id,listing.Price,prepared.Plan,
-                    ()=>transfers.Execute(parcel.Id,quote.Snapshot,target.Kind,target.Id,target.Access,buyer.PlayerUID,quote.Id,saleCredit:credit),credit:credit,recipientOwner:target.Kind+":"+target.Id);
+                    ()=>transfers.Execute(parcel.Id,quote.Snapshot,target.Kind,target.Id,target.Access,buyer.PlayerUID,quote.TaxStamp,quote.Id,saleCredit:credit),credit:credit,recipientOwner:target.Kind+":"+target.Id);
                 if(!result.Succeeded)return result;
                 try{if(ledgerProceeds){ledger.ReconcileLedgerCredits();}else{var seller=api.Server.Players.FirstOrDefault(s=>s.PlayerUID==credit.RecipientUid&&s.ConnectionState==EnumClientState.Playing);if(seller!=null){var payout=ledger.Collect(seller,credit.Id);seller.SendMessage(Vintagestory.API.Config.GlobalConstants.GeneralChatGroup,"Sale proceeds credit "+credit.Id+": "+payout.Message,payout.Succeeded?EnumChatType.Notification:EnumChatType.CommandError);}}}catch{/* Sale and seller credit are already committed; collection can be retried. */}
                 return FactionOperationResult.Success(result.Message+"\nPrice: "+currency.FormatAmount(credit.CurrencyTag,credit.BaseUnits)+". Seller credit recorded; ledger delivery is retried if unavailable. Ledger ID: "+credit.Id);
@@ -82,13 +83,14 @@ public sealed class ParcelSaleService : IDisposable
             var options=ParcelPaymentService.Options(p);p=options.Arguments;
             if(p.Length!=1&&!(p.Length==3&&p[1]=="faction"))throw new InvalidOperationException("Use /parcel buy <parcel> [faction <faction>] [inventory | ledger <ledger>], then /parcel buy confirm <token>.");
             var record=parcels.Find(caller, p[0]);var recipient=p.Length==1?Recipient(caller,"player",buyer.PlayerUID):Recipient(caller,"faction",p[2]);var source=payments.Source(caller,options.Source,record.SaleOffer?.Price);var ready=Prepare(buyer,record,source!=null);
+            var taxes=parcels.PreviewTaxTransfer(record.Id,recipient.Kind,recipient.Id);
             foreach(var old in quotes.Values.Where(q=>q.Buyer==buyer.PlayerUID||q.Expires<=now()).ToArray())quotes.Remove(old.Id);
-            string id=Guid.NewGuid().ToString("N");quotes[id]=new(id,buyer.PlayerUID,record.Id,ParcelService.Fingerprint(record),recipient.Kind,recipient.Id,recipient.Access,parcels.DefaultPolicyFingerprint(recipient.Kind,recipient.Id),currency.Fingerprint,now().AddSeconds(60),source);
+            string id=Guid.NewGuid().ToString("N");quotes[id]=new(id,buyer.PlayerUID,record.Id,ParcelService.Fingerprint(record),recipient.Kind,recipient.Id,recipient.Access,parcels.DefaultPolicyFingerprint(recipient.Kind,recipient.Id),currency.Fingerprint,taxes.Stamp,now().AddSeconds(60),source);
             return FactionOperationResult.Success(Describe(record)+$"\nArea: {record.Area} square blocks | Subplots: {record.Subplots.Count}\nRecipient: {parcels.OwnerDescription(new(){OwnerKind=recipient.Kind,OwnerId=recipient.Id})}\n"
                 +$"Payment source: {payments.Describe(caller,source)} | Price: {currency.FormatAmount(record.SaleOffer!.Price.CurrencyId,record.SaleOffer.Price.BaseUnits)}\n"
                 +(ready.Payment==null?"":$"Deduct value: {currency.FormatAmount(record.SaleOffer.Price.CurrencyId,ready.Payment.Paid)} | Change: {currency.FormatAmount(record.SaleOffer.Price.CurrencyId,ready.Payment.Change)}\n")
                 +"Existing rights are cleared. New access: "+(parcels.DefaultPolicy(recipient.Kind,recipient.Id)?.Name is string name?"recipient faction default policy '"+name+"'":"owner only")
-                +". Payment credits the seller, not a server fee. Confirm within 60 seconds:\n/parcel buy confirm "+id);
+                +". Payment credits the seller, not a server fee.\n"+parcels.DescribeTaxTransfer(taxes)+"\nConfirm within 60 seconds:\n/parcel buy confirm "+id);
         }
         catch(Exception ex){return FactionOperationResult.Error("Parcel sale purchase rejected: "+ex.Message);}
     }

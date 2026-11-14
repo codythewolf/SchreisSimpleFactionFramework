@@ -30,6 +30,7 @@ public sealed partial class ParcelService
     private void EnsureProtection()
     {
         RequireLoaded();
+        if (!storingRegister) TaxScheduler?.Synchronize();
         Authority?.EnsureReady();
         if (!protectionInitialized && !reconciling) ReconcileProtection();
     }
@@ -128,28 +129,34 @@ public sealed partial class ParcelService
     private FactionOperationResult MutationFailure(string rejected, Exception error) => RecoveryRequiredException.Contains(error)
         ? FactionOperationResult.RecoveryRequired("Parcel outcome requires administrator review: " + error.Message)
         : FactionOperationResult.Error(rejected + ": " + error.Message);
-    public ParcelWorldData Snapshot() { EnsureProtection(); return Copy(data); }
+    public ParcelWorldData Snapshot()
+    {
+        EnsureProtection();
+        var snapshot = Copy(data);
+        snapshot.Taxes.FundedCycles = ReadFundedTaxCycles();
+        snapshot.Taxes.DissolvedBills = ReadDissolvedTaxBills();
+        return snapshot;
+    }
     public void Load()
     {
         IsLoaded = false; LoadError = null; protectionInitialized = false; rollbackFaults.Clear();
         try
         {
             var bytes = api.WorldManager.SaveGame.GetData(DataKey);
-            bool migrated = false; string? json = bytes == null ? null : System.Text.Encoding.UTF8.GetString(bytes);
+            int? migratedFrom = null;
+            string? json = bytes == null ? null : System.Text.Encoding.UTF8.GetString(bytes);
             if (json != null)
             {
                 var node = System.Text.Json.Nodes.JsonNode.Parse(json)!;
-                if (node["SchemaVersion"]?.GetValue<int>() == 1)
-                {
-                    if (node["Authority"] != null) throw new InvalidOperationException("Unexpected authority data in legacy parcel register.");
-                    node["SchemaVersion"] = 2; node["Authority"] = JsonSerializer.SerializeToNode(new ParcelAuthorityWorldData()); json = node.ToJsonString(); migrated = true;
-                }
+                migratedFrom = UpgradeParcelRegister(node);
+                if (migratedFrom.HasValue) json = node.ToJsonString();
             }
             var candidate = json == null ? new ParcelWorldData() : JsonSerializer.Deserialize<ParcelWorldData>(json) ?? throw new InvalidOperationException("Saved parcel register was null.");
             Validate(candidate, authorityReady: true);
-            if (migrated)
+            if (migratedFrom.HasValue)
             {
-                if (api.WorldManager.SaveGame.GetData(DataKey + ":backup-v1") == null) api.WorldManager.SaveGame.StoreData(DataKey + ":backup-v1", bytes);
+                string backup = DataKey + ":backup-v" + migratedFrom.Value;
+                if (api.WorldManager.SaveGame.GetData(backup) == null) api.WorldManager.SaveGame.StoreData(backup, bytes);
                 WorldRegisterCommit.Store(api, DataKey, JsonSerializer.SerializeToUtf8Bytes(candidate), bytes!);
             }
             data = candidate; IsLoaded = true;
@@ -160,15 +167,33 @@ public sealed partial class ParcelService
     public void Save()
     {
         if (!IsLoaded || rollbackFaults.ContainsKey("world-register")) return;
-        try { ReconcileProtection(); Validate(data); Store(data); }
+        try
+        {
+            bool observed = TaxScheduler?.Synchronize() == true && HasActiveTaxPolicies;
+            ReconcileProtection();
+            var candidate = observed ? Copy(data) : data;
+            if (observed) candidate.Taxes.RecordCalendarObservation(api.World.Calendar.TotalDays, api.World.Calendar.HoursPerDay);
+            Validate(candidate);
+            Store(candidate, taxWrite: observed);
+            data = candidate;
+        }
         catch (Exception ex) { api.Logger.Error("[FactionFramework] Could not save parcel register: " + ex.Message); }
     }
-    private void Store(ParcelWorldData candidate, bool authoritySynchronization = false)
+    private void Store(ParcelWorldData candidate, bool authoritySynchronization = false, bool taxWrite = false,
+        Action<ParcelWorldData>? prepareTaxRestructuring = null)
     {
         if (storingRegister) throw new InvalidOperationException("A parcel register write is already in progress.");
         if (rollbackFaults.ContainsKey("world-register")) throw new RecoveryRequiredException("World-register rollback requires administrator review before further writes.");
+        if (candidate.Taxes.Revision != data.Taxes.Revision)
+            throw new InvalidOperationException("Parcel tax data changed while the operation was prepared.");
         var prepared = Copy(candidate);
         Authority?.PrepareStore(data, prepared, authoritySynchronization);
+        prepareTaxRestructuring?.Invoke(prepared);
+        if (prepared.Taxes.Cycles.Count > 0) ObserveTaxEligibility(prepared, authoritySynchronization);
+        if (taxWrite || prepared.Taxes.ClosedCycles.Count != data.Taxes.ClosedCycles.Count
+            || prepared.Taxes.Releases.Count != data.Taxes.Releases.Count
+            || prepared.Taxes.Transfers.Count != data.Taxes.Transfers.Count)
+            prepared.Taxes.Revision = checked(prepared.Taxes.Revision + 1);
         prepared.Authority.Seal(api.World.Calendar.TotalDays);
         Validate(prepared, authorityReady: true);
         try
@@ -176,10 +201,54 @@ public sealed partial class ParcelService
             storingRegister = true;
             WorldRegisterCommit.Store(api, DataKey, JsonSerializer.SerializeToUtf8Bytes(prepared), JsonSerializer.SerializeToUtf8Bytes(data));
             candidate.Authority = prepared.Authority;
+            candidate.Taxes = prepared.Taxes;
         }
         catch (Exception ex) when (RecoveryRequiredException.Contains(ex))
         { rollbackFaults["world-register"] = ex.Message; throw; }
         finally { storingRegister = false; }
+    }
+    private void ObserveTaxEligibility(ParcelWorldData candidate, bool authoritySynchronization)
+    {
+        if (!candidate.Authority.Initialized) return;
+        foreach (var parcel in candidate.Parcels)
+        {
+            if (!candidate.Authority.Parcels.TryGetValue(parcel.Id, out var state)
+                || !data.Authority.Parcels.TryGetValue(parcel.Id, out var previous))
+                continue;
+            if (!state.Shape.SequenceEqual(previous.Shape))
+            {
+                if (authoritySynchronization || !RecordTaxBoundary(candidate, parcel, previous, state))
+                    continue; // Other geometry changes require their own footprint transition.
+            }
+            var authority = ParcelAuthorityResolver.Resolve(state, candidate.Authority.Source, updateChoice: false);
+            candidate.Taxes.ObserveEligibility(parcel, authority.GovernorId, api.World.Calendar.TotalDays);
+        }
+    }
+
+    private bool RecordTaxBoundary(ParcelWorldData candidate, ParcelRecord parcel, ParcelTerritorialState previous,
+        ParcelTerritorialState state)
+    {
+        var oldParcel = data.Parcels.Single(p => p.Id == parcel.Id);
+        var boundary = parcel.BoundaryHistory.LastOrDefault(e => !oldParcel.BoundaryHistory.Any(old => old.Id == e.Id));
+        if (boundary == null) return false;
+        bool expansion = boundary.Operation == "expansion";
+        if ((expansion ? TerritoryGeometry.Subtract(previous.Shape, state.Shape)
+            : TerritoryGeometry.Subtract(state.Shape, previous.Shape)).Count != 0)
+            return false;
+
+        var footprint = candidate.Authority.Events.Skip(data.Authority.Events.Count)
+            .Single(e => e.Action == "parcel-footprint" && e.ReferenceId == parcel.Id);
+        // Admission can select a governor after the authority engine first records the footprint.
+        // Record the final state before the audit seal is committed.
+        footprint.Details = JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["Mode"] = "continuous",
+            [expansion ? "TaxExpansionOperationId" : "TaxReleaseOperationId"] = boundary.Id,
+            ["Before"] = new[] { previous },
+            ["After"] = state,
+            ["AuthorityClock"] = candidate.Authority.Clock
+        });
+        return true;
     }
     private void Validate(ParcelWorldData candidate, bool authorityReady = false) => candidate.Validate(api.WorldManager.MapSizeX, api.WorldManager.MapSizeZ, validateAuthority: authorityReady);
     public void ValidateSelection(int dimensionId, IReadOnlyList<ParcelSubplot> subplots, string? exceptParcelId = null)
@@ -241,8 +310,11 @@ public sealed partial class ParcelService
         snapshot.AsObject().Remove(nameof(ParcelRecord.NativeInteractionAccess));
         return snapshot.ToJsonString();
     }
-    internal FactionOperationResult TransferOwnership(string parcelId, string expected, string kind, string? ownerId, string? accessUid, string actorUid, string? purchaseTransactionId = null, ParcelGiftEvidence? gift = null, CurrencyCredit? saleCredit = null)
+    internal FactionOperationResult TransferOwnership(string parcelId, string expected, string kind, string? ownerId, string? accessUid,
+        string actorUid, string expectedTaxes, string? purchaseTransactionId = null, ParcelGiftEvidence? gift = null,
+        CurrencyCredit? saleCredit = null, string? administratorToken = null)
     {
+        bool committed = false;
         try
         {
             if (gift != null)
@@ -269,11 +341,19 @@ public sealed partial class ParcelService
             }
             var candidate = Copy(data);
             var next = candidate.Parcels.Single(p => p.Id == parcelId);
+            double day = api.World.Calendar.TotalDays;
+            var taxes = candidate.Taxes.PreviewTransfer(parcelId, kind, ownerId, day, ReadFundedTaxCycles(), ReadDissolvedTaxBills());
+            CheckTaxTransferStamp(taxes, expectedTaxes);
+            candidate.Taxes.RecordTransfer(previous, kind, ownerId, actorUid, day, administratorToken, taxes);
             if (saleCredit != null) candidate.CurrencyCredits.Add(Copy(saleCredit));
             var defaultPolicy = AssignRecipient(candidate, next, kind, ownerId, accessUid, actorUid, purchaseTransactionId);
             if (gift != null) next.OwnershipHistory[^1].Gift = Copy(gift);
             // Fresh projection clears old grants before applying the recipient's copied default policy.
-            Validate(candidate); CommitProjection(previous, next, candidate);
+            Validate(candidate); CommitProjection(previous, next, candidate); committed = true;
+            if (administratorToken != null && accessUid != null
+                && api.Server.Players.FirstOrDefault(p => p.PlayerUID == accessUid && p.ConnectionState == EnumClientState.Playing) is { } recipient)
+                DeliverTaxTransferNotices(recipient);
+            DeliverUpcomingTaxReminders(parcelId: parcelId);
             api.Logger.Notification($"[FactionFramework] Parcel ownership transferred: parcel={parcelId}; from={previous.OwnerKind}/{previous.OwnerId}; to={kind}/{ownerId}; actor={actorUid}; game day={api.World.Calendar.TotalDays}.");
             return FactionOperationResult.Success($"Ownership of '{next.Name}' assigned to {OwnerDescription(next)}. Access reset to "
                 + (kind == "unowned" ? "public traversal only." : defaultPolicy == null ? "owner only, including traversal-enabled doors." : "recipient default policy: " + defaultPolicy.Name + "."));
@@ -284,6 +364,7 @@ public sealed partial class ParcelService
                 return FactionOperationResult.Success("Parcel gift ownership committed; check the server log for follow-up diagnostics.");
             if (purchaseTransactionId != null && IsLoaded && data.CompletedPurchaseTransactionIds.Contains(purchaseTransactionId))
                 return FactionOperationResult.Success("Parcel purchase ownership committed; check the server log for follow-up diagnostics.");
+            if (committed) return FactionOperationResult.Success("Parcel ownership committed; check the server log for follow-up diagnostics.");
             return MutationFailure("Parcel transfer rejected", ex);
         }
     }

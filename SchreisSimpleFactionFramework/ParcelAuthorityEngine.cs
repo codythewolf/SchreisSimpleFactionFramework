@@ -18,7 +18,8 @@ public static class ParcelAuthorityEngine
     public static void Audit(ParcelAuthorityWorldData data, string action, string actor, string? reference, double days, object details, string? id = null)
         => data.Events.Add(new() { Id = id ?? Guid.NewGuid().ToString("N"), Action = action, Actor = actor, ReferenceId = reference, GameDays = days, Utc = DateTimeOffset.UtcNow, Details = JsonSerializer.Serialize(details) });
 
-    public static bool Reconcile(ParcelAuthorityWorldData data, IReadOnlyList<ParcelRecord> parcels, TerritoryOutboxData source, double days)
+    public static bool Reconcile(ParcelAuthorityWorldData data, IReadOnlyList<ParcelRecord> parcels,
+        TerritoryOutboxData source, double days, ParcelTaxData? taxes = null)
     {
         if (!data.Initialized)
         {
@@ -35,11 +36,16 @@ public static class ParcelAuthorityEngine
         {
             if (e.Sequence != data.SourceSequence + 1 || e.PreviousHash != data.SourceHash || e.Hash != e.Checksum()) throw new RecoveryRequiredException("Territorial source event gap.");
             e.Apply(data.Source); data.Clock = checked(data.Clock + 1);
+            if (taxes != null)
+                foreach (string removed in e.RemovedFactions)
+                    taxes.EndDissolvedCreditorCycles(removed, e.GameDays);
             foreach (var parcel in parcels.Where(p => !p.IsDraft))
             {
                 if (!data.Parcels.TryGetValue(parcel.Id, out var old)) throw new RecoveryRequiredException("Authority parcel history is missing.");
                 var next = ParcelInfluenceHistory.Update(parcel.Id, parcel.Subplots.Select(TerritoryRectangle.From), data.Source, [old], data.Clock, e.GameDays);
                 data.Parcels[parcel.Id] = next;
+                if (taxes?.Cycles.Count > 0)
+                    taxes.ObserveEligibility(parcel, ParcelAuthorityResolver.Resolve(next, data.Source, updateChoice: false).GovernorId, e.GameDays);
             }
             foreach (var g in data.Authorizations.Where(g => g.State == "unused" && (!data.Source.Factions.ContainsKey(g.GovernorId) || g.OwnerKind == "faction" && !data.Source.Factions.ContainsKey(g.OwnerId))))
             {

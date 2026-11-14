@@ -63,6 +63,7 @@ public sealed partial class ParcelService
             if (parcel.DimensionId != survivor.DimensionId) throw new InvalidOperationException("All parcels must share a dimension.");
             RequireManagement(caller, parcel, ParcelManagementPermission.AssembleParcel); RequireEditable(parcel.Id);
         }
+        RequireTaxRestructuringReady(records);
         var combined = records.SelectMany(p => p.Subplots).ToList();
         ParcelWorldData.ValidateGeometry(combined, api.WorldManager.MapSizeX, api.WorldManager.MapSizeZ);
         Authority?.ValidateAssembly(records);
@@ -94,7 +95,9 @@ public sealed partial class ParcelService
                 void Install(int index)
                 {
                     if (index < donors.Count) protection.Remove(donors[index], () => Install(index + 1));
-                    else protection.Apply(previous, survivor, () => Store(candidate));
+                    else protection.Apply(previous, survivor, () => Store(candidate,
+                        prepareTaxRestructuring: prepared => CarryTaxCycles(prepared, records.Select(p => p.Id).ToArray(),
+                            [survivor], operationId, change.GameTotalDays, false)));
                 }
                 // Remove donor projections before enlarging the survivor; callbacks compensate in reverse order on failure.
                 Install(0); data = candidate; committed = true;

@@ -1,14 +1,37 @@
 # Obligations and parcel taxation: agreed design
 
-Status: **design for review; not implemented**. Consolidated on 2026-10-28. The implemented ledger/payment foundation does not yet schedule bills, create taxes or enforce SoI restrictions. See [SoI rules](SOI_SPECIFICATION.md), [implementation gates](SOI_TAX_IMPLEMENTATION_REVIEW.md) and [existing ledger behavior](ECONOMY.md).
+Parcel register schema 3 stores tax drafts, active schedules, cycle snapshots, obligation records and live notebook references. Schemas 1 and 2 migrate with backups of the original bytes. Enabled policies issue bills and send payer reminders on the server's in-game calendar. The economy register stores automatic and manual collections, held funds, delivery evidence and retry summaries. See [authority behavior](SOI_AUTHORITY.md), [implementation gates](SOI_TAX_IMPLEMENTATION_REVIEW.md) and [existing ledger behavior](ECONOMY.md).
+
+The current command family uses the faction name or ID. Quote names containing spaces. Access is granted to server administrators, the faction Leader, and direct ranks with `ConfigureParcelTaxes`.
+
+| Command | Function |
+|---|---|
+| `/faction tax <faction> info` | Show the active policy, its next shared cutoff and the saved draft. |
+| `/faction tax <faction> draft <currency> <fixed> <perBlock> [<months> <first\|last\|day>]` | Save a draft. The optional schedule defaults to one month on the first day. |
+| `/faction tax <faction> enable` | Activate the saved draft. Run again after editing the draft to apply it to future cycles. |
+| `/faction tax <faction> disable` | End unfinished cycles and stop future billing. Issued bills stay payable. |
+| `/faction tax <faction> estimate <parcel>` | Estimate a complete cycle for a taxable parcel governed by that faction. Show the amount and a sample window in elapsed game days. |
+
+Server administrators can run `/parcel taxnotice` to view the global reminder lead time or `/parcel taxnotice <days>` to change it in whole in-game days. The default is three days. A value of `0` disables upcoming reminders. Offline payers receive their reminder on login if the cycle is still within the advance notice window.
+
+`/parcel taxbills <parcel>` lists issued bills and their payment status. `/parcel taxpay <parcel> <billId> [inventory | ledger <ledger>]` previews full payment of a selected bill. `/parcel taxpay confirm <token>` commits the preview. Carried currency is the default. Faction ranks can separately hold `ViewParcelTaxBills` and `PayParcelTaxes`. A faction ledger source also requires `LedgerPay` on that ledger.
+
+`/faction taxlog <faction> [full|incoming] [page]` opens the creditor's log. The full view groups activity by billing period and includes bills, cycle closures, release adjustments, waivers, held funds and retry summaries. The incoming view lists delivered payments in delivery order. Faction Leaders, direct ranks with `ViewParcelTaxReceivables` and server administrators can read the log.
+
+`/faction taxforgive <billId> "<reason>"` previews forgiveness of one unpaid bill. Use `/faction taxforgive confirm <token>` within 60 seconds. Server administrators, the creditor faction's Leader and its direct ranks with `ForgiveParcelTaxes` can use this command. Confirmation rechecks the payer, outstanding amount and permission. The payer's bill list shows the bill as forgiven and the full creditor log records the amount, actor, reason and date.
+
+Administrators can inspect undelivered payments with `/ledger taxresolve list` or `/ledger taxresolve info <billId>`. Use `/ledger taxresolve <billId> treasury|refund <reason>` to preview a disposition, then `/ledger taxresolve confirm <token>` within 60 seconds. Treasury resolutions credit the server ledger. Ledger refunds credit the original ledger. Inventory refunds reserve the full value for the original payer to claim with `/ledger taxrefund <billId>`. The bill stays settled and the full creditor log retains the outcome.
+
+`/faction taxnotebook <faction> <full|incoming>` issues a physical notebook with the chosen scope. Faction Leaders, direct ranks with `IssueParcelTaxNotebooks` and server administrators can issue it. Anyone holding the notebook in their hotbar can use it to open the current first log page in the native book dialog. `/parcel taxnotebook [page]` reads a selected page in chat. The server stores the notebook's scope, and the item links to that scope in the issuing world.
 
 ## 1. Obligations are distinct from payment attempts
 
-An obligation records its stable identity, basis, creditor, liable subject, currency, fixed base-unit amount, reason/source policy, billing period and due date, status and settlement/cancellation audit. This is a conceptual record; the persisted schema and exact status names remain to be designed.
+Parcel obligations retain the assessed amount and issuance order. Their cycle records the parcel, original creditor, currency, assessed terms and due date. The parcel and economy registers retain subsequent changes, including liability transfer, reduction, forgiveness and funding.
 
 - An obligation is not deleted because an attempted payment fails.
 - A payment/collection attempt has its own durable identity and outcome, linked to the obligation.
 - Issued amounts/due dates do not silently change when a policy, calendar configuration, owner or currency denomination changes.
+- Reviewed 2026-11-10 exception: explicit release/abandonment may waive or recalculate unpaid parcel taxes under section 6. Retain the original assessment and an audited adjustment/waiver rather than silently rewriting historical financial evidence. Completed payments are unaffected: no recalculation or refund of past-paid obligations.
 - Completed, cancelled, forgiven and reassigned records retain audit history.
 - Parcel tax is the first planned recurring producer. Broader taxation and maintenance charges remain later producers, not automatically part of the first milestone.
 
@@ -32,7 +55,15 @@ On a completed purchase/gift/other ownership transfer:
 - The seller can settle debts and update the offer. Negotiation occurs outside the mod.
 - No transfer proceeds or purchase price silently pay outstanding taxes unless a later explicit feature provides that operation.
 
-Normal player/faction transfers, administrator transfers, subdivision and assembly must preserve financial evidence; administrator-forced recipient acceptance semantics and unpaid debt on complete wilderness release are open gates. Responsibility for an unissued in-progress cycle during ordinary ownership transfer also remains to be settled.
+Reviewed 2026-11-09: an ordinary sale or gift preserves an unfinished qualifying cycle when governing authority and tax eligibility remain valid. Its original area, terms and billing date remain snapshotted; the owner at issuance receives the resulting obligation. Before acceptance, disclose the running cycle's expected amount and billing date separately from issued debts and purchase price. Bind confirmation to that disclosed cycle state as well as issued obligations; a relevant change requires a refreshed preview. Entering the governing faction's self-ownership exemption cancels an unfinished cycle without forgiving issued debt. Leaving that exemption starts eligibility at the next full shared cycle, as agreed below.
+
+For a gift with unpaid taxes or open cycles, the recipient views the offer with `/parcel gift info <offerId>` before accepting it. A sale's `/parcel buy` preview and an administrator's `/parcel owner` preview already show those terms directly.
+
+Normal player/faction transfers, administrator transfers, subdivision and assembly must preserve financial evidence. Reviewed subdivision/assembly restrictions, running-cycle treatment, release rules and final-total rounding are recorded below.
+
+Reviewed 2026-11-10 administrator-forced transfer: a server administrator may complete an ownership transfer without recipient acceptance. The preview must disclose unpaid parcel taxes and qualifying running cycles, and confirmation must bind to that disclosed state. Transfer those liabilities under the ordinary ownership-transfer rules; do not forgive them implicitly. Retain an audit identifying the administrator, recipient and transferred liabilities. Notify the recipient, with notification delivered on their next login when offline. Forgiveness remains a separate explicit action. This exception does not remove recipient acceptance from ordinary sales/gifts.
+
+When an administrator marks a parcel unowned, clear its unpaid obligations and end its unfinished billing cycles as part of the confirmed ownership change. Show the obligations and cycles affected in the preview and retain an audit of the cleared amounts and ended cycles. When the parcel gains an owner, it enters the next complete eligible cycle.
 
 ## 3. Taxing authority and amount
 
@@ -46,26 +77,36 @@ Initial parcel tax policy fields:
 - Optional charge per square block.
 - Shared billing cycle and billing date.
 
+Reviewed 2026-11-10 policy defaults: taxation starts disabled. Enabling requires an explicitly selected valid currency. Charges must be nonnegative. If a newly calculated bill rounds to zero, record the completed period/processing evidence without creating a payable obligation. If release reassessment reduces an existing unpaid bill to zero, retain the obligation and audit the adjustment as clearing its debt; do not delete its financial history or represent the adjustment as a payment/refund. These rules do not waive a nonzero debt when its currency or ledger becomes unavailable.
+
 ```text
 Cycle amount = fixed charge + (parcel area at cycle start * per-block rate)
 ```
 
-Area counts the whole registered X/Z parcel once across its subplots, excluding holes. No Y/volume multiplier applies. Numeric precision and rounding for fractional rates are not yet specified. Illustrative fields are not a supported configuration format.
+Area counts the whole registered X/Z parcel once across its subplots, excluding holes. No Y/volume multiplier applies. Reviewed 2026-11-10: configurable per-block tax rates use increments of 0.01 currency base units (up to two decimal places), such as 0.01, 0.25 or 1.50. Values requiring finer precision fail validation. Calculate with exact decimal/scaled-integer arithmetic. This defines rate precision, not fractional coin denominations or ledger balances. Reviewed 2026-11-10: calculate the complete bill total (fixed component plus area-based component) exactly, then round once to the nearest whole base unit. Apply the same final-total rounding to release reassessments using original assessment terms; do not round each block/component or subtract separately rounded release amounts. Reviewed 2026-11-10: exact halfway totals round upward to the next whole base unit (1.50 becomes 2; 2.50 becomes 3). This supersedes the proposal to always round upward. Illustrative fields are not a supported configuration format.
 
 Automatic exemption: a parcel owned by its governing faction generates no tax owed to itself. It retains its authority record. There is no automatic exemption for the Leader's personal parcels, members' parcels, descendants' parcels or affiliated factions' parcels. A formerly self-owned parcel transferred to another owner starts normal eligibility at the next full cycle. Broader discounts/exemptions are deferred.
 
 ## 4. Calendar billing and complete-cycle eligibility
 
 - Tax schedules use the world's **in-game calendar**, not elapsed real time.
-- The default interval is **one in-game month** with a shared billing boundary on the **first day** of the month.
-- Cycle length/date is configurable by server administrators or faction members explicitly permitted to configure tax policy. Proposed supported units are in-game days, months and years.
+- The default interval is **one in-game month**, with a shared billing boundary at **midnight on the first day** of the month.
+- Server administrators and faction members with permission to configure tax policy may set the cycle length and billing date. Set the interval as a positive whole number of in-game months. For example, an interval of three bills every three in-game months at the configured cutoff.
+- Anchor each faction's schedule at the first eligible cutoff after the policy takes effect, subject to the transition rule for a running cycle below. Persist the anchor and count the configured number of months between cutoffs. Parcels that become eligible later enter at the next cutoff on this shared cadence. For example, a three-month schedule enabled May 12 with a first-day cutoff opens June 1 and first bills September 1.
 - Resolve month length through the world's configured calendar. Never equate a month with a fixed real-time duration or hard-coded day count.
-- A last-day option resolves the actual configured month end. Time-of-day, custom day anchors, short-month behavior and calendar reconfiguration need review before coding.
+- Monthly schedules support the first day, the last day, or a numbered day, all at in-game midnight. If the selected numbered day exceeds a month's configured length, use that month's last day and retain the selected number for future months. Optional time-of-day settings remain open.
 - Store explicit period identity/anchor and processing evidence so delayed processing does not shift boundaries or issue a period twice after restart.
+- A faction schedule change preserves the running cycle's original cutoff. After it closes, start the next cycle at the first cutoff on the new schedule at or after that date. If the faction changes from the first to the fifteenth on May 12, the current cycle bills on June 1 and the next cycle runs June 15 to July 15. The gap does not produce a partial bill.
+- World calendar configuration edits preserve running cycles' saved cutoffs and issued bills' due times in elapsed in-game time. The calendar may display a different date for the same instant. After the running cycle closes, open the next cycle at the first eligible cutoff under the new calendar.
+- Changing days per month reanchors future openings. Changing hours per day changes the units used for elapsed days, so the scheduler suspends billing pending calendar verification.
+
+The current scheduler handles changes to days per month. A change to hours per day suspends active scheduling because it changes the game's elapsed-day units. Restoring the prior hours per day resumes scheduling.
 
 Newly eligible subjects receive no partial-period bill. They enter at the next shared boundary and owe their first bill after their first complete qualifying cycle.
 
-Example with first-day monthly billing: eligibility begins on day 12 of April; May 1 starts the first eligible cycle; June 1 issues the first obligation. This example describes calendar labels, not a promise of a fixed month length. Eligibility occurring exactly on a boundary requires an ordering rule (open item).
+With first-day monthly billing, eligibility beginning on April 12 enters its first eligible cycle on May 1. June 1 issues the first obligation. Use the world's configured month length.
+
+Process the billing boundary before ownership or eligibility changes recorded at the same instant. Close the completed cycle and take the next cycle's opening snapshot using the state before those changes. For a transfer at midnight on June 1, the May bill is issued under the seller's ownership. Any unpaid balance then follows the parcel under the agreed transfer rule.
 
 At cycle start snapshot:
 
@@ -74,31 +115,37 @@ At cycle start snapshot:
 - Currency, fixed charge and per-block rate.
 - Relevant schedule/policy identity and eligibility evidence.
 
-Boundary changes and policy edits affect subsequent cycles. Existing issued obligations remain unchanged. The same faction must govern the parcel throughout the complete cycle. Losing authority cancels its unfinished cycle without issuing a partial bill; the new authority begins at its next complete shared cycle. Previously issued debts remain owed to their original creditor.
+Expansion and policy edits affect subsequent cycles. The reviewed subdivision/assembly carry rules and explicit release adjustments in section 6 govern changes to existing cycles; release also has an explicit exception for unpaid issued taxes. The same faction must govern the parcel throughout the complete cycle. Losing authority cancels its unfinished cycle without issuing a partial bill; the new authority begins at its next complete shared cycle. Previously issued debts remain owed to their original creditor, subject to the explicit release adjustment/waiver rules.
 
 Disabling the tax policy also cancels unfinished cycles and stops future billing; it does not forgive issued obligations. Re-enabling starts eligibility at the next complete shared cycle. Loss of one SoI does not break the faction's authority if another active SoI preserves coverage and the resolved authority remains unchanged.
 
-Calendar jumps/rollback, missed-period catch-up and boundary-time ordering must be addressed explicitly by the scheduler. No real-time bills accrue merely because the server is stopped and the game calendar has not advanced. The separate SoI membership grace period still advances in real time.
+A deliberate forward calendar jump that crosses a billing boundary skips the crossed boundaries and ends the interrupted unfinished cycle. Start the next cycle at the first scheduled boundary after the jump. Already issued bills keep their due dates. Bills follow the in-game calendar. The separate SoI membership grace period advances in real time.
+
+After an ordinary processing delay while the calendar advances normally, process missed cutoffs in chronological order. Bill each complete cycle once using its original due date when retained history establishes its terms and continuous eligibility. If the evidence is incomplete, record the skipped cycle and the reason, then resume accrual at the next scheduled cutoff.
+
+A calendar rewind ends the unfinished cycle and keeps previously issued bills payable. Start a fresh cycle at the first scheduled cutoff strictly after the pre-rewind date. Preserve that restart threshold across saves and successive rewinds so revisiting a date cannot issue a duplicate bill. On a first-of-month schedule, rewinding from July 12 to June 12 restarts accrual on August 1 and first bills that cycle on September 1.
 
 ## 5. Issue, collect and retry
 
 At the boundary ending a complete eligible cycle:
 
-1. Issue a stable, immediately due obligation exactly once.
+1. Calculate and round the full cycle charge. For a nonzero result, issue a stable, immediately due obligation exactly once. For a zero result, retain period-processing evidence without a payable obligation.
 2. Attempt automatic collection from the liable player's or faction's own ledger only.
-3. Credit the creditor faction's ledger and link settlement to durable debit/credit evidence.
+3. Collect the full amount from the payer if they can pay. Credit a usable creditor ledger immediately. If the creditor ledger is frozen, hold the collected funds in a durable pending payment tied to the obligation, currency, amount and intended creditor. Link collection and delivery to durable transaction evidence.
 4. If funds are insufficient, leave the **whole obligation** unpaid. No negative balance or partial automatic collection is permitted.
 
 Automatic collection never takes carried inventory and never uses some other ledger as fallback. A missing/unavailable ledger cannot turn debt into a waived bill. Stored currency quantities/change use the existing currency rules; an obligation's base-unit amount does not depend on the current price of a particular coin item.
 
-Retry outstanding obligations **once per in-game day**:
+Retry outstanding obligations **once per in-game day**, at the start of the in-game day (reviewed 2026-11-10):
 
-- Within each currency, attempt the oldest-due obligation first.
+- For each liable owner and currency, combine outstanding debts across all creditors. Process payable obligations in recorded issuance order, oldest issued first. Due dates determine when an obligation becomes payable. They do not determine its position among payable obligations.
 - If it cannot be paid in full, stop automatic collection for that currency for this attempt. Other currencies remain independent.
-- Do not repeatedly notify the same insufficient balance; preserve useful status/audit without chat spam.
-- Exact ordering for equal due dates, ordering across multiple creditors and the daily retry anchor are open implementation-review items.
+- Record creditor-side tax activity, including incoming payments, in a dedicated log for the payee. Consolidate repeated retries with the same outcome in the player-facing view. Notify payers directly of upcoming obligations. Configure the advance notice period globally in whole in-game days, defaulting to three. When a transfer completes within the configured notice window for an upcoming bill, notify the incoming owner at transfer. Send payer notices for faction-owned parcels to the faction Leader by default.
+- Reviewed 2026-11-10. A frozen creditor ledger delays delivery. After the full charge and pending payment are durably recorded, the bill is funded and collection may move to newer payable bills in issuance order. Retry delivery at the start of each in-game day and immediately after the destination ledger is successfully unfrozen. Both triggers use the same pending payment record and credit the intended creditor exactly once from the held funds. A bill awaiting delivery is distinct from an unpaid bill. Receiving a currency for the first time creates its holdings entry on a usable ledger.
+- If a pending payment's destination cannot be restored, keep the funds held for administrator review. Require an explicit, audited administrator resolution that identifies the pending payment, the amount and currency, and the disposition of the funds. The rule for insufficient payer funds still applies.
+- Manual payment may select a particular bill. Provide a command that creates an in-game notebook linked to the creditor-side log. At issuance, check the creator's permission and bind the notebook to one of two scopes: the full creditor log or incoming payment entries only. Anyone with possession of or access to the item can read current and future entries within that scope. A recipient of an administrator-forced transfer receives the direct notice specified in section 2.
 
-Manual payment is an explicit transaction. An authorized player may choose a particular obligation and pay from carried inventory (default) or an explicitly selected authorized ledger. `LedgerPay` is required for spending from a faction ledger independently of tax/SoI management rights. Manual selection need not follow automatic oldest-first order. Partial manual obligation payments have not been agreed and must not be introduced implicitly.
+Manual payment is an explicit transaction. An authorized player may choose any payable bill within their authority and pay it in full from carried inventory (default) or an explicitly selected authorized ledger. Spending from a faction ledger also requires `LedgerPay`.
 
 Payment source, liability, obligation amount/status, current authority to spend and creditor destination are revalidated before commitment. Attempts racing with another payment, transfer, forgiveness or a daily retry must not collect twice. Unknown storage/inventory outcomes retain recovery evidence and block unsafe retries instead of inventing a refund or a second credit.
 
@@ -115,37 +162,62 @@ Subdivision:
 
 - Resolve authority separately for resulting parcels and preserve applicable influence history.
 - Each resulting parcel becomes independently taxable from its next complete eligible cycle.
-- Existing issued debts must not be cancelled or duplicated. **Which resulting parcel receives each pre-existing obligation has not yet been chosen.**
+- Reviewed 2026-11-09: reject subdivision while the source parcel has any unpaid debt obligation. The parcel must be in good standing before subdivision; no debt allocation between results is needed.
+- Reviewed 2026-11-09: preserve a qualifying unfinished cycle's original billing date and total expected charge by allocating it between results in proportion to the cycle's original taxable land each receives. Allocate the original fixed charge as part of that total; do not introduce a new fixed charge for the additional parcel during the carried cycle. Retain the cycle-start footprint as allocation evidence. Land added by expansion after cycle start does not acquire a share of this earlier cycle merely because it is included in a resulting parcel. Normal independent charges apply from subsequent complete eligible cycles.
+- Reviewed 2026-11-09 allocation rounding: use exact proportions in whole currency base units. Round the new parcel's share down and assign the remaining amount to the original parcel, independently for each carried cycle. The shares must sum exactly to that cycle's original expected charge; never round both shares upward. An equal split of 101 base units assigns 50 to the new parcel and 51 to the original. This subdivision allocation rule remains in force independently of nearest-whole-unit bill rounding. Per-block rate precision is 0.01 base units; complete bill totals use nearest-whole-unit rounding with exact halfway totals rounded upward.
 
 Assembly:
 
 - Resolve one authority for the complete combined parcel.
-- Retain all unpaid obligations from incorporated parcels, each with its original creditor and amount.
+- Reviewed 2026-11-09: reject assembly while any participating parcel, including the survivor, has an unpaid debt obligation. Every participating parcel must be in good standing. This supersedes assembling parcels while carrying their unpaid debts into the survivor.
 - Do not retroactively recompute issued bills.
+- Reviewed 2026-11-09: retain each source parcel's qualifying unfinished cycle separately on the assembled parcel, preserving its original expected amount, billing date and terms. Combining parcels does not restart those cycles or collapse their pending charges into a newly calculated amount. Subsequent complete cycles calculate tax for the assembled parcel as one parcel.
 
-For now, subdivision may increase future parcel-based tax and assembly may reduce it, depending on policy. Neither repeats establishment eligibility checks since no wilderness is acquired. Handling unissued cycle snapshots through restructuring must be settled separately from already-issued debt routing.
+For both operations, check unpaid obligations before presenting an executable preview and again at commitment. A newly issued or otherwise unresolved debt must prevent stale confirmation from bypassing this requirement. Process elapsed cutoffs before restructuring so an unissued bill cannot bypass the good-standing check. Preserve historical settlement/cancellation evidence; the operation neither pays nor forgives debt automatically.
+
+These carried cycles remain conditional on the resulting parcel retaining the original governor and tax eligibility. A changed governor or an ungoverned result ends the affected unfinished cycle under the existing no-partial-bill rule; a new governor begins at its next full qualifying cycle. Disclose carried cycle amounts and dates in subsequent transfer previews. Preserve lineage and allocation evidence without duplicating a source cycle's charge.
+
+For now, subdivision may increase future parcel-based tax and assembly may reduce it, depending on policy. Neither repeats establishment eligibility checks since no wilderness is acquired. An unissued cycle is not itself an unpaid debt obligation. These decisions supersede resetting all running cycles at restructuring.
+
+Release/abandonment to wilderness (reviewed 2026-11-10):
+
+- Permit whole-parcel or whole-subplot release even while unpaid obligations exist. This is an explicit exception to the debt-free requirement for subdivision and assembly; the proposal to block release while debt exists was not adopted.
+- Whole-parcel release waives all unpaid taxes associated with that parcel. Remove the live parcel record/native protection under the existing release workflow, retaining the necessary financial waiver and completion evidence.
+- Partial release recalculates unpaid parcel taxes based on the reduced parcel size. Reviewed 2026-11-10: retain each unpaid bill's existing fixed-charge component and recalculate its area-based component using that bill's original rates, independently of current policy rates. Example: a bill of 20 fixed plus 2 per block on 100 blocks is 220; releasing 40 blocks reduces it to 20 + (2 * 60) = 140. Do not proportionally reduce the fixed charge. Round the complete reassessed total once to the nearest whole base unit, using the same exact-halfway-up rule as initial bills.
+- Reviewed 2026-11-10 taxable-footprint rule: calculate release reductions separately against each unpaid bill's or unfinished cycle's recorded taxable land, retaining applicable lineage through restructuring. Expansion does not add land to an older assessment. If an assessment covered 100 blocks before a 50-block expansion, releasing only the 50 new blocks leaves that assessment unchanged; releasing 25 of its original taxable blocks leaves an area basis of 75. Remove released land from the assessment's remaining taxable footprint and retain the adjustment evidence. Later expansion cannot increase or restore an older assessment's released area. Completed payments remain unchanged.
+- For an assessment allocated by subdivision, start with the assigned whole-unit share and subtract the original area rate for cumulatively released taxable land. Floor the exact result at zero and round once to whole units. Assembly carries that calculation forward separately for each share.
+- Only unpaid obligations are affected. Previously paid obligations and completed payments remain unchanged and produce no refund or retrospective adjustment.
+- Preview the proposed unpaid-tax adjustments/waivers and bind confirmation to the relevant current debt and geometry state. Apply release and financial outcomes consistently, preserving before/after amounts and an explicit release reason in retained audit evidence.
+- Reviewed 2026-11-10 unfinished-cycle treatment: partial release reduces the expected area-based charge while retaining that cycle's existing fixed component, original rates and billing date, provided the remaining parcel retains the original governor and tax eligibility. Do not restart the cycle. Whole-parcel release cancels all its unfinished parcel-tax cycles without issuing a final bill. If a partial release ends qualifying authority/eligibility, apply the existing unfinished-cycle cancellation rule.
+- The explicit whole-release waiver and cycle cancellation apply to parcel taxes. Treatment of future non-tax obligation types requires separate review; no blanket forgiveness of unrelated debt is implied. Completed payments remain unaffected by either operation.
 
 ## 7. Creditor dissolution, forgiveness and access
 
 Collected taxes credit the creditor faction ledger, including while its members are offline. A change of current taxing authority does not change an old obligation's creditor.
 
-Before creditor-faction dissolution, explicitly resolve outstanding receivables. Agreed available resolutions are forgiveness or transfer to the server rather than leaving debts payable to a deleted faction. Do not conflate this with distribution of coins already stored in the faction ledger. Exact server-creditor representation, transferred-term handling and confirmation/disposal workflow are open design items.
+The creditor faction's dissolution preview requires an explicit choice to forgive its unpaid bills or reassign them to the server treasury. Bind confirmation to the disclosed bills and selected resolution. On completed dissolution, record forgiveness or change the creditor to the server. Reassignment preserves each bill's amount, currency, due date and original issuance order. Future payments on reassigned bills credit the server treasury. Keep an audit of the resolution and apply treasury distribution separately.
+
+Use `/ledger dissolve <faction-ledger> forgive` or `/ledger dissolve <faction-ledger> treasury`, then follow the confirmation command in the preview. The ordinary dissolution command remains available when there are no unpaid bills. An interrupted native group removal retains the confirmed terms until the faction record is removed. Administrators can view reassigned receipts in `/faction taxlog server incoming`.
+
+Deliver held tax payments to the creditor faction's ledger before finalizing its dissolution preview. Include the credited funds in the treasury balance subject to the faction's existing dissolution rules. If delivery is blocked, pause dissolution until it is resolved. Apply the receivable resolution separately to unpaid bills.
 
 Separate delegable rights:
 
 | Right | Scope |
 |---|---|
 | Configure parcel taxes | Rates, currency, schedule, enable/disable. |
+| View faction parcel bills | Inspect bills on parcels the faction owns. |
+| Pay faction parcel bills | Select and pay bills on parcels the faction owns, subject to the permissions of the payment source. |
 | View faction receivables | Inspect obligations owed to that faction. |
 | Forgive obligations | Explicit cancellation of selected debts with required reason and audit. |
 | Approve parcel establishment | Grant owner/operation/boundary-scoped establishment permission. |
 
-Leader and server administrators have these rights; delegation uses direct ranks and existing rank safeguards. None implies `LedgerPay`. Final persisted permission names and debtor inspection/payment delegation still require a concrete command/security design. `manageSOI` covers the five territorial operations, not automatic inclusion of financial rights.
+Players may view and pay bills on parcels they personally own. Faction Leaders and server administrators have the rights above within their authority. Leaders may delegate them separately through direct ranks under the existing rank safeguards. Forgiveness requires a reason and an audit entry. Access to spend from a faction ledger still requires `LedgerPay`.
 
 ## 8. Implementation evidence and deferred scope
 
-Already implemented foundations: personal/faction ledgers, ledger spending permissions, currency denomination/change handling, explicit parcel-payment sources, offline sale proceeds, stable parcel identities, retained financial evidence and known/unknown outcome recovery. These do **not** establish that this obligation design is implemented or tested.
+Tax drafts and records build on the existing territory authority, parcel ownership and ledger systems. The first tests cover exact charge calculation, short-month cutoffs, cycle snapshots, duplicate issuance, zero-charge cycle evidence, draft command permissions and legacy parcel register migration.
 
-Still planned: SoIs, authority history, establishment restrictions, recurring tax schedules, obligation storage and ownership-linked liability, daily collection and receivable resolution. Recurring membership-tax producers, maintenance fees, penalties, interest, enforcement, additional discounts, broader influence policies and automatic debt negotiation remain deferred.
+Automatic collection runs on issuance and on the daily in-game retry. The economy transaction saves the payer debit with either the creditor credit or a held payment record. Held payments retry daily and through the existing ledger unfreeze command. Manual inventory payments and inventory refunds use the currency journal to recover inventory changes against the economy payment record. The creditor log and live notebooks read the stored parcel and economy evidence and group repeated deferrals by bill and outcome. Confirmed administrator dispositions end creditor delivery retries for that payment. Recurring membership taxes, maintenance fees, penalties, interest and broader influence policies are outside the initial parcel tax scope.
 
-Tests and acceptance gates are specified in [the implementation review](SOI_TAX_IMPLEMENTATION_REVIEW.md). Human testing of the already implemented parcel-protection repair remains deferred until further parcel development by prior agreement.
+See the [verification record and beta checklist](SOI_TAX_IMPLEMENTATION_REVIEW.md#parcel-taxation-verification).

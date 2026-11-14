@@ -14,7 +14,7 @@ public sealed partial class ParcelService
         RequireEditable(parcel.Id);
         return parcel;
     }
-    internal FactionOperationResult ReleaseParcel(Caller caller, string id, string expected, string operationId)
+    internal FactionOperationResult ReleaseParcel(Caller caller, string id, string expected, string operationId, string expectedTaxRelease)
     {
         bool committed = false;
         try
@@ -23,6 +23,7 @@ public sealed partial class ParcelService
             var previous = WholeReleaseTarget(caller, id);
             if (Fingerprint(previous) != expected) throw new InvalidOperationException("Parcel changed after preview. Request a new preview.");
             var candidate = Copy(data);
+            ApplyTaxRelease(candidate, caller, id, null, operationId, expectedTaxRelease, api.World.Calendar.TotalDays);
             candidate.Parcels.RemoveAll(p => p.Id == id);
             // Completed payment markers are global evidence, retained even after the parcel ceases to exist.
             Validate(candidate);

@@ -14,6 +14,17 @@ public sealed partial class FactionService
         if (!IsLoaded) throw new RecoveryRequiredException("Faction/economy world data unavailable. " + LoadError);
         return factionData.Economy.Copy();
     }
+    internal EconomyTaxPayment[] TaxPaymentsSnapshot()
+    {
+        if (!IsLoaded) throw new RecoveryRequiredException("Faction/economy world data unavailable. " + LoadError);
+        return factionData.Economy.TaxPayments.ToArray();
+    }
+
+    internal IReadOnlyDictionary<string, TaxReceivableDisposition> TaxReceivableDispositionSnapshot()
+    {
+        if (!IsLoaded) throw new RecoveryRequiredException("Faction/economy world data unavailable. " + LoadError);
+        return ParcelTaxData.DissolvedBillIndex(factionData.Economy.TaxReceivableResolutions.Values);
+    }
     internal FactionOperationResult CommitEconomy(EconomyWorldData value)
     {
         if (!IsLoaded) return FactionOperationResult.RecoveryRequired("Faction/economy register unavailable. " + LoadError);
@@ -29,6 +40,8 @@ public sealed partial class FactionService
             throw new InvalidOperationException("Economy register exceeds the 64 MiB technical safeguard.");
         if (value.Economy.Ledgers.Any(l => l.OwnerKind == "faction" && !l.Closed && !value.Factions.Any(f => f.Id == l.OwnerId)))
             throw new InvalidOperationException("A live faction ledger cannot outlive its faction; apply fund disposal in the deletion transaction.");
+        if (value.Factions.Any(f => value.Economy.TaxReceivableResolutions.ContainsKey(f.Id)))
+            throw new InvalidOperationException("Tax receivable resolution requires completed faction dissolution.");
     }
     internal string[] EconomyBeneficiaries(string id) => new FactionMembershipModel(factionData.Factions, types.GetTypes()).Beneficiaries(id).Keys.OrderBy(x => x, StringComparer.Ordinal).ToArray();
 }

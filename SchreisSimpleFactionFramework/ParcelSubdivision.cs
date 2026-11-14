@@ -41,6 +41,7 @@ public sealed partial class ParcelService
         var source = Find(caller, reference);
         if (source.IsDraft) throw new InvalidOperationException("Subdivision requires a registered parcel.");
         RequireManagement(caller, source, ParcelManagementPermission.SubdivideParcel); RequireEditable(source.Id);
+        RequireTaxRestructuringReady([source]);
         WildernessName(name);
         if (subplotIds.Count == 0 || subplotIds.Count >= source.Subplots.Count || subplotIds.Distinct().Count() != subplotIds.Count)
             throw new InvalidOperationException("Select unique whole subplot IDs, leaving at least one subplot in each parcel.");
@@ -79,7 +80,8 @@ public sealed partial class ParcelService
             {
                 // Nested projections compensate in reverse order: remove the new claim, then restore the original footprint.
                 // The complete register is stored only after both native claims have been installed.
-                protection.Apply(previous, remaining, () => protection.Apply(null, created, () => Store(candidate)));
+                protection.Apply(previous, remaining, () => protection.Apply(null, created, () => Store(candidate,
+                    prepareTaxRestructuring: prepared => CarryTaxCycles(prepared, [id], [remaining, created], operationId, day, true))));
                 data = candidate; committed = true;
             }
             catch (Exception ex)

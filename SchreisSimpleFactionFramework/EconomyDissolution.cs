@@ -44,7 +44,7 @@ public static class EconomyDistribution
 
 public sealed partial class EconomyService
 {
-    private sealed record DissolutionPreview(string Token, string LedgerId, string Basis, DateTimeOffset Expires);
+    private sealed record DissolutionPreview(string Token, string LedgerId, string Basis, TaxReceivableDisposition? TaxDisposition, DateTimeOffset Expires);
     internal System.Func<string,string>? InfluenceDissolutionState { get; set; }
     internal System.Func<string,string>? InfluenceDissolutionSummary { get; set; }
     private readonly Dictionary<string, DissolutionPreview> dissolutionPreviews = new();
@@ -107,20 +107,28 @@ public sealed partial class EconomyService
             Require(Commit(next, "dissolution-settings", Actor(caller), new[] { l.Id }, JsonSerializer.Serialize(new { target.Disposal, target.Shares })));
         });
     }
-    public FactionOperationResult PreviewDissolution(Caller caller, string reference)
+    public FactionOperationResult PreviewDissolution(Caller caller, string reference, TaxReceivableDisposition? disposition = null)
     {
         try
         {
             var l = Resolve(caller, reference, EconomyRight.View, false); Owner(caller, l);
+            TaxParcels?.TaxScheduler?.Synchronize();
+            RetryHeldTaxPayments(l.OwnerId);
+            l = Data().Ledgers.Single(x => x.Id == l.Id);
+            var bills = ReadDissolutionBills(l.OwnerId, disposition);
             if (l.Dissolution == null) Movable(l);
             var plan = PlanDissolution(l);
+            plan.Basis = TaxDissolutionBasis(plan.Basis, disposition, bills);
             // Preflight recipient capacity, denomination availability and register invariants now as well as at commit.
             var trial = Data(); Distribute(trial, trial.Ledgers.Single(x => x.Id == l.Id), plan); trial.Validate();
-            string token = Guid.NewGuid().ToString("N"); dissolutionPreviews[Actor(caller)] = new(token, l.Id, plan.Basis, DateTimeOffset.UtcNow.AddSeconds(60));
+            string token = Guid.NewGuid().ToString("N"); dissolutionPreviews[Actor(caller)] = new(token, l.Id, plan.Basis, disposition, DateTimeOffset.UtcNow.AddSeconds(60));
             return FactionOperationResult.Success($"Dissolve '{Faction(l.OwnerId).Name}' | Policy: {l.Disposal}\n"
                 + string.Join("\n", l.Currencies.Select(c => currency.FormatAmount(c.Tag, c.Value)))
                 + "\n" + string.Join("\n", plan.Allocations.Select(a => $"Player {a.PlayerUid}: {currency.FormatAmount(a.Currency, a.Amount)}"))
                 + (InfluenceDissolutionSummary?.Invoke(l.OwnerId) ?? "")
+                + (bills.Length == 0 ? "" : $"\n{bills.Length} unpaid parcel tax bill(s) to {(disposition == TaxReceivableDisposition.Forgive ? "forgive" : "reassign to the server treasury")}\n"
+                    + string.Join("\n", bills.Take(12).Select(b => $"{b.CycleId} | Parcel {b.ParcelId} | {b.Amount} {b.Currency} base units | Due day {b.DueDay}"))
+                    + (bills.Length > 12 ? "\nSee /faction taxlog for more bills." : ""))
                 + "\nSettings, holdings, leadership and eligible membership must remain unchanged. Confirm within 60 seconds:\n/ledger dissolve " + l.Id + " confirm " + token);
         }
         catch (Exception ex) { return FactionOperationResult.Error(ex.Message); }
@@ -132,7 +140,12 @@ public sealed partial class EconomyService
             var l = Resolve(caller, reference, EconomyRight.View, false); Owner(caller, l);
             if (!dissolutionPreviews.TryGetValue(Actor(caller), out var quote) || quote.Token != token || quote.LedgerId != l.Id || quote.Expires <= DateTimeOffset.UtcNow) throw new InvalidOperationException("Dissolution preview missing or expired.");
             dissolutionPreviews.Remove(Actor(caller));
-            var plan = PlanDissolution(l); if (plan.Basis != quote.Basis) throw new InvalidOperationException("Dissolution terms changed; request a new preview.");
+            TaxParcels?.TaxScheduler?.Synchronize();
+            l = Data().Ledgers.Single(x => x.Id == l.Id);
+            var plan = PlanDissolution(l);
+            plan.TaxDisposition = quote.TaxDisposition;
+            plan.Basis = TaxDissolutionBasis(plan.Basis, plan.TaxDisposition, ReadDissolutionBills(l.OwnerId, plan.TaxDisposition));
+            if (plan.Basis != quote.Basis) throw new InvalidOperationException("Dissolution terms changed; request a new preview.");
             plan.ApprovedBy = Actor(caller);
             var next = Data(); var target = next.Ledgers.Single(x => x.Id == l.Id); target.Dissolution = plan;
             Require(Commit(next, "dissolution-approved", Actor(caller), new[] { l.Id }, JsonSerializer.Serialize(plan)));
@@ -142,10 +155,13 @@ public sealed partial class EconomyService
     {
         try
         {
+            if (Data().TaxPayments.Any(p => p.Held && p.CreditorId == factionId))
+                return FactionOperationResult.RecoveryRequired("Deliver the faction's held tax payments before dissolution.");
             if (Data().ParcelPayments.Any(p => p.State == "pending" && Data().Ledgers.Any(l => l.Id == p.LedgerId && l.OwnerKind == "faction" && l.OwnerId == factionId)))
                 return FactionOperationResult.RecoveryRequired("Resolve the faction's reserved parcel payment before dissolution.");
             if (!initialized) throw new InvalidOperationException("Economy must load before faction dissolution.");
             var l = Data().Ledgers.FirstOrDefault(l => l.OwnerKind == "faction" && l.OwnerId == factionId && !l.Closed);
+            var bills = ReadDissolutionBills(factionId, l?.Dissolution?.TaxDisposition);
             if (l == null) return FactionOperationResult.Success("No stored faction funds.");
             Ready();
             bool hasLinks = Data().Coffers.Any(c => !c.Invalidated && c.LedgerId == l.Id);
@@ -155,7 +171,8 @@ public sealed partial class EconomyService
                 if (!l.Currencies.Any(c => c.Coins.Count > 0) && !hasLinks && l.Disposal == EconomyDisposal.Server && l.Shares.Count == 0) return FactionOperationResult.Success("Empty default ledger may close.");
                 return FactionOperationResult.Error("Review fund disposal before removal: /ledger dissolve " + l.Id);
             }
-            if (DissolutionBasis(l) != l.Dissolution.Basis || !config.AllowedDisposalPolicies.Contains(l.Disposal)) throw new InvalidOperationException("Approved dissolution terms changed. Request a fresh /ledger dissolve preview.");
+            if (TaxDissolutionBasis(DissolutionBasis(l), l.Dissolution.TaxDisposition, bills) != l.Dissolution.Basis
+                || !config.AllowedDisposalPolicies.Contains(l.Disposal)) throw new InvalidOperationException("Approved dissolution terms changed. Request a fresh /ledger dissolve preview.");
             var currentPlan = PlanDissolution(l);
             if (currentPlan.LeaderUid != l.Dissolution.LeaderUid || JsonSerializer.Serialize(currentPlan.Allocations) != JsonSerializer.Serialize(l.Dissolution.Allocations))
                 throw new RecoveryRequiredException("Saved fund disposal allocations differ from the verified calculation; nothing was distributed.");
@@ -183,10 +200,11 @@ public sealed partial class EconomyService
         var l = candidate.Economy.Ledgers.FirstOrDefault(l => l.OwnerKind == "faction" && l.OwnerId == target.Id && !l.Closed);
         if (l == null) return;
         Require(CheckRemoval(target.Id)); var plan = l.Dissolution ?? PlanDissolution(l);
+        ApplyTaxDissolution(candidate.Economy, target.Id, plan);
         var before = Copy(l);
         Distribute(candidate.Economy, l, plan);
         candidate.Economy.Revision = checked(candidate.Economy.Revision + 1);
-        var audit = new EconomyTransaction { Actor = plan.ApprovedBy, Operation = "faction-dissolved", Reason = JsonSerializer.Serialize(new { target.Id, target.Name, before.Disposal, before.Currencies, plan.Allocations }), LedgerIds = candidate.Economy.Ledgers.Where(x => x.Id == l.Id || x.OwnerKind == "server" || plan.Allocations.Any(a => x.OwnerKind == "player" && x.OwnerId == a.PlayerUid)).Select(x => x.Id).ToList() };
+        var audit = new EconomyTransaction { Actor = plan.ApprovedBy, Operation = "faction-dissolved", Reason = JsonSerializer.Serialize(new { target.Id, target.Name, before.Disposal, before.Currencies, plan.Allocations, plan.TaxDisposition }), LedgerIds = candidate.Economy.Ledgers.Where(x => x.Id == l.Id || x.OwnerKind == "server" || plan.Allocations.Any(a => x.OwnerKind == "player" && x.OwnerId == a.PlayerUid)).Select(x => x.Id).ToList() };
         candidate.Economy.Transactions.Add(audit); candidate.Economy.Validate();
     }
 }

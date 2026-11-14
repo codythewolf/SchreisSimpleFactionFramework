@@ -1,6 +1,6 @@
 # SoI foundation: implemented milestone one
 
-This milestone adds persistent, faction-owned spheres of influence (SoIs), their creation requirements, administration and payment recovery. Membership-shortage enforcement is now implemented in [the maintenance stage](SOI_MAINTENANCE.md). Territorial policies, parcel-establishment restrictions and taxation remain subsequent milestones in [the review register](SOI_TAX_IMPLEMENTATION_REVIEW.md).
+This guide covers persistent, faction-owned spheres of influence (SoIs), their creation requirements, administration and payment recovery. See the separate guides for [membership maintenance](SOI_MAINTENANCE.md), [territorial authority and parcel establishment](SOI_AUTHORITY.md) and [parcel taxation](TAX_OBLIGATION_SPECIFICATION.md).
 
 ## Commands and normal workflow
 

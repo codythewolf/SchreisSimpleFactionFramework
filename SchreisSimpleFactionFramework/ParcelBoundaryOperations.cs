@@ -56,7 +56,7 @@ public sealed partial class ParcelService
         if (parcel.Subplots.Count == 1) throw new InvalidOperationException("The final subplot cannot be released here. Use /parcel releaseall <parcel> to release the entire parcel.");
         ValidateSelection(parcel.DimensionId, parcel.Subplots.Where(s => s.Id != subplotId).ToList(), parcel.Id); return parcel;
     }
-    internal FactionOperationResult CommitBoundaries(Caller caller, string id, string expected, IReadOnlyList<ParcelSubplot> additions, string? releaseId, string eventId)
+    internal FactionOperationResult CommitBoundaries(Caller caller, string id, string expected, IReadOnlyList<ParcelSubplot> additions, string? releaseId, string eventId, string? expectedTaxRelease = null)
     {
         bool expansion = releaseId == null;
         try
@@ -66,10 +66,16 @@ public sealed partial class ParcelService
             var previous = expansion ? ValidateExpansion(caller, id, additions) : ValidateRelease(caller, id, releaseId!);
             if (Fingerprint(previous) != expected) throw new InvalidOperationException("Parcel changed after preview. Request a new preview.");
             var candidate = Copy(data); var next = candidate.Parcels.Single(p => p.Id == id); next.SaleOffer = null;
+            double gameDay = api.World.Calendar.TotalDays;
             if (expansion) { next.Subplots.AddRange(additions.Select(Copy)); candidate.CompletedPurchaseTransactionIds.Add(eventId); }
-            else next.Subplots.RemoveAll(s => s.Id == releaseId);
+            else
+            {
+                var released = next.Subplots.Single(s => s.Id == releaseId);
+                ApplyTaxRelease(candidate, caller, id, released, eventId, expectedTaxRelease ?? "", gameDay);
+                next.Subplots.Remove(released);
+            }
             next.BoundaryHistory.Add(new() { Id = eventId, ActorUid = caller.Player?.PlayerUID ?? "server", Operation = expansion ? "expansion" : "release",
-                GameTotalDays = api.World.Calendar.TotalDays, AreaBefore = previous.Area, AreaAfter = next.Area,
+                GameTotalDays = gameDay, AreaBefore = previous.Area, AreaAfter = next.Area,
                 AddedSubplotIds = additions.Select(s => s.Id).ToList(), RemovedSubplotIds = releaseId == null ? new() : new() { releaseId }, TransactionId = expansion ? eventId : null });
             Validate(candidate); CommitProjection(previous, next, candidate);
             api.Logger.Notification($"[FactionFramework] Parcel boundary {(expansion ? "expansion" : "release")}: parcel={id}; actor={caller.Player?.PlayerUID ?? "server"}; operation={eventId}; area={previous.Area}->{next.Area}.");

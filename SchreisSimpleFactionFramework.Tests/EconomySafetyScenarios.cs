@@ -35,11 +35,10 @@ public sealed partial class EconomyScenarios
         public void Dispose(){stage=2;operation="";harmony.UnpatchAll(harmony.Id);}
     }
 
-    private static ItemSlot? nestedSlot;
     private static Action? nestedWrite;
-    public static void AfterEconomySlotWrite(ItemSlot __instance)
+    public static void AfterEconomyInventoryApply()
     {
-        if (__instance != nestedSlot || nestedWrite == null) return;
+        if (nestedWrite == null) return;
         var action=nestedWrite; nestedWrite=null; action();
     }
     [AtlasScenario(FreshWorld=true,TimeoutMs=120000)]
@@ -78,20 +77,24 @@ public sealed partial class EconomyScenarios
         Coins();var a=await Ordinary("VaultReenterA");var b=await Ordinary("VaultReenterB");
         Hold(b,"game:gear-rusty",5);Good(Eco.Deposit(As(b),"me","coins"));Eco.Describe(As(a),"me");Hold(a,"game:gear-rusty",10);
         using var harmony=new HarmonyScopeForEconomy();
-        nestedSlot=a.Player.InventoryManager.ActiveHotbarSlot;
-        nestedWrite=()=>Good(Eco.Charge(Admin,"player:VaultReenterB",new(){CurrencyId="coins",BaseUnits=1},"nested inventory callback"));
+        var slot=a.Player.InventoryManager.ActiveHotbarSlot;
+        nestedWrite=()=>
+        {
+            Assert.Equal(7,slot.StackSize);
+            Good(Eco.Charge(Admin,"player:VaultReenterB",new(){CurrencyId="coins",BaseUnits=1},"nested inventory callback"));
+        };
         try
         {
             var result=Eco.Deposit(As(a),"me","coins",3);Assert.False(result.Succeeded);Assert.False(result.RequiresRecovery,result.Message);
-            Assert.Equal(10,nestedSlot.StackSize);Assert.Empty(Ledger("player",a.Player.PlayerUID).Currencies);Assert.Equal(4,Value(b));
+            Assert.Equal(10,slot.StackSize);Assert.Empty(Ledger("player",a.Player.PlayerUID).Currencies);Assert.Equal(4,Value(b));
             Assert.Equal("rolledback",Currency.Journal.Transactions.Last().State);NoEngineErrors();
         }
-        finally {nestedWrite=null;nestedSlot=null;}
+        finally {nestedWrite=null;}
     }
     private sealed class HarmonyScopeForEconomy : IDisposable
     {
         private readonly Harmony harmony=new("factionframework.economy-reentrant");
-        internal HarmonyScopeForEconomy()=>harmony.Patch(typeof(ItemSlot).GetProperty(nameof(ItemSlot.Itemstack))!.SetMethod!,postfix:new HarmonyMethod(typeof(EconomyScenarios).GetMethod(nameof(AfterEconomySlotWrite))!));
+        internal HarmonyScopeForEconomy()=>harmony.Patch(AccessTools.Method(typeof(CurrencyInventoryPlan), nameof(CurrencyInventoryPlan.Apply)),postfix:new HarmonyMethod(typeof(EconomyScenarios).GetMethod(nameof(AfterEconomyInventoryApply))!));
         public void Dispose()=>harmony.UnpatchAll(harmony.Id);
     }
 

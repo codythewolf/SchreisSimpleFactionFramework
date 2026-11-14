@@ -1,6 +1,6 @@
 # Spheres of influence: agreed design
 
-Status: **foundation, membership maintenance and territorial authority/establishment implemented; taxation remains design**. Consolidated on 2026-10-28. See [the implemented commands, configuration and persistence guide](SOI_FOUNDATION.md) for the available subset. [Membership maintenance](SOI_MAINTENANCE.md) is enabled. Continuous influence/authority and parcel-establishment restrictions are implemented in [SOI_AUTHORITY.md](SOI_AUTHORITY.md); billing remains deferred. Unresolved later cases remain in [the implementation review](SOI_TAX_IMPLEMENTATION_REVIEW.md); billing/debt design is in [the obligation specification](TAX_OBLIGATION_SPECIFICATION.md).
+Status: **foundation, membership maintenance, territorial authority and parcel taxation implemented**. See [foundation](SOI_FOUNDATION.md) for commands, configuration and persistence, [maintenance](SOI_MAINTENANCE.md) for membership enforcement, [authority](SOI_AUTHORITY.md) for continuous influence and establishment restrictions, and [parcel taxation](TAX_OBLIGATION_SPECIFICATION.md) for bills and collection.
 
 ## 1. Terms and counts
 

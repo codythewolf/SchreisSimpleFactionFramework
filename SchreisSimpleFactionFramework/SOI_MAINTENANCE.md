@@ -1,6 +1,6 @@
 # SoI membership maintenance
 
-Implemented stage: membership capacity, persisted real-time grace, notifications and automatic disabling. Territorial authority, parcel-establishment policies and taxation remain later work. The [foundation guide](SOI_FOUNDATION.md) covers creation, payments, permissions and manual controls.
+This guide covers membership capacity, persisted real-time grace, notifications and automatic disabling. The [foundation guide](SOI_FOUNDATION.md) covers creation, payments, permissions and manual controls. See the separate guides for [territorial authority and parcel establishment](SOI_AUTHORITY.md) and [parcel taxation](TAX_OBLIGATION_SPECIFICATION.md).
 
 ## Capacity and deadlines
 

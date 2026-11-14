@@ -32,7 +32,11 @@ public sealed class ParcelPaymentScenarios : StabilityScenarioBase
     private void Reserve(Caller caller,string source,CurrencyCost cost,string token,string parcel,string kind)=>Invoke<object?>(Eco,"ReserveParcelPayment",caller,source,cost,token,parcel,kind,"unchanged");
     private FactionOperationResult Execute(Caller caller,string source,string token,string kind,string parcel,CurrencyCost cost,CurrencyInventoryPlan plan,Func<FactionOperationResult> transfer)=>Invoke<FactionOperationResult>(Mod.ParcelPayments!,"Execute",caller,source,token,kind,parcel,cost,plan,transfer,null,"unchanged");
     private FactionOperationResult Transfer(string id,ParcelRecord old,ITestPlayer buyer,string token)
-    {string basis=(string)typeof(ParcelService).GetMethod("Fingerprint",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,[old])!;return Invoke<FactionOperationResult>(Parcels,"TransferOwnership",id,basis,"player",buyer.Player.PlayerUID,buyer.Player.PlayerUID,buyer.Player.PlayerUID,token,null,null);}
+    {
+        string uid = buyer.Player.PlayerUID;
+        string taxes = Parcels.PreviewTaxTransfer(id, "player", uid).Stamp;
+        return Parcels.TransferOwnership(id, ParcelService.Fingerprint(old), "player", uid, uid, uid, taxes, token);
+    }
     private ParcelPurchaseService Purchases=>new(World.Api,Parcels,Mod.Factions!,Currency,payments:Mod.ParcelPayments);
     private ParcelPurchaseService? purchases;
     private ParcelPurchaseService Buy=>purchases??=Purchases;

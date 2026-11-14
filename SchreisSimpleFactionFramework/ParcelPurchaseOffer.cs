@@ -44,7 +44,9 @@ public sealed partial class ParcelService
     }
     public bool IsCurrencyReferenced(string tag)
     {
-        RequireLoaded(); return data.Parcels.Any(p => p.PurchaseOffer?.Cost?.CurrencyId == tag || p.SaleOffer?.Price.CurrencyId == tag) || data.CurrencyCredits.Any(c => c.CurrencyTag == tag && c.PayoutState != "paid");
+        RequireLoaded(); return data.Parcels.Any(p => p.PurchaseOffer?.Cost?.CurrencyId == tag || p.SaleOffer?.Price.CurrencyId == tag)
+            || data.CurrencyCredits.Any(c => c.CurrencyTag == tag && c.PayoutState != "paid")
+            || data.Taxes.UsesCurrency(tag, ReadFundedTaxCycles(), ReadDissolvedTaxBills());
     }
     internal FactionOperationResult EditPurchaseOffer(string reference, Action<ParcelPurchaseOffer> edit, bool clear = false)
     {

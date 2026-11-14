@@ -37,6 +37,7 @@ public sealed class EconomyLedger
 }
 public sealed class EconomyDissolution
 {
+    public TaxReceivableDisposition? TaxDisposition { get; set; }
     public string Basis { get; set; } = "";
     public string LeaderUid { get; set; } = "";
     public string ApprovedBy { get; set; } = "server";
@@ -90,7 +91,7 @@ public sealed class EconomyCatalogueIntent
     public string After { get; set; } = "";
     public string Actor { get; set; } = "server";
 }
-public sealed class EconomyWorldData
+public sealed partial class EconomyWorldData
 {
     [System.Text.Json.Serialization.JsonRequired] public int SchemaVersion { get; set; } = 1;
     [System.Text.Json.Serialization.JsonRequired] public string Catalogue { get; set; } = "";
@@ -125,6 +126,7 @@ public sealed class EconomyWorldData
             }
             if (l.Closed && (l.Dissolution != null || l.Currencies.Any(c => c.Coins.Count > 0))) throw new InvalidOperationException("Closed ledgers must have no holdings.");
             if (l.Dissolution != null && (string.IsNullOrEmpty(l.Dissolution.Basis) || string.IsNullOrWhiteSpace(l.Dissolution.LeaderUid) || string.IsNullOrWhiteSpace(l.Dissolution.ApprovedBy)
+                || l.Dissolution.TaxDisposition is { } disposition && !Enum.IsDefined(disposition)
                 || !DateTimeOffset.TryParse(l.Dissolution.AcceptedUtc, out _) || l.Dissolution.Allocations == null
                 || l.Dissolution.Allocations.Any(a => string.IsNullOrWhiteSpace(a.PlayerUid) || !CurrencyCatalogue.IsId(a.Currency) || a.Amount < 1 || a.Amount > CurrencyMath.MaxValue)))
                 throw new InvalidOperationException("Invalid fund disposal approval.");
@@ -162,5 +164,6 @@ public sealed class EconomyWorldData
                 || t.Changes.Any(c => c == null || !t.LedgerIds.Contains(c.LedgerId) || !CurrencyCatalogue.IsId(c.Currency) || !Guid.TryParseExact(c.GroupId, "N", out _)
                     || !CurrencyCatalogue.IsItemId(c.EntryId) || string.IsNullOrEmpty(c.Template) || c.Before < 0 || c.After < 0 || c.UnitValue < 1 || c.BeforeUnitValue < 0))
                 throw new InvalidOperationException("Invalid economy transaction history.");
+        ValidateTaxPayments();
     }
 }

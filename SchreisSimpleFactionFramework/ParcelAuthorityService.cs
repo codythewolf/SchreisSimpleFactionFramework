@@ -44,8 +44,8 @@ public sealed partial class ParcelAuthorityService : IDisposable
         {
             var world = parcels.AuthoritySnapshot(); var source = factions.InfluenceSnapshot().Territory;
             long revision = world.Authority.Revision;
-            if (ParcelAuthorityEngine.Reconcile(world.Authority, world.Parcels, source, api.World.Calendar.TotalDays))
-                parcels.CommitAuthority(revision, world.Authority);
+            if (ParcelAuthorityEngine.Reconcile(world.Authority, world.Parcels, source, api.World.Calendar.TotalDays, world.Taxes))
+                parcels.CommitAuthority(revision, world.Authority, world.Taxes);
             return FactionOperationResult.Success("Territorial authority synchronized.");
         }
         catch (Exception ex) { return RecoveryRequiredException.Contains(ex) ? FactionOperationResult.RecoveryRequired(ex.Message) : FactionOperationResult.Error(ex.Message); }
@@ -96,10 +96,14 @@ public sealed partial class ParcelService
 {
     internal ParcelAuthorityService? Authority { get; set; }
     internal ParcelWorldData AuthoritySnapshot() { RequireLoaded(); return Copy(data); }
-    internal void CommitAuthority(long expectedRevision, ParcelAuthorityWorldData authority)
+    internal void CommitAuthority(long expectedRevision, ParcelAuthorityWorldData authority, ParcelTaxData? taxes = null)
     {
         RequireLoaded();
         if (data.Authority.Revision != expectedRevision) throw new InvalidOperationException("Parcel authority changed during reconciliation.");
-        var candidate = Copy(data); candidate.Authority = authority.Copy(); Store(candidate, authoritySynchronization: true); data = candidate;
+        var candidate = Copy(data);
+        candidate.Authority = authority.Copy();
+        if (taxes != null) candidate.Taxes = taxes;
+        Store(candidate, authoritySynchronization: true);
+        data = candidate;
     }
 }

@@ -1,6 +1,6 @@
 # Territorial authority and parcel establishment
 
-Implemented 2026-10-29 for Vintage Story 1.22.7. This extends [foundation](SOI_FOUNDATION.md) and [membership maintenance](SOI_MAINTENANCE.md). Tax bills, recurring collection and diplomacy remain deferred. Targeted verification evidence is recorded below.
+Implemented 2026-10-29 for Vintage Story 1.22.7. This extends [foundation](SOI_FOUNDATION.md) and [membership maintenance](SOI_MAINTENANCE.md). Billing and collection are covered in the [parcel taxation guide](TAX_OBLIGATION_SPECIFICATION.md). Diplomacy remains deferred.
 
 ## Governing authority
 

@@ -163,4 +163,44 @@ public sealed class ParcelAssemblyScenarios : StabilityScenarioBase
         var admin=await Configure();string a=Register("Many A",Enumerable.Range(0,128).Select(i=>ParcelSubplot.Between(200+i,100,200+i,100)).ToArray()),b=Register("Many B",Enumerable.Range(0,129).Select(i=>ParcelSubplot.Between(328+i,100,328+i,100)).ToArray());Assert.False(Boundaries.Assemble(CallerFor(admin),[a,b]).Succeeded);Assert.Equal(2,Parcels.Snapshot().Parcels.Count);
         string largeA=Register("Large A",ParcelSubplot.Between(1000,1000,3047,3047)),largeB=Register("Large B",ParcelSubplot.Between(3048,1000,5095,3047));var before=JsonSerializer.Serialize(Parcels.Snapshot());var result=Boundaries.Assemble(CallerFor(admin),[largeA,largeB]);Assert.False(result.Succeeded);Assert.Contains("volume",result.Message);Assert.Equal(before,JsonSerializer.Serialize(Parcels.Snapshot()));Assert.Equal(4,World.Api.World.Claims.All.Count);NoEngineErrors();
     }
+
+    [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
+    public async Task ParcelTaxDebtBlocksRestructuringPreviewAndStaleConfirmation()
+    {
+        var admin = await Configure();
+        var owner = await Ordinary("MergeTaxOwner");
+        string source = await Owned(admin, owner, ParcelSubplot.Between(100, 100, 101, 101),
+            ParcelSubplot.Between(102, 100, 103, 101));
+        string neighbor = await Personal(admin, owner, "Tax Neighbor", 104);
+        string moved = Parcels.Find(source).Subplots[^1].Id;
+        var caller = CallerFor(owner);
+        string split = Token(Boundaries.Subdivide(caller, [source, "Offcut", moved]), "/parcel subdivide confirm ");
+        string merge = Preview(owner, source, neighbor);
+
+        var snapshot = Parcels.Snapshot();
+        var parcel = snapshot.Parcels.Single(p => p.Id == source);
+        var tax = snapshot.Taxes.StartCycle(parcel, Guid.NewGuid().ToString("N"), new("coins", 1, 0), 1, 2);
+        snapshot.Taxes.Issue(tax.Id, 2);
+        World.Api.WorldManager.SaveGame.StoreData(ParcelService.DataKey, JsonSerializer.SerializeToUtf8Bytes(snapshot));
+        Parcels.Load();
+
+        foreach (var result in new[]
+        {
+            Boundaries.Subdivide(caller, ["confirm", split]),
+            Boundaries.Assemble(caller, ["confirm", merge]),
+            Boundaries.Subdivide(caller, [source, "Offcut", moved]),
+            Boundaries.Assemble(caller, [source, neighbor]),
+            Boundaries.Assemble(caller, [neighbor, source])
+        })
+        {
+            Assert.False(result.Succeeded);
+            Assert.Contains("unpaid taxes", result.Message);
+        }
+        Assert.Equal(8, Parcels.Find(source).Area);
+        Assert.Equal(4, Parcels.Find(neighbor).Area);
+        Assert.Equal(2, World.Api.World.Claims.All.Count);
+        Assert.Equal(1, Parcels.Snapshot().Taxes.OutstandingAmount(Assert.Single(snapshot.Taxes.Obligations)));
+        NoEngineErrors();
+    }
+
 }

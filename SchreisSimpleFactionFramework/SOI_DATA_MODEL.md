@@ -2,7 +2,7 @@
 
 # SoI data model: reviewed structure
 
-Status: **foundation, maintenance and authority implemented in faction world schema 9, influence component schema 2**. The approved responsibilities below map to `InfluenceWorldData`, `InfluenceRecord`, `InfluenceGrant`, `InfluenceOperation`, `FactionAge` and faction-type `InfluenceSettings`. Exact field names, commands, defaults and recovery behavior are documented in [SOI_FOUNDATION.md](SOI_FOUNDATION.md). Shortages are implemented in [SOI_MAINTENANCE.md](SOI_MAINTENANCE.md); authority records are implemented in SOI_AUTHORITY.md; debt records remain later work. Final numeric balancing and boilerplate files remain deferred to housekeeping.
+The influence data model uses faction world schema 9 and influence component schema 2. The responsibilities below map to `InfluenceWorldData`, `InfluenceRecord`, `InfluenceGrant`, `InfluenceOperation`, `FactionAge` and faction-type `InfluenceSettings`. Field names, commands, defaults and recovery behavior are documented in [SoI foundation](SOI_FOUNDATION.md). Parcel tax records use the parcel and economy registers, as described in the [tax guide](TAX_OBLIGATION_SPECIFICATION.md).
 
 ## 1. World records and ownership
 
@@ -20,7 +20,7 @@ Do not put authoritative territorial state in signs, plaques, their block entiti
 
 Owned and active counts are derived from records, not independently writable totals. Active count excludes disabled records; owned count includes them. A world's stored founding sequence supplies stable newest-first ordering even if two foundations share a calendar timestamp. Y locates the supporting block but is not part of the same-faction horizontal-origin uniqueness key.
 
-Shortage entries now preserve a stable episode ID, faction, original start/deadline/grace, reason and starting full-member/required/active counts. Their current presence and dates must match retained episode history. Continuous influence history, owner-choice state and tax obligations remain later additions. Their integration must not require deleting or regenerating milestone-one identities/history. The reviewed real-time shortage semantics are enforced by the maintenance stage.
+Shortage entries preserve a stable episode ID, faction, original start/deadline/grace, reason and starting full-member/required/active counts. Their current presence and dates must match retained episode history. See [territorial authority](SOI_AUTHORITY.md) for influence history and owner choices and [parcel taxation](TAX_OBLIGATION_SPECIFICATION.md) for the obligation records.
 
 ## 2. Faction-type configuration structure
 
@@ -78,4 +78,4 @@ Append the five individual territorial permissions without changing existing per
 - Verify installed marker attachment/target behavior and calendar date storage against the supported game/API before enabling registration.
 - Test the complete payment bundle, grant and record outcome across before/after-write failures, lost confirmations, restarts and deletion/dissolution.
 
-Automatic membership maintenance is implemented. Governing-authority resolution, establishment restrictions and taxation still follow their own reviewed implementation gates. The original review was documentation-only; milestone-one production code and isolated tests now implement the approved foundation. Live worlds/configuration were not edited during verification.
+The [implementation review](SOI_TAX_IMPLEMENTATION_REVIEW.md) records the reviewed requirements and verification for maintenance, territorial authority, establishment restrictions and taxation.

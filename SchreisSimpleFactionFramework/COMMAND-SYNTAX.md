@@ -92,8 +92,30 @@ References: [official argument parser source](https://github.com/anegostudios/vs
 
 ## SoI foundation
 
-`/faction soi <faction> <operation>` uses the same quoted argument parser. For example, `/faction soi "Test Town" found "Town Centre" ledger "faction:Test Town"` previews registration at the selected native sign/plaque's supporting block. Copy its returned confirmation command to commit. `list`, `info`, `config` and separately authorized `history [page]` provide inspection; relocation/state changes, grants and administrator corrections are documented in `SOI_FOUNDATION.md`. Automatic membership maintenance and its private `/faction soi <faction> maintenance` inspection are implemented; territorial authority and establishment are documented in `SOI_AUTHORITY.md`; taxes remain a later milestone. See `SOI_MAINTENANCE.md`.
+`/faction soi <faction> <operation>` uses the same quoted argument parser. For example, `/faction soi "Test Town" found "Town Centre" ledger "faction:Test Town"` previews registration at the selected native sign/plaque's supporting block. Copy its returned confirmation command to commit. `list`, `info`, `config` and separately authorized `history [page]` provide inspection; relocation/state changes, grants and administrator corrections are documented in `SOI_FOUNDATION.md`. See [SoI maintenance](SOI_MAINTENANCE.md) for automatic membership enforcement and private inspection.
 
 ## Territorial authority and establishment
 
 `/parcel authority`, `/parcel claim authority`, `/parcel expand authority` and `/faction establishment` use the same quote-aware parser. See [SOI_AUTHORITY.md](SOI_AUTHORITY.md) for argument order, confirmation commands and private grant inspection. No authorization-request command is provided.
+
+## Parcel taxation
+
+```text
+/faction tax "New Town" draft coins 50 0.25 1 first
+/faction tax "New Town" enable
+/faction tax "New Town" estimate "North Field"
+/parcel taxnotice 3
+/parcel taxbills "North Field"
+/parcel taxpay "North Field" BILL-ID ledger me
+/faction taxlog "New Town" incoming 2
+/faction taxnotebook "New Town" full
+/parcel taxnotebook 2
+/faction taxforgive BILL-ID "Duplicate assessment"
+/ledger taxresolve list
+/ledger taxresolve BILL-ID refund "Creditor ledger unavailable"
+/ledger taxrefund BILL-ID
+/ledger dissolve "faction:New Town" treasury
+/faction taxlog server incoming
+```
+
+Replace `BILL-ID` with the ID from the bill list. Payment, forgiveness, held-payment resolution and dissolution previews print their own confirmation commands. Copy the command with its token to commit the preview. Use `forgive` in place of `treasury` to forgive unpaid receivables during dissolution. See the [parcel taxation guide](TAX_OBLIGATION_SPECIFICATION.md) for all arguments and permissions.

@@ -8,7 +8,8 @@ namespace FactionFramework;
 public sealed partial class EconomyService
 {
     public bool IsCurrencyReferenced(string tag) => config.CofferCost?.CurrencyId == tag || (initialized && Data().Ledgers.Any(l => l.Currencies.Any(c => c.Tag == tag && c.Coins.Count > 0)))
-        || (initialized && Data().Coffers.Any(c => !c.Invalidated && c.Currency == tag));
+        || (initialized && Data().Coffers.Any(c => !c.Invalidated && c.Currency == tag))
+        || (initialized && Data().TaxPayments.Any(p => p.HasUndisbursedFunds && p.Currency == tag));
     internal FactionOperationResult ChangeCatalogue(CurrencyCatalogue previous, CurrencyCatalogue next, Action persist)
     {
         if (!initialized) return !initializationAttempted
@@ -62,6 +63,8 @@ public sealed partial class EconomyService
     private EconomyWorldData MigrateCatalogue(EconomyWorldData original, CurrencyCatalogue previous, CurrencyCatalogue nextCatalogue)
     {
         if (original.ParcelPayments.Any(p => p.State == "pending")) throw new RecoveryRequiredException("Resolve reserved parcel payments before changing the currency catalogue.");
+        if (original.TaxPayments.Any(p => p.HasUndisbursedFunds && !nextCatalogue.Currencies.ContainsKey(p.Currency)))
+            throw new InvalidOperationException("Cannot remove a currency while a held tax payment references it.");
         previous.Validate(); nextCatalogue.Validate();
         CurrencyCatalogueMigration.ValidateTransition(previous, nextCatalogue);
         bool idsOnly = previous.SchemaVersion == 1 && nextCatalogue.SchemaVersion == 2
@@ -109,8 +112,10 @@ public sealed partial class EconomyService
             foreach (var ledger in next.Ledgers.Where(l => l.Dissolution != null))
             {
                 var before = original.Ledgers.Single(l => l.Id == ledger.Id);
-                if (before.Dissolution!.Basis == DissolutionBasis(before, original.Catalogue))
-                    ledger.Dissolution!.Basis = DissolutionBasis(ledger, JsonSerializer.Serialize(nextCatalogue));
+                var disposition = before.Dissolution!.TaxDisposition;
+                var bills = ReadDissolutionBills(ledger.OwnerId, disposition);
+                if (before.Dissolution.Basis == TaxDissolutionBasis(DissolutionBasis(before, original.Catalogue), disposition, bills))
+                    ledger.Dissolution!.Basis = TaxDissolutionBasis(DissolutionBasis(ledger, JsonSerializer.Serialize(nextCatalogue)), disposition, bills);
             }
         next.Catalogue = JsonSerializer.Serialize(nextCatalogue); next.Validate(); return next;
     }

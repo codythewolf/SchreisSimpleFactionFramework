@@ -24,7 +24,10 @@ public sealed class ParcelGiftService : IDisposable
 {
     public static readonly TimeSpan OfferLifetime = TimeSpan.FromMinutes(10);
     private sealed record Offer(string Id, string GiverUid, string ParcelId, string SourceSnapshot, string RecipientKind, string RecipientId,
-        string RecipientAccessUid, string PolicySnapshot, DateTimeOffset Expires);
+        string RecipientAccessUid, string PolicySnapshot, ParcelTaxTransferDisclosure Taxes, DateTimeOffset Expires)
+    {
+        public string? TaxReviewedBy { get; set; }
+    }
     private readonly ICoreServerAPI api;
     private readonly ParcelService parcels;
     private readonly FactionService factions;
@@ -107,7 +110,7 @@ public sealed class ParcelGiftService : IDisposable
             + $"From: {parcels.OwnerDescription(parcel)} | Offered by: {offer.GiverUid}\nTo: {parcels.OwnerDescription(new() { OwnerKind = offer.RecipientKind, OwnerId = offer.RecipientId })}\n"
             + string.Join("\n", parcel.Subplots.Select(s => $"{s.Id}: Start: {Position(s.MinX, s.MinZ)} End: {Position(s.MaxX, s.MaxZ)}"))
             + "\nCoordinates relative to world spawn. All existing interaction and management rules will be cleared.\nNew access: "
-            + access
+            + access + "\n" + parcels.DescribeTaxTransfer(offer.Taxes)
             + $"\nNo payment or refund. Acceptance revalidates these terms. Expires: {offer.Expires.UtcDateTime:u}\n"
             + "/parcel gift accept " + offer.Id + "\n/parcel gift decline " + offer.Id;
     }
@@ -129,6 +132,7 @@ public sealed class ParcelGiftService : IDisposable
                 if (p[0] == "info")
                 {
                     if (!CanView(caller, offer)) throw new InvalidOperationException("This gift offer is not available to you.");
+                    if (IsRecipient(caller, offer)) offer.TaxReviewedBy = Actor(caller);
                     return FactionOperationResult.Success(Describe(offer, caller));
                 }
                 if (p[0] == "cancel")
@@ -138,6 +142,9 @@ public sealed class ParcelGiftService : IDisposable
                     return FactionOperationResult.Success("Parcel gift cancelled; ownership unchanged.");
                 }
                 if (!IsRecipient(caller, offer)) throw new InvalidOperationException("Only the named recipient player or recipient faction's current Leader can accept or decline this gift. Administrators use /parcel owner for overrides.");
+                if (p[0] == "accept" && (offer.Taxes.Bills.Count > 0 || offer.Taxes.Cycles.Count > 0)
+                    && offer.TaxReviewedBy != Actor(caller))
+                    throw new InvalidOperationException("Review the parcel tax terms first with /parcel gift info " + offer.Id + ".");
                 offers.Remove(offer.Id); // Only authorized recipients consume an offer, including stale/failed acceptances.
                 if (p[0] == "decline")
                 {
@@ -150,7 +157,7 @@ public sealed class ParcelGiftService : IDisposable
                 var recipient = Recipient(offer.RecipientKind, offer.RecipientId);
                 if (recipient.Access != offer.RecipientAccessUid || parcels.DefaultPolicyFingerprint(recipient.Kind, recipient.Id) != offer.PolicySnapshot)
                     throw new InvalidOperationException("Recipient leadership or default policy changed. Request a new gift offer.");
-                var result = transfers.Execute(source.Id, offer.SourceSnapshot, recipient.Kind, recipient.Id, recipient.Access, Actor(caller),
+                var result = transfers.Execute(source.Id, offer.SourceSnapshot, recipient.Kind, recipient.Id, recipient.Access, Actor(caller), offer.Taxes.Stamp,
                     gift: new() { OfferId = offer.Id, GiverUid = offer.GiverUid });
                 if (result.Succeeded)
                 {
@@ -168,8 +175,9 @@ public sealed class ParcelGiftService : IDisposable
             var target = Recipient(p[1], p[2]);
             if (giving.OwnerKind == target.Kind && giving.OwnerId == target.Id) throw new InvalidOperationException("The recipient already owns this parcel.");
             string policySnapshot = parcels.DefaultPolicyFingerprint(target.Kind, target.Id);
+            var taxes = parcels.PreviewTaxTransfer(giving.Id, target.Kind, target.Id);
             foreach (var previous in offers.Values.Where(o => o.ParcelId == giving.Id).ToArray()) { offers.Remove(previous.Id); Audit("replaced", previous, Actor(caller)); }
-            var created = new Offer(Guid.NewGuid().ToString("N"), caller.Player.PlayerUID, giving.Id, ParcelService.Fingerprint(giving), target.Kind, target.Id, target.Access, policySnapshot, now().Add(OfferLifetime));
+            var created = new Offer(Guid.NewGuid().ToString("N"), caller.Player.PlayerUID, giving.Id, ParcelService.Fingerprint(giving), target.Kind, target.Id, target.Access, policySnapshot, taxes, now().Add(OfferLifetime));
             offers.Add(created.Id, created); Audit("offered", created, Actor(caller));
             Notify(target.Access, $"Parcel gift offered: '{giving.Name}' (ID={giving.Id}), {giving.Area} square blocks. Use /parcel gift info {created.Id} to review, /parcel gift accept {created.Id} to accept, or /parcel gift decline {created.Id} to decline. Expires in 10 minutes.");
             return FactionOperationResult.Success(Describe(created, caller) + "\nAwaiting recipient acceptance. To cancel: /parcel gift cancel " + created.Id);
@@ -190,7 +198,7 @@ public sealed class ParcelGiftService : IDisposable
         var root = api.ChatCommands.First(c => c.Key == "parcel").Value;
         root.BeginSubCommand("gift").WithDescription("Offer and accept voluntary parcel gifts; quote names containing spaces.")
             .WithArgs(new FactionQuotedOptionsParser("parcel recipient / gift operation"))
-            .HandleWith(args => { var result = Handle(args.Caller, (string[])args[0]); return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message); }).EndSubCommand();
+            .HandleWith(args => { var result = Handle(args.Caller, (string[])args[0]); return result.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(result.Message)) : TextCommandResult.Error(NativeChatText.Escape(result.Message)); }).EndSubCommand();
         api.Event.PlayerNowPlaying += OnPlayerNowPlaying;
     }
     public void Dispose() { api.Event.PlayerNowPlaying -= OnPlayerNowPlaying; offers.Clear(); }

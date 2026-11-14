@@ -40,10 +40,10 @@ public sealed partial class ParcelBoundaryService : IDisposable
         public ExpansionQuote? Quote;
         public long Area => Plots.Aggregate(0L, (sum, p) => checked(sum + p.Area));
     }
-    private sealed record ReleaseQuote(string Token, string ParcelId, string Parcel, string SubplotId, DateTimeOffset Expires);
+    private sealed record ReleaseQuote(string Token, string ParcelId, string Parcel, string SubplotId, string Taxes, DateTimeOffset Expires);
     private readonly Dictionary<string, Selection> selections = new();
     private readonly Dictionary<string, ReleaseQuote> releases = new();
-    private sealed record WholeReleaseQuote(string Token, string ParcelId, string Parcel, DateTimeOffset Expires);
+    private sealed record WholeReleaseQuote(string Token, string ParcelId, string Parcel, string Taxes, DateTimeOffset Expires);
     private readonly Dictionary<string, WholeReleaseQuote> wholeReleases = new();
     public ParcelBoundaryService(ICoreServerAPI api, ParcelService parcels, CurrencyService currency, ParcelPurchaseService purchases, Func<DateTimeOffset>? now = null)
     {
@@ -161,15 +161,16 @@ public sealed partial class ParcelBoundaryService : IDisposable
                 if (!releases.TryGetValue(actor, out var quote)) throw new InvalidOperationException("Request a release preview first.");
                 releases.Remove(actor);
                 if (quote.Token != p[1] || quote.Expires <= now()) throw new InvalidOperationException("Release preview missing or expired.");
-                parcels.ValidateRelease(caller, quote.ParcelId, quote.SubplotId);
-                return parcels.CommitBoundaries(caller, quote.ParcelId, quote.Parcel, Array.Empty<ParcelSubplot>(), quote.SubplotId, quote.Token);
+                return parcels.CommitBoundaries(caller, quote.ParcelId, quote.Parcel, Array.Empty<ParcelSubplot>(), quote.SubplotId, quote.Token, quote.Taxes);
             }
             if (p.Length != 2) throw new InvalidOperationException("Use /parcel release <parcel> <subplotId>, then /parcel release confirm <token>.");
             var parcel = parcels.ValidateRelease(caller, p[0], p[1]); var plot = parcel.Subplots.Single(s => s.Id == p[1]);
-            string token = Guid.NewGuid().ToString("N"); releases[actor] = new(token, parcel.Id, ParcelService.Fingerprint(parcel), plot.Id, now().AddSeconds(60));
+            var tax = parcels.PreviewTaxRelease(parcel.Id, plot);
+            string token = Guid.NewGuid().ToString("N"); releases[actor] = new(token, parcel.Id, ParcelService.Fingerprint(parcel), plot.Id, tax.Stamp, now().AddSeconds(60));
             return FactionOperationResult.Success($"Release preview: '{parcel.Name}' (ID={parcel.Id})\nWhole subplot: {plot.Id} | {Bounds(plot, parcel.DimensionId)} (relative to world spawn)\n"
                 + $"Released area: {plot.Area} | Remaining area: {parcel.Area - plot.Area} square blocks | Remaining subplots: {parcel.Subplots.Count - 1}\n"
                 + "No refund. Released blocks become wilderness; no archived subplot entry is created. Remaining IDs, ownership and applied rules stay unchanged."
+                + "\n" + tax.Description
                 + "\nConfirm within 60 seconds:\n/parcel release confirm " + token);
         }
         catch (Exception ex) { return RecoveryRequiredException.Contains(ex) ? FactionOperationResult.RecoveryRequired("Land release rejected: " + ex.Message) : FactionOperationResult.Error("Land release rejected: " + ex.Message); }
@@ -184,7 +185,7 @@ public sealed partial class ParcelBoundaryService : IDisposable
                 if (!wholeReleases.TryGetValue(actor, out var quote)) throw new InvalidOperationException("Request a whole-parcel release preview first.");
                 wholeReleases.Remove(actor);
                 if (quote.Token != p[1] || quote.Expires <= now()) throw new InvalidOperationException("Whole-parcel release preview missing or expired.");
-                var result = parcels.ReleaseParcel(caller, quote.ParcelId, quote.Parcel, quote.Token);
+                var result = parcels.ReleaseParcel(caller, quote.ParcelId, quote.Parcel, quote.Token, quote.Taxes);
                 if (result.Succeeded)
                 {
                     ForgetBoundarySelections(quote.ParcelId);
@@ -193,12 +194,14 @@ public sealed partial class ParcelBoundaryService : IDisposable
             }
             if (p.Length != 1) throw new InvalidOperationException("Use /parcel releaseall <parcel>, then /parcel releaseall confirm <token>.");
             var parcel = parcels.WholeReleaseTarget(caller, p[0]);
+            var tax = parcels.PreviewTaxRelease(parcel.Id, null);
             string token = Guid.NewGuid().ToString("N");
-            wholeReleases[actor] = new(token, parcel.Id, ParcelService.Fingerprint(parcel), now().AddSeconds(60));
+            wholeReleases[actor] = new(token, parcel.Id, ParcelService.Fingerprint(parcel), tax.Stamp, now().AddSeconds(60));
             return FactionOperationResult.Success($"WHOLE PARCEL RELEASE: '{parcel.Name}' (ID={parcel.Id})\nOwner: {parcels.OwnerDescription(parcel)} | Dimension: {parcel.DimensionId}\n"
                 + $"All {parcel.Subplots.Count} subplot(s), {parcel.Area} square blocks, will return to wilderness.\nCoordinates relative to world spawn:\n"
                 + string.Join("\n", parcel.Subplots.Select(plot => $"{plot.Id}: {Bounds(plot, parcel.DimensionId)} - {plot.Area} square blocks"))
                 + "\nThis deletes the entire parcel record, its applied rules and native protection. No archived parcel geometry and no refund. Server audit logs and payment evidence are retained."
+                + "\n" + tax.Description
                 + "\nConfirm within 60 seconds:\n/parcel releaseall confirm " + token);
         }
         catch (Exception ex) { return RecoveryRequiredException.Contains(ex) ? FactionOperationResult.RecoveryRequired("Whole parcel release rejected: " + ex.Message) : FactionOperationResult.Error("Whole parcel release rejected: " + ex.Message); }
