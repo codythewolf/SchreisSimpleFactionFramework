@@ -38,7 +38,11 @@ public static class ParcelAuthorityEngine
             e.Apply(data.Source); data.Clock = checked(data.Clock + 1);
             if (taxes != null)
                 foreach (string removed in e.RemovedFactions)
+                {
+                    if (taxes.ActivePolicies.ContainsKey(removed))
+                        Audit(data, ParcelTaxEligibilityReader.PolicyEvent, "server", removed, e.GameDays, new { Enabled = false });
                     taxes.EndDissolvedCreditorCycles(removed, e.GameDays);
+                }
             foreach (var parcel in parcels.Where(p => !p.IsDraft))
             {
                 if (!data.Parcels.TryGetValue(parcel.Id, out var old)) throw new RecoveryRequiredException("Authority parcel history is missing.");

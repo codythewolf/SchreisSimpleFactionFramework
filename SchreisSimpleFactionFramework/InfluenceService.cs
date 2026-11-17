@@ -69,6 +69,8 @@ public sealed class InfluenceService : IDisposable
         int full = factions.MembershipModel().Beneficiaries(f.Id).Count;
         if (kind is "found" or "activate")
         {
+            if (economy.OutstandingFactionTaxes(parcels, (long)Math.Floor(api.World.Calendar.TotalDays), f.Id).Length > 0)
+                throw new InvalidOperationException("Settle the faction's unpaid taxes before founding or reactivating SoIs.");
             long needed = InfluenceMaintenanceRules.RequiredMembers(settings, own.Count(r => r.Active) + 1);
             if (full < needed) throw new InvalidOperationException($"Resulting active count needs {needed} effective full members; currently {full}.");
         }
@@ -157,6 +159,9 @@ public sealed class InfluenceService : IDisposable
             var f = Faction(factionReference);
             foreach (string key in quotes.Where(q => q.Value.Expires <= now()).Select(q => q.Key).ToArray()) quotes.Remove(key);
             string kind = arguments.FirstOrDefault() ?? "";
+            if (kind is "found" or "activate" or "disable" or "delete" or "relocate" or "confirm" or "upkeep")
+                if (parcels.TaxScheduler?.Synchronize() == false && (factions.TracksInfluenceUpkeep || parcels.HasActiveTaxPolicies))
+                    throw new RecoveryRequiredException("Wait for scheduled SoI billing to finish before changing influence.");
             if (kind == "cancel" && arguments.Length == 1) { quotes.Remove(actor); return FactionOperationResult.Success("SoI preview cancelled."); }
             if (kind == "confirm" && arguments.Length == 2)
             {
@@ -165,11 +170,19 @@ public sealed class InfluenceService : IDisposable
             }
             if (kind == "list" && arguments.Length == 1)
                 return FactionOperationResult.Success("SoIs for " + f.Name + ":\n" + (string.Join("\n", World().Influence.Records.Where(r => r.FactionId == f.Id).Select(Describe)) is string list && list.Length > 0 ? list : "none"));
+            if (kind == "upkeep") return HandleUpkeep(caller, f, arguments[1..]);
             if (kind == "info" && arguments.Length == 2)
             {
                 var r = Find(World(), f.Id, arguments[1]); string message = "Faction: " + f.Name + "\n" + Describe(r);
                 if (caller.HasPrivilege(Privilege.controlserver) || InfluencePermissions.All.Any(p => FactionRanks.Has(f, actor, p)))
                     message += $"\nOwned: {World().Influence.Records.Count(s => s.FactionId == f.Id)} | Active: {World().Influence.Records.Count(s => s.FactionId == f.Id && s.Active)} | Founded day: {r.FoundedGameDays:0.###}\nState reason: {r.StateReason}\nFaction age {f.Age!.Source} since game day {f.Age.SinceGameDays:0.###}.\n" + MaintenanceSummary(f);
+                if ((caller.HasPrivilege(Privilege.controlserver) || FactionRanks.Has(f, actor, FactionPermission.LedgerView))
+                    && r.StateReason is FactionService.TaxSuspension or FactionService.UpkeepSuspension)
+                {
+                    var debt = economy.OutstandingFactionTaxes(parcels, (long)Math.Floor(api.World.Calendar.TotalDays), f.Id).Select(b => b.CycleId)
+                        .Concat(factions.OutstandingUpkeep(f.Id).Where(b => b.InfluenceId == r.Id).Select(b => b.Id)).ToArray();
+                    message += debt.Length == 0 ? "\nPaid. Waiting for membership capacity." : "\nBlocking bills: " + string.Join(", ", debt);
+                }
                 return FactionOperationResult.Success(message);
             }
             if (kind == "maintenance" && arguments.Length == 1)
@@ -217,7 +230,10 @@ public sealed class InfluenceService : IDisposable
             InfluenceRecord? existing = null;
             if (kind != "found") existing = Find(World(), f.Id, p.Length > 1 ? p[1] : "");
             if (kind == "found" ? p.Length is < 1 or > 2 : kind == "reach" ? p.Length != 3 : p.Length != 2) throw new InvalidOperationException("Invalid SoI arguments. Use list/info/found/relocate/delete/disable/activate/confirm/cancel.");
-            if (kind == "disable" && !existing!.Active || kind == "activate" && existing!.Active) throw new InvalidOperationException("The SoI already has that activation state.");
+            if (kind == "disable" && !existing!.Active && existing.StateReason is not (FactionService.TaxSuspension or FactionService.UpkeepSuspension)
+                || kind == "activate" && existing!.Active) throw new InvalidOperationException("The SoI already has that activation state.");
+            if (kind == "activate" && factions.OutstandingUpkeep(f.Id).Any(c => c.InfluenceId == existing!.Id))
+                throw new InvalidOperationException("Settle this SoI's unpaid upkeep before reactivating it.");
             int reach = kind == "found" ? settings.Reach : kind == "reach" ? int.Parse(p[2], NumberStyles.None, CultureInfo.InvariantCulture) : existing!.Reach;
             string name = existing?.Name ?? (p.Length == 2 ? ParcelWorldData.ValidateName(p[1]) : GeneratedName(f.Id));
             if (kind == "found" && World().Influence.Records.Any(r => r.FactionId == f.Id && (r.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || r.Id.Equals(name, StringComparison.OrdinalIgnoreCase)))) throw new InvalidOperationException("Choose an unused name that does not shadow another SoI ID.");
@@ -320,6 +336,8 @@ public sealed class InfluenceService : IDisposable
             else
             {
                 record = Find(next, quote.FactionId, quote.InfluenceId);
+                if (quote.Kind == "activate" && factions.OutstandingUpkeep(quote.FactionId).Any(c => c.InfluenceId == record.Id))
+                    throw new InvalidOperationException("Settle this SoI's unpaid upkeep before reactivating it.");
                 switch (quote.Kind)
                 {
                     case "relocate": record.X = quote.Marker!.X; record.Y = quote.Marker.Y; record.Z = quote.Marker.Z; record.Dimension = quote.Marker.Dimension; break;
@@ -409,16 +427,68 @@ public sealed class InfluenceService : IDisposable
     }
     internal void WithDissolutionConsent(Caller caller, string factionReference, Action action)
     { string key = Actor(caller) + ":" + Faction(factionReference).Id;removalConsent.Add(key);try { action(); } finally { removalConsent.Remove(key); } }
-    public bool IsCurrencyReferenced(string tag) => types.GetTypes().Any(t => (t.Value.Influence ?? InfluenceSettings.Defaults(t.Key)).Founding
+    private sealed record UpkeepPaymentQuote(string Token, string Bill, string Faction, string Ledger, string Catalogue, DateTimeOffset Expires);
+    private readonly Dictionary<string, UpkeepPaymentQuote> upkeepQuotes = new();
+
+    private FactionOperationResult HandleUpkeep(Caller caller, FactionRecord faction, string[] args)
+    {
+        string actor = Actor(caller);
+        bool admin = caller.HasPrivilege(Privilege.controlserver);
+        if (args is [] or ["info"])
+        {
+            if (!admin && !FactionRanks.Has(faction, actor, FactionPermission.LedgerView))
+                throw new InvalidOperationException("LedgerView is required to inspect SoI upkeep bills.");
+            var rows = factions.OutstandingUpkeep(faction.Id).Select(b => $"{b.Id} | {b.Name} | {b.Amount} {b.Currency} base units | Due day {b.DueDay}");
+            return FactionOperationResult.Success("Unpaid SoI upkeep\n" + (string.Join("\n", rows) is { Length: > 0 } list ? list : "None."));
+        }
+        if (!admin && !FactionRanks.Has(faction, actor, FactionPermission.LedgerPay))
+            throw new InvalidOperationException("LedgerPay is required to pay SoI upkeep.");
+        if (faction.RemovalPending || faction.OwnershipTransition != null)
+            throw new InvalidOperationException("Faction removal or ownership recovery is pending.");
+        void RequireTaxesSettled()
+        {
+            if (economy.OutstandingFactionTaxes(parcels, (long)Math.Floor(api.World.Calendar.TotalDays), faction.Id).Length != 0)
+                throw new InvalidOperationException("Settle the faction's unpaid taxes before paying SoI upkeep.");
+        }
+        RequireTaxesSettled();
+        if (args is ["confirm", var token])
+        {
+            if (!upkeepQuotes.TryGetValue(actor, out var quote) || quote.Token != token || quote.Faction != faction.Id || quote.Expires <= now())
+                throw new InvalidOperationException("Request a new upkeep payment preview.");
+            upkeepQuotes.Remove(actor);
+            var bill = factions.OutstandingUpkeep(faction.Id).SingleOrDefault(b => b.Id == quote.Bill)
+                ?? throw new InvalidOperationException("This bill is already settled or waived.");
+            return economy.PayTaxFromLedger(caller, quote.Ledger, EconomyService.UpkeepBill(bill), () =>
+            {
+                RequireTaxesSettled();
+                if (currency.Fingerprint != quote.Catalogue || !factions.OutstandingUpkeep(faction.Id).Contains(bill))
+                    throw new InvalidOperationException("Upkeep terms changed. Request a new preview.");
+            });
+        }
+        if (args is not ["pay", _, ..] || args.Length is not (2 or 4) || args.Length == 4 && args[2] != "ledger")
+            throw new InvalidOperationException("Use /faction soi <faction> upkeep [info|pay <billId> [ledger <source>]|confirm <token>].");
+        var fee = factions.OutstandingUpkeep(faction.Id).SingleOrDefault(b => b.Id == args[1])
+            ?? throw new InvalidOperationException("Choose an unpaid upkeep bill for this faction.");
+        var ledger = economy.Resolve(caller, args.Length == 4 ? args[3] : "faction:" + faction.Id, EconomyRight.Pay);
+        if ((ledger.Currencies.SingleOrDefault(c => c.Tag == fee.Currency)?.Value ?? 0) < fee.Amount)
+            throw new InvalidOperationException("The ledger cannot pay the entire upkeep bill.");
+        string id = Guid.NewGuid().ToString("N");
+        upkeepQuotes[actor] = new(id, fee.Id, faction.Id, ledger.Id, currency.Fingerprint, now().AddSeconds(60));
+        return FactionOperationResult.Success($"Pay SoI upkeep for '{fee.Name}' | {fee.Amount} {fee.Currency} base units | Ledger {ledger.Id}. Confirm within 60 seconds:\n"
+            + $"/faction soi {FactionCommandArguments.Quote(faction.Name)} upkeep confirm {id}");
+    }
+
+    public bool IsCurrencyReferenced(string tag) => factions.UpkeepUsesCurrency(tag) || types.GetTypes().Any(t =>
+        t.Value.Influence?.Upkeep?.Currency == tag || (t.Value.Influence ?? InfluenceSettings.Defaults(t.Key)).Founding
         .Concat((t.Value.Influence ?? InfluenceSettings.Defaults(t.Key)).Relocation).Any(r => r.Type.Reference == tag && r.Type.Kind is InfluenceRuleKind.CurrencyCost or InfluenceRuleKind.LedgerBalance));
     public InfluenceWorldData Inspect(Caller caller) { if (!caller.HasPrivilege(Privilege.controlserver)) throw new InvalidOperationException("Server administrator privilege required."); return World().Influence; }
     public void RegisterCommands()
     {
-        api.ChatCommands.First(c => c.Key == "faction").Value.BeginSubCommand("soi").WithDescription("Faction influence records and membership maintenance; territorial/tax policies are deferred.")
+        api.ChatCommands.First(c => c.Key == "faction").Value.BeginSubCommand("soi").WithDescription("Manage faction influence, membership capacity and upkeep.")
             .WithArgs(new FactionQuotedArgumentParser("faction", last: false), new FactionQuotedOptionsParser("operation"))
             .HandleWith(args => { var r = Handle(args.Caller, (string)args[0], (string[])args[1]); return r.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(r.Message)) : TextCommandResult.Error(NativeChatText.Escape(r.Message)); }).EndSubCommand();
         api.Event.PlayerDisconnect += Disconnect;
     }
-    private void Disconnect(IServerPlayer player) => quotes.Remove(player.PlayerUID);
-    public void Dispose() { api.Event.PlayerDisconnect -= Disconnect; quotes.Clear(); }
+    private void Disconnect(IServerPlayer player) { quotes.Remove(player.PlayerUID); upkeepQuotes.Remove(player.PlayerUID); }
+    public void Dispose() { api.Event.PlayerDisconnect -= Disconnect; quotes.Clear(); upkeepQuotes.Clear(); }
 }

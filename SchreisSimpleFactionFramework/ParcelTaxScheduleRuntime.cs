@@ -24,6 +24,9 @@ public sealed partial class ParcelTaxData
     public double? LastObservedDay { get; set; }
     public float? ObservedHoursPerDay { get; set; }
 
+    internal bool MatchesBillingPolicy(string creditor, string? governor)
+        => creditor == MaintenanceCreditor ? governor == null || !ActivePolicies.ContainsKey(governor) : creditor == governor;
+
     internal void EnablePolicy(string factionId, ParcelTaxPolicy policy, double day, int daysPerMonth)
     {
         RequireResolvedClock();
@@ -113,11 +116,13 @@ public sealed partial class ParcelTaxData
             foreach (var parcel in world.Parcels.Where(p => !p.IsDraft && p.OwnerKind != "unowned"
                 && (p.OwnerKind != "faction" || p.OwnerId != factionId)))
             {
-                if (!world.Authority.Parcels.TryGetValue(parcel.Id, out var territory)
-                    || ParcelAuthorityResolver.Resolve(territory, world.Authority.Source, updateChoice: false).GovernorId != factionId
-                    || alreadyOpen.Contains(parcel.Id))
+                if (!world.Authority.Parcels.TryGetValue(parcel.Id, out var territory) || alreadyOpen.Contains(parcel.Id))
                     continue;
-                if (!ParcelTaxEligibilityReader.HasOpeningHistory(world, parcel, boundary))
+                string? governor = ParcelAuthorityResolver.Resolve(territory, world.Authority.Source, updateChoice: false).GovernorId;
+                if (!MatchesBillingPolicy(factionId, governor)) continue;
+                if (!ParcelTaxEligibilityReader.HasOpeningHistory(world, parcel, boundary)
+                    || factionId == MaintenanceCreditor && governor != null && world.Authority.Events.Any(e =>
+                        e.Action == ParcelTaxEligibilityReader.PolicyEvent && e.ReferenceId == governor && e.GameDays >= boundary))
                 {
                     ParcelAuthorityEngine.Audit(world.Authority, "tax-opening-skipped", "server", parcel.Id, boundary,
                         new { FactionId = factionId, Reason = "Incomplete opening history" });
@@ -144,7 +149,7 @@ public sealed partial class ParcelTaxData
             throw new InvalidOperationException("Invalid saved tax calendar observation.");
         foreach (var (id, active) in ActivePolicies)
         {
-            if (!IsId(id) || active?.Policy == null || active.DaysPerMonth < 1 || active.AnchorMonth < 0 || active.NextMonth < active.AnchorMonth)
+            if (!IsPolicyOwner(id) || active?.Policy == null || active.DaysPerMonth < 1 || active.AnchorMonth < 0 || active.NextMonth < active.AnchorMonth)
                 throw new InvalidOperationException("Invalid active parcel tax schedule.");
             active.Policy.Validate();
             if ((active.NextMonth - active.AnchorMonth) % active.Policy.Schedule.Months != 0)

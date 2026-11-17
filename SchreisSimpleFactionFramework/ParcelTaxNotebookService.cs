@@ -18,7 +18,10 @@ public sealed record ParcelTaxNotebook(
     [property: JsonRequired] string CreditorName,
     [property: JsonRequired] ParcelTaxNotebookScope Scope,
     [property: JsonRequired] string IssuerUid,
-    [property: JsonRequired] double IssuedDay);
+    [property: JsonRequired] double IssuedDay)
+{
+    public TaxLogScope TaxScope { get; init; }
+}
 
 [ProtoContract]
 public sealed class TaxNotebookOpenRequest
@@ -41,7 +44,7 @@ public sealed partial class ParcelTaxData
     private void ValidateNotebooks()
     {
         if (Notebooks == null || Notebooks.Any(e => e.Value == null || !IsId(e.Key) || e.Value.Id != e.Key
-            || !IsId(e.Value.CreditorId) || string.IsNullOrWhiteSpace(e.Value.CreditorName) || !Enum.IsDefined(e.Value.Scope)
+            || !IsId(e.Value.CreditorId) || string.IsNullOrWhiteSpace(e.Value.CreditorName) || !Enum.IsDefined(e.Value.Scope) || !Enum.IsDefined(e.Value.TaxScope)
             || string.IsNullOrWhiteSpace(e.Value.IssuerUid) || !double.IsFinite(e.Value.IssuedDay) || e.Value.IssuedDay < 0))
             throw new InvalidOperationException("Invalid saved parcel tax notebook.");
     }
@@ -142,7 +145,7 @@ internal sealed class ParcelTaxNotebookService
         {
             NotebookId = notebook.Id,
             Title = $"{name} tax notebook",
-            Text = log.Read(notebook.CreditorId, name, incoming, page) + "\nHold this notebook and use /parcel taxnotebook <page> to read another log page."
+            Text = log.Read(notebook.CreditorId, name, incoming, page, notebook.TaxScope) + "\nHold this notebook and use /parcel taxnotebook <page> to read another log page."
         };
     }
 
@@ -153,20 +156,24 @@ internal sealed class ParcelTaxNotebookService
         try
         {
             var player = caller.Player ?? throw new InvalidOperationException("Issuing a notebook requires a player inventory.");
+            var taxScope = ParcelTaxCreditorLog.ParseScope(options.FirstOrDefault());
+            if (options.FirstOrDefault() is "parcel" or "membership" or "both") options = options[1..];
             if (options is not ["full"] && options is not ["incoming"])
-                throw new InvalidOperationException("Use /faction taxnotebook <faction> <full|incoming>.");
+                throw new InvalidOperationException("Use /faction taxnotebook <faction> [parcel|membership|both] <full|incoming>.");
             var faction = factions.GetFactions().FirstOrDefault(f => f.Id == reference || f.Name.Equals(reference, StringComparison.OrdinalIgnoreCase))
                 ?? throw new InvalidOperationException("Unknown faction.");
-            if (!caller.HasPrivilege(Privilege.controlserver) && !FactionRanks.Has(faction, player.PlayerUID, FactionPermission.IssueParcelTaxNotebooks))
+            if (faction.RemovalPending || faction.OwnershipTransition != null
+                || !caller.HasPrivilege(Privilege.controlserver) && !FactionRanks.Has(faction, player.PlayerUID, FactionPermission.IssueParcelTaxNotebooks))
                 throw new InvalidOperationException("Your direct faction rank cannot issue tax notebooks.");
             recovery.EnsureReady(player);
             var scope = options[0] == "incoming" ? ParcelTaxNotebookScope.Incoming : ParcelTaxNotebookScope.Full;
             var notebook = new ParcelTaxNotebook(Guid.NewGuid().ToString("N"), faction.Id, faction.Name, scope,
-                player.PlayerUID, api.World.Calendar.TotalDays);
+                player.PlayerUID, api.World.Calendar.TotalDays) { TaxScope = taxScope };
             var item = api.World.GetItem(new AssetLocation(ItemCode)) ?? throw new InvalidOperationException("The tax notebook item is unavailable.");
             var stack = new ItemStack(item, 1);
             stack.Attributes.SetString(IdAttribute, notebook.Id);
-            stack.Attributes.SetString(LabelAttribute, $"{faction.Name} Tax Notebook ({options[0]})");
+            string label = taxScope == TaxLogScope.Parcel ? options[0] : $"{taxScope.ToString().ToLowerInvariant()} {options[0]}";
+            stack.Attributes.SetString(LabelAttribute, $"{faction.Name} Tax Notebook ({label})");
             inventory = new CurrencyInventoryPlan(api.World);
             inventory.Include(player);
             try { inventory.Insert(player, stack, 1); }
@@ -177,7 +184,7 @@ internal sealed class ParcelTaxNotebookService
             applied = true;
             inventory.Apply();
             inventory.Notify(api);
-            return FactionOperationResult.Success($"Issued a {options[0]} tax notebook for '{faction.Name}'. Hold it and use it to read the live log.");
+            return FactionOperationResult.Success($"Issued a {label} tax notebook for '{faction.Name}'. Hold it and use it to read the live log.");
         }
         catch (Exception ex)
         {

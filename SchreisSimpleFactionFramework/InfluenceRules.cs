@@ -99,6 +99,7 @@ public sealed class InfluenceSettings
 {
     public int Reach { get; set; } = 32;
     public int MaximumOwned { get; set; } = 4;
+    public InfluenceUpkeepPolicy? Upkeep { get; set; }
     public int MembershipGraceDaysRealTime { get; set; } = 7;
     [Newtonsoft.Json.JsonProperty(ObjectCreationHandling = Newtonsoft.Json.ObjectCreationHandling.Replace)]
     public List<string> MarkerFamilies { get; set; } = new() { "game:sign", "game:plaque" };
@@ -112,6 +113,7 @@ public sealed class InfluenceSettings
     public InfluenceSettings Copy() => JsonSerializer.Deserialize<InfluenceSettings>(JsonSerializer.Serialize(this))!;
     public void Validate()
     {
+        Upkeep?.Validate();
         if (Reach < 1 || Reach > 100000 || MaximumOwned < 1 || MaximumOwned > 10000 || MembershipGraceDaysRealTime < 0 || MembershipGraceDaysRealTime > 3650
             || MarkerFamilies == null || MarkerFamilies.Count == 0 || MarkerFamilies.Count > 256 || MarkerFamilies.Distinct().Count() != MarkerFamilies.Count
             || MarkerFamilies.Any(f => !Regex.IsMatch(f, @"\A[a-z0-9_-]+:[a-z0-9_-]+\z"))

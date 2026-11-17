@@ -155,6 +155,7 @@ namespace FactionFramework
                                 var members = target.RankData!.MemberRankIds.Where(m => m.Value == rank.Id).Select(m => InspectionPlayerName(m.Key));
                                 return FactionOperationResult.Success($"Delete '{rank.Name}', replace with '{replacement.Name}'. Affected members: "
                                     + (members.Any() ? string.Join(", ", members) : "none")
+                                    + DescribeRemovedTaxOverride(target.Id, rank.Id)
                                     + ". Entry policy, child-leader minimum and assignment lists will be redirected and validated. Confirm current preview with:\n"
                                     + $"/faction rank {FactionCommandArguments.Quote(target.Name)} delete {rank.Id} {replacement.Id} {token}");
                             }

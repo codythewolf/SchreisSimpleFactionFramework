@@ -112,7 +112,8 @@ public sealed partial class EconomyService
         try
         {
             var l = Resolve(caller, reference, EconomyRight.View, false); Owner(caller, l);
-            TaxParcels?.TaxScheduler?.Synchronize();
+            if (TaxParcels?.TaxScheduler?.Synchronize() == false)
+                throw new RecoveryRequiredException("Tax cutoffs are awaiting processing before dissolution.");
             RetryHeldTaxPayments(l.OwnerId);
             l = Data().Ledgers.Single(x => x.Id == l.Id);
             var bills = ReadDissolutionBills(l.OwnerId, disposition);
@@ -126,6 +127,7 @@ public sealed partial class EconomyService
                 + string.Join("\n", l.Currencies.Select(c => currency.FormatAmount(c.Tag, c.Value)))
                 + "\n" + string.Join("\n", plan.Allocations.Select(a => $"Player {a.PlayerUid}: {currency.FormatAmount(a.Currency, a.Amount)}"))
                 + (InfluenceDissolutionSummary?.Invoke(l.OwnerId) ?? "")
+                + factions.DescribeMembershipTaxDissolution(l.OwnerId)
                 + (bills.Length == 0 ? "" : $"\n{bills.Length} unpaid parcel tax bill(s) to {(disposition == TaxReceivableDisposition.Forgive ? "forgive" : "reassign to the server treasury")}\n"
                     + string.Join("\n", bills.Take(12).Select(b => $"{b.CycleId} | Parcel {b.ParcelId} | {b.Amount} {b.Currency} base units | Due day {b.DueDay}"))
                     + (bills.Length > 12 ? "\nSee /faction taxlog for more bills." : ""))
@@ -140,7 +142,8 @@ public sealed partial class EconomyService
             var l = Resolve(caller, reference, EconomyRight.View, false); Owner(caller, l);
             if (!dissolutionPreviews.TryGetValue(Actor(caller), out var quote) || quote.Token != token || quote.LedgerId != l.Id || quote.Expires <= DateTimeOffset.UtcNow) throw new InvalidOperationException("Dissolution preview missing or expired.");
             dissolutionPreviews.Remove(Actor(caller));
-            TaxParcels?.TaxScheduler?.Synchronize();
+            if (TaxParcels?.TaxScheduler?.Synchronize() == false)
+                throw new RecoveryRequiredException("Tax cutoffs are awaiting processing before dissolution.");
             l = Data().Ledgers.Single(x => x.Id == l.Id);
             var plan = PlanDissolution(l);
             plan.TaxDisposition = quote.TaxDisposition;

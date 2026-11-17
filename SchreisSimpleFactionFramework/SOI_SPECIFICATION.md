@@ -182,7 +182,7 @@ The agreed `manageSOI` alias expands to these five explicit grants. Store indivi
 - Shortage notices go to the Leader and direct members with at least one SoI-management permission.
 - Notify on shortage start, recovery and automatic disabling. Returning authorized players receive the current outstanding warning without repeated chat spam. The implemented stage uses event/login notices without periodic chat reminders; resolved historical events remain inspectable rather than becoming a login mailbox.
 
-### Reviewed command layout (not implemented)
+### Historical command proposal
 
 ```text
 /faction soi <faction> list

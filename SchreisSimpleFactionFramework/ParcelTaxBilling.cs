@@ -166,7 +166,9 @@ public sealed partial class ParcelTaxData
             && (parcel.OwnerKind != "faction" || parcel.OwnerId != governorId);
         var interrupted = UnprocessedCycles().Where(c => c.ParcelId == parcel.Id
             && c.OpenedDay <= gameDay && gameDay < c.DueDay
-            && (!taxableOwner || c.CreditorId != governorId)).ToArray();
+            && (c.CreditorId == MaintenanceCreditor
+                ? parcel.OwnerKind == "unowned" || !MatchesBillingPolicy(c.CreditorId, governorId)
+                : !taxableOwner || !MatchesBillingPolicy(c.CreditorId, governorId))).ToArray();
         foreach (var cycle in interrupted)
             ClosedCycles.Add(new(cycle.Id, ParcelTaxClosureReason.LostEligibility, gameDay));
     }

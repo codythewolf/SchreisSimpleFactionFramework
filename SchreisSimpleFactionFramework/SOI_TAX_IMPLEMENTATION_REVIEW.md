@@ -200,6 +200,8 @@ The first Release regression run exposed a fault-injection test that patched the
 - With two real players, verify that the payer receives a reminder and that the creditor sees payments through their own log. Hand the notebook to a player without log privileges and confirm they can read the book, while issuing a new copy requires the issuer permission.
 - With two real players, complete a parcel transfer near a cutoff. Check the recipient's preview and notices, bill ownership, and which ledger is charged. Check reconnect behavior for an offline recipient and confirm that a frozen creditor's held payment appears once after delivery.
 - Keep the previously deferred native parcel-protection repair on the separate parcel beta checklist.
+- In a test world, verify global maintenance notices, bill labels and treasury receipts in the game client. Save and restart with an open maintenance cycle and an unpaid maintenance bill, then verify the next cutoff and outstanding amount.
+- Verify membership dues in a real world across a full restart during final testing for the initial public release.
 
 ## 5. Reviewed command layout (milestone-one subset implemented)
 

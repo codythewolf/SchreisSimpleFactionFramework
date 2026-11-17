@@ -41,6 +41,7 @@ public sealed record ParcelTaxOpeningEvidence(
 
 internal sealed class ParcelTaxEligibilityReader
 {
+    internal const string PolicyEvent = "territorial-tax-policy-toggled";
     private readonly ParcelWorldData world;
     private readonly TerritoryOutboxData source;
     private readonly Dictionary<string, TerritorySourceEvent> sourceEvents;
@@ -67,7 +68,7 @@ internal sealed class ParcelTaxEligibilityReader
         var authority = world.Authority;
         if (!authority.Initialized || authority.Events.Count == 0 || parcel.OwnershipHistory.Count == 0
             || !authority.Parcels.TryGetValue(parcel.Id, out var territory)
-            || ParcelAuthorityResolver.Resolve(territory, authority.Source, updateChoice: false).GovernorId != governor)
+            || !world.Taxes.MatchesBillingPolicy(governor, ParcelAuthorityResolver.Resolve(territory, authority.Source, updateChoice: false).GovernorId))
             throw new InvalidOperationException("A tax cycle requires a resolved opening authority and ownership history.");
         if (!HasOpeningHistory(world, parcel, cutoff))
             throw new InvalidOperationException("The saved parcel state includes changes at or after the opening cutoff.");
@@ -120,22 +121,39 @@ internal sealed class ParcelTaxEligibilityReader
         var territory = CopyTerritory(opening.Territory);
         var timeline = new TerritorySourceState();
         foreach (var delta in source.Events.Take(checked((int)opening.SourceSequence))) delta.Apply(timeline);
-        if (ParcelAuthorityResolver.Resolve(territory, timeline, updateChoice: false).GovernorId != cycle.CreditorId)
+        bool maintenance = cycle.CreditorId == ParcelTaxData.MaintenanceCreditor;
+        var territorialPolicies = maintenance ? world.Taxes.ActivePolicies.Keys.ToHashSet() : null;
+        var events = world.Authority.Events.Skip(opening.AuthorityEventCount);
+        if (territorialPolicies != null)
+            foreach (var toggle in events.Where(e => e.Action == PolicyEvent).Reverse())
+                SetPolicy(territorialPolicies, toggle, reverse: true);
+        bool Eligible()
+        {
+            string? governor = ParcelAuthorityResolver.Resolve(territory, timeline, updateChoice: false).GovernorId;
+            return territorialPolicies == null ? governor == cycle.CreditorId : governor == null || !territorialPolicies.Contains(governor);
+        }
+        if (!Eligible())
             return ParcelTaxEligibilityEvidence.Incomplete;
 
         long sequence = opening.SourceSequence;
         long clock = opening.AuthorityClock;
         double lastChange = start;
         bool footprintChangedAfterCutoff = false;
-        foreach (var entry in world.Authority.Events.Skip(opening.AuthorityEventCount))
+        foreach (var entry in events)
         {
             bool sourceChange = entry.Action == "source-reconciled";
+            bool policyChange = maintenance && entry.Action == PolicyEvent;
             bool parcelChange = entry.ReferenceId == cycle.ParcelId
                 && entry.Action is "parcel-footprint" or "parcel-retired" or "authority-selected";
-            if (!sourceChange && !parcelChange) continue;
+            if (!sourceChange && !parcelChange && !policyChange) continue;
             if (entry.GameDays < lastChange) return ParcelTaxEligibilityEvidence.Incomplete;
             lastChange = entry.GameDays;
-            if (sourceChange)
+            if (policyChange)
+            {
+                if (BeyondCutoff(entry.GameDays)) continue;
+                SetPolicy(territorialPolicies!, entry, reverse: false);
+            }
+            else if (sourceChange)
             {
                 if (entry.ReferenceId == null || !sourceEvents.TryGetValue(entry.ReferenceId, out var delta)
                     || delta.Sequence != sequence + 1 || delta.GameDays != entry.GameDays)
@@ -162,7 +180,7 @@ internal sealed class ParcelTaxEligibilityReader
                 territory.ChosenFactionId = details.RootElement.GetProperty("Governor").GetString();
                 territory.ChosenTie = details.RootElement.GetProperty("Candidates").Deserialize<List<string>>()!;
             }
-            if (ParcelAuthorityResolver.Resolve(territory, timeline, updateChoice: false).GovernorId != cycle.CreditorId)
+            if (!Eligible())
                 return ParcelTaxEligibilityEvidence.Ineligible;
         }
 
@@ -170,6 +188,14 @@ internal sealed class ParcelTaxEligibilityReader
             && !TerritoryGeometry.Union(parcel.Subplots.Select(TerritoryRectangle.From)).SequenceEqual(territory.Shape)))
             return ParcelTaxEligibilityEvidence.Incomplete;
         return ParcelTaxEligibilityEvidence.Verified;
+    }
+
+    private static void SetPolicy(HashSet<string> active, ParcelAuthorityEvent entry, bool reverse)
+    {
+        using var details = JsonDocument.Parse(entry.Details);
+        bool enabled = details.RootElement.GetProperty("Enabled").GetBoolean();
+        if (enabled != reverse) active.Add(entry.ReferenceId!);
+        else active.Remove(entry.ReferenceId!);
     }
 
     private bool TryReplayBoundary(ParcelRecord parcel, ParcelAuthorityEvent entry,

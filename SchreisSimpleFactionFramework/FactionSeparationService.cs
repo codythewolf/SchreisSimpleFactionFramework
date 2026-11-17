@@ -219,7 +219,7 @@ namespace FactionFramework
                 PruneSeparationApprovals(candidate);
                 NormalizeRankMemberships(candidate);
                 new FactionMembershipModel(candidate.Factions, types.GetTypes()).Validate();
-                ValidateFactionData(candidate);
+                ValidateFactionData(candidate, previewTerritorialChange: true);
             }
             catch (Exception ex)
             {

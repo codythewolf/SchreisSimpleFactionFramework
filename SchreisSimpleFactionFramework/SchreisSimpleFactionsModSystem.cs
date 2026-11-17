@@ -97,7 +97,7 @@ namespace FactionFramework
             boundaries = new ParcelBoundaryService(api, parcels, currency, purchaseService);
             Authority.AcquisitionSelection = wilderness.ReadTerritorySelection;
             Authority.ExpansionSelection = boundaries.ReadTerritorySelection;
-            currency.IsExternallyReferenced = tag => parcels.IsCurrencyReferenced(tag) || ledger.IsCurrencyReferenced(tag) || wilderness.IsCurrencyReferenced(tag) || boundaries.IsCurrencyReferenced(tag) || Economy.IsCurrencyReferenced(tag) || Influence.IsCurrencyReferenced(tag);
+            currency.IsExternallyReferenced = tag => parcels.IsCurrencyReferenced(tag) || factions.MembershipTaxUsesCurrency(tag) || ledger.IsCurrencyReferenced(tag) || wilderness.IsCurrencyReferenced(tag) || boundaries.IsCurrencyReferenced(tag) || Economy.IsCurrencyReferenced(tag) || Influence.IsCurrencyReferenced(tag);
             factions.CheckExternalRemoval = parcels.CheckFactionRemoval;
             factions.CheckExternalChanges = parcels.CheckFactionChanges;
             factions.Changed += parcels.ReconcileAtStartup;
@@ -226,6 +226,7 @@ namespace FactionFramework
             Influence.RegisterCommands();
             Authority.RegisterCommands();
             new ParcelTaxCommands(api, factions, parcels, currency).Register();
+            new MembershipTaxCommands(api, factions, parcels, currency).Register();
             new ParcelTaxPaymentCommands(api, parcels, factions, Economy, currency).Register();
             var taxLog = new ParcelTaxCreditorLog(api, parcels, factions, currency);
             taxLog.Register(Economy);
@@ -236,7 +237,8 @@ namespace FactionFramework
             {
                 api.Logger.Warning("[FactionFramework] Tax calendar tracking is unavailable: {0}", ex.Message);
             }
-            parcelTaxScheduler = new ParcelTaxScheduler(api, parcels, parcelTaxClock, Economy);
+            parcelTaxScheduler = new ParcelTaxScheduler(api, parcels, parcelTaxClock, Economy, factions);
+            factions.SynchronizeMembershipTaxes = () => parcelTaxScheduler.Synchronize();
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, parcelTaxScheduler.Start);
             InfluenceMaintenance = new InfluenceMaintenanceService(api, factions, types);
             InfluenceMaintenance.Start();

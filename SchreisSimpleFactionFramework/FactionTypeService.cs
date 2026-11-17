@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using Vintagestory.API.Server;
 
@@ -14,6 +15,10 @@ namespace FactionFramework
         private bool configLoaded;
 
         public bool IsLoaded => configLoaded;
+        internal object CurrentConfiguration => config;
+        internal bool HasInfluenceUpkeep => configLoaded && config.Types.Values.Any(t => t.Influence?.Upkeep != null);
+        internal Dictionary<string, InfluenceUpkeepPolicy> InfluenceUpkeepPolicies()
+            => config.Types.Where(p => p.Value.Influence?.Upkeep != null).ToDictionary(p => p.Key, p => p.Value.Influence!.Upkeep!);
         internal Action<FactionConfig>? ValidateWorldConfiguration { get; set; }
 
         public FactionTypeService(ICoreServerAPI api, FactionRequirementService requirements)

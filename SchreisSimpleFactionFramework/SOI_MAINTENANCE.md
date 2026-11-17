@@ -1,5 +1,27 @@
 # SoI membership maintenance
 
+## Recurring fees and financial suspension
+
+To enable recurring fees for a faction type, set `Influence.Upkeep` in that type's configuration. For example:
+
+```json
+{
+  "Currency": "coins",
+  "Amount": 10,
+  "Schedule": { "Months": 1, "Day": 1 }
+}
+```
+
+`Amount` is a positive whole number of base units per SoI. `Day` is one-based and `0` means the last day of the in-game month. An omitted or null upkeep policy disables fees. Run `/factiontype reload` to apply edits. A running cycle keeps its amount, currency, and due date. Disabling the policy ends unfinished cycles and retains issued bills.
+
+Each SoI must stay active for a full cycle to incur a bill. At a cutoff the server issues taxes and eligible upkeep bills before applying suspension. It collects incoming player payments and retries faction tax payments while credits allow further settlements. If a faction still owes taxes, all its active SoIs are suspended, including when upkeep is disabled. Once taxes are settled, automatic upkeep collection uses the faction ledger and charges whole bills in due-date and founding order. The first failed upkeep payment leaves that and the later unpaid SoIs disabled. Settlement funds the server treasury.
+
+Financially suspended SoIs reactivate after their bills are settled and membership capacity allows, oldest-founded first. Manual suspension remains under player control. Tax delinquency blocks founding and manual reactivation. A specific SoI's unpaid upkeep also blocks its manual reactivation. Relocation preserves the cycle and founding order. Deletion ends open accrual and waives that SoI's unpaid upkeep, with bill history retained.
+
+`/faction soi <faction> upkeep info` lists unpaid bills with `LedgerView`. `/faction soi <faction> upkeep pay <billId> [ledger <source>]` previews whole payment using the faction ledger by default. The payer needs `LedgerPay` in the liable faction and spending access to the chosen ledger. Follow the returned confirmation command. `/faction taxlog server [full|incoming]` shows treasury upkeep activity.
+
+## Membership capacity
+
 This guide covers membership capacity, persisted real-time grace, notifications and automatic disabling. The [foundation guide](SOI_FOUNDATION.md) covers creation, payments, permissions and manual controls. See the separate guides for [territorial authority and parcel establishment](SOI_AUTHORITY.md) and [parcel taxation](TAX_OBLIGATION_SPECIFICATION.md).
 
 ## Capacity and deadlines

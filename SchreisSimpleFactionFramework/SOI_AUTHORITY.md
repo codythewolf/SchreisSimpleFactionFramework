@@ -79,7 +79,7 @@ Faction world schema is now **9**, including retained territory outbox schema 1.
 
 Parcel changes and approval consumption share one verified parcel snapshot. Independent faction and parcel keys are not claimed to be one atomic write. Reconciliation replays retained source events in order, including intermediate changes that invalidate a choice, and is idempotent. Missing, altered, reversed or mismatched history blocks authority-sensitive operations instead of treating land as ungoverned. Native projection guards reject reentrant territorial/faction changes. Existing currency reservations and typed recovery remain in use.
 
-Legacy faction versions 2–8 and parcel version 1 migrate with original-byte backups (`:backup-vN`, `:backup-v1`). First-tracking provenance is saved once. Existing live JSON configuration is not rewritten into final boilerplate. Preserve matching world/player/journal backups. Administrator `sync` retries valid replay; it cannot resolve contradictory backups automatically.
+Legacy faction versions 2–8 and parcel versions 1–2 migrate with original-byte backups (`:backup-vN`). First-tracking provenance is saved once. Existing live JSON configuration is not rewritten into final boilerplate. Preserve matching world/player/journal backups. Administrator `sync` retries valid replay; it cannot resolve contradictory backups automatically.
 
 Geometry uses rectangle sweeps rather than per-block enumeration. Current safeguards are 100,000 geometry rectangles, 10 million sweep work steps and 64 MiB per retained territory/authority component. Exceeding a safeguard rejects the mutation and requires review; history is never silently discarded. Additional dimensions remain deferred.
 
@@ -99,4 +99,4 @@ Counts overlap across reports; the distinct latest-outcome total above avoids do
 
 Coverage includes the approved day-20 land-specific subdivision behavior, unique geometry/holes, current category/hierarchy filtering, valid/invalid choices, native quoted/delegated commands, grant-only admission, exact geometry scope, revocation/expiry, inventory/ledger payment, known/uncertain storage outcomes, original-byte migrations and corruption blocking. Actual server restarts verify retained source replay and grant outcomes, plus existing parcel ownership, gifts, subdivision, assembly and membership-maintenance deadlines.
 
-No live user world or configuration was modified, and no commit/push was made. Real-client/multiplayer beta checks remain deferred under the existing testing agreement. Tax billing, diplomacy and final boilerplate initialization remain separate work.
+No live user world or configuration was modified, and no commit/push was made. Real-client/multiplayer beta checks remain deferred under the existing testing agreement. Tax billing is documented in the [tax guide](TAX_OBLIGATION_SPECIFICATION.md). Diplomacy and final boilerplate initialization remain deferred.

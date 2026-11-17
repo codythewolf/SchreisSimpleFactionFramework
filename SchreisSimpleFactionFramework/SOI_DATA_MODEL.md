@@ -1,4 +1,4 @@
-> Implemented authority storage: faction schema 9 / territory outbox 1 and parcel schema 2 / authority component 1. See [SOI_AUTHORITY.md](SOI_AUTHORITY.md) for the actual fields, migration, history and recovery behavior. Earlier conceptual names below are design context. Billing records remain deferred.
+> Implemented authority storage: faction schema 9 / territory outbox 1 and parcel schema 3 / authority component 1. See [SOI_AUTHORITY.md](SOI_AUTHORITY.md) for the actual fields, migration, history and recovery behavior. Earlier conceptual names below are design context. See the [tax guide](TAX_OBLIGATION_SPECIFICATION.md) for parcel billing and membership dues and the [maintenance guide](SOI_MAINTENANCE.md#recurring-fees-and-financial-suspension) for SoI fees.
 
 # SoI data model: reviewed structure
 

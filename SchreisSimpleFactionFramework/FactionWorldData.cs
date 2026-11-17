@@ -8,6 +8,7 @@ namespace FactionFramework
         // Written in the same world-data object as founding; retained after faction deletion.
         public List<string> CompletedFoundingTransactions { get; set; } = new();
         public EconomyWorldData Economy { get; set; } = new();
+        public MembershipTaxData MembershipTaxes { get; set; } = new();
         public InfluenceWorldData Influence { get; set; } = new();
         [System.Text.Json.Serialization.JsonRequired] public TerritoryOutboxData Territory { get; set; } = new();
 
@@ -22,6 +23,7 @@ namespace FactionFramework
                 SchemaVersion = SchemaVersion,
                 CompletedFoundingTransactions = new(CompletedFoundingTransactions),
                 Economy = Economy.Copy(),
+                MembershipTaxes = MembershipTaxes.Copy(),
                 Influence = Influence.Copy(),
                 Territory = Territory.Copy(),
 

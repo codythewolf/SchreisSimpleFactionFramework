@@ -102,7 +102,7 @@ public sealed record ParcelTaxCycle(
 
     internal void Validate()
     {
-        if (!ParcelTaxData.IsId(Id) || !ParcelTaxData.IsId(ParcelId) || !ParcelTaxData.IsId(CreditorId)
+        if (!ParcelTaxData.IsId(Id) || !ParcelTaxData.IsId(ParcelId) || !ParcelTaxData.IsPolicyOwner(CreditorId)
             || OpenedDay < 0 || DueDay <= OpenedDay || Terms == null || Footprint == null || Carry == null && Footprint.Count == 0
             || !Footprint.SequenceEqual(TerritoryGeometry.Union(Footprint)))
             throw new InvalidOperationException("Invalid saved parcel tax cycle.");
@@ -140,6 +140,10 @@ public sealed partial class ParcelTaxData
     [JsonRequired] public List<string> ZeroChargeCycles { get; set; } = new();
 
     internal static bool IsId(string? value) => Guid.TryParseExact(value, "N", out _);
+    internal const string MaintenanceCreditor = "server";
+    internal static bool IsPolicyOwner(string id) => id == MaintenanceCreditor || IsId(id);
+    internal static string ChargeLabel(string originalCreditor) => originalCreditor == MaintenanceCreditor
+        ? "Global maintenance" : "Territorial tax";
 
     // The caller must verify continuous eligibility before issuing a completed cycle.
     internal ParcelTaxObligation? Issue(string cycleId, double gameDay, ParcelTaxLiableOwner? liableOwner = null)
@@ -181,7 +185,7 @@ public sealed partial class ParcelTaxData
         ValidateNotebooks();
         foreach (var policy in Policies)
         {
-            if (!IsId(policy.Key) || policy.Value == null) throw new InvalidOperationException("Invalid tax policy owner.");
+            if (!IsPolicyOwner(policy.Key) || policy.Value == null) throw new InvalidOperationException("Invalid tax policy owner.");
             policy.Value.Validate();
         }
         var cycles = new Dictionary<string, ParcelTaxCycle>();

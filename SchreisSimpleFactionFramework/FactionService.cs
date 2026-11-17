@@ -251,6 +251,18 @@ namespace FactionFramework
                 || (economyWrite && candidate.Economy.Revision != expectedEconomy && candidate.Economy.Revision != checked(expectedEconomy + 1)))
                 return FactionOperationResult.Error("Economy changed while this faction operation was prepared; retry without overwriting current funds.");
 
+            if (!economyWrite && MembershipTaxCutoffNeeded(candidate))
+            {
+                if (SynchronizeMembershipTaxes?.Invoke() != true)
+                    return FactionOperationResult.RecoveryRequired("Tax billing or collection at the cutoff must finish before changing membership.");
+                if (candidate.Territory.Sequence != factionData.Territory.Sequence
+                    || candidate.Territory.Events.LastOrDefault()?.Hash != factionData.Territory.Events.LastOrDefault()?.Hash)
+                    return FactionOperationResult.Error("Territorial source changed during tax collection; retry the operation.");
+                if (candidate.Influence.Revision != factionData.Influence.Revision)
+                    return FactionOperationResult.Error("Influence changed during tax collection; retry the operation.");
+                candidate.Economy = factionData.Economy.Copy();
+                candidate.MembershipTaxes = factionData.MembershipTaxes.Copy();
+            }
             foreach (var existing in factionData.Factions)
             {
                 var next = candidate.Factions.FirstOrDefault(f => f.Id == existing.Id);
@@ -267,6 +279,9 @@ namespace FactionFramework
             try
             {
                 NormalizeRankMemberships(candidate);
+                candidate.MembershipTaxes.ApplyFactionChanges(candidate, api.World.Calendar.TotalDays,
+                    auditActor?.PlayerUID ?? "system", InventoryJournal);
+                if (influenceWrite) candidate.Influence.Upkeep.ObserveRecords(candidate.Influence, candidate.Economy, api.World.Calendar.TotalDays);
                 var beforeTerritory = TerritorySourceState.Capture(previousData, types);
                 var nextTerritory = TerritorySourceState.Capture(candidate, types);
                 TerritoryGate.CheckSource(beforeTerritory.Fingerprint() != nextTerritory.Fingerprint() || JsonSerializer.Serialize(previousData.Factions) != JsonSerializer.Serialize(candidate.Factions));
@@ -1140,13 +1155,17 @@ namespace FactionFramework
         }
 
         //Validation Services
-        private void ValidateFactionData(FactionWorldData candidate)
+        private void ValidateFactionData(FactionWorldData candidate, bool previewTerritorialChange = false)
         {
             if (candidate.Economy == null) throw new InvalidOperationException("Missing economy register. Data preserved.");
             candidate.Economy.Validate();
             ValidateEconomyOwners(candidate);
             if (candidate.Influence == null) throw new InvalidOperationException("Missing SoI register.");
-            if (candidate.Territory == null || candidate.Territory.Replay().Fingerprint() != TerritorySourceState.Capture(candidate, types).Fingerprint()) throw new InvalidOperationException("Territorial source evidence disagrees with faction state.");
+            var projection = TerritorySourceState.Capture(candidate, types);
+            if (previewTerritorialChange) projection.Validate();
+            var expectedTerritory = previewTerritorialChange ? TerritorySourceState.Capture(factionData, types) : projection;
+            if (candidate.Territory == null || candidate.Territory.Replay().Fingerprint() != expectedTerritory.Fingerprint())
+                throw new InvalidOperationException("Territorial source evidence disagrees with faction state.");
             candidate.Influence.Validate(candidate.Factions, api.WorldManager.MapSizeX, api.WorldManager.MapSizeY, api.WorldManager.MapSizeZ);
             ValidateInfluenceFinance(candidate);
             if (JsonSerializer.SerializeToUtf8Bytes(candidate.Influence).Length > 64 * 1024 * 1024) throw new InvalidOperationException("SoI register exceeds the 64 MiB technical safeguard.");
@@ -1162,6 +1181,8 @@ namespace FactionFramework
                 throw new Exception("The faction collection is missing.");
             }
 
+            if (candidate.MembershipTaxes == null) throw new InvalidOperationException("Missing membership tax register.");
+            candidate.MembershipTaxes.Validate(candidate);
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var nativeGroupIds = new HashSet<int>();

@@ -1,13 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
 using Vintagestory.API.Server;
 
 namespace FactionFramework;
 
-public sealed record ParcelTaxTransferLine(string CycleId, string CreditorId, string Currency, long DueDay, long Amount, string Status);
+public sealed record ParcelTaxTransferLine(string CycleId, string CreditorId, string Currency, long DueDay, long Amount, string Status)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool GlobalMaintenance { get; init; }
+}
 
 public sealed record ParcelTaxTransferDisclosure(List<ParcelTaxTransferLine> Bills, List<ParcelTaxTransferLine> Cycles)
 {
@@ -15,7 +20,7 @@ public sealed record ParcelTaxTransferDisclosure(List<ParcelTaxTransferLine> Bil
 
     internal string Describe(System.Func<string, string> creditorName, bool clear)
     {
-        string Line(ParcelTaxTransferLine line) => $"{creditorName(line.CreditorId)} | {line.Amount} {line.Currency} base units | day {line.DueDay} | {line.Status} | ID={line.CycleId}";
+        string Line(ParcelTaxTransferLine line) => $"{(line.GlobalMaintenance ? "Global maintenance" : "Territorial tax")} | {creditorName(line.CreditorId)} | {line.Amount} {line.Currency} base units | day {line.DueDay} | {line.Status} | ID={line.CycleId}";
         string bills = Bills.Count == 0 ? "none" : "\n" + string.Join("\n", Bills.Select(Line)) + "\nTotals by currency: "
             + string.Join(", ", Bills.GroupBy(b => b.Currency).Select(g => $"{g.Sum(b => (decimal)b.Amount)} {g.Key} base units"));
         return $"Unpaid parcel taxes{(clear ? " to clear" : " that follow the parcel")}: {bills}\nOpen tax cycles: "
@@ -60,7 +65,8 @@ public sealed partial class ParcelTaxData
     }
 
     private static ParcelTaxTransferLine Line(ParcelTaxCycle cycle, long amount, string status)
-        => new(cycle.Id, cycle.CreditorId, cycle.Terms.Currency, cycle.DueDay, amount, status);
+        => new(cycle.Id, cycle.CreditorId, cycle.Terms.Currency, cycle.DueDay, amount, status)
+            { GlobalMaintenance = cycle.CreditorId == MaintenanceCreditor };
 
     internal void RecordTransfer(ParcelRecord parcel, string recipientKind, string? recipientId, string actor, double day,
         string? administratorToken, ParcelTaxTransferDisclosure disclosure)
@@ -96,7 +102,8 @@ public sealed partial class ParcelTaxData
             var seen = new HashSet<string>();
             foreach (var line in transfer.Disclosure.Bills.Concat(transfer.Disclosure.Cycles))
                 if (line == null || !IsId(line.CycleId) || !seen.Add(line.CycleId) || !cycles.TryGetValue(line.CycleId, out var cycle)
-                    || cycle.ParcelId != transfer.ParcelId || cycle.CreditorId != line.CreditorId
+                    || cycle.ParcelId != transfer.ParcelId || line.GlobalMaintenance != (cycle.CreditorId == MaintenanceCreditor)
+                    || cycle.CreditorId != line.CreditorId
                         && (line.CreditorId != "server" || !issued.ContainsKey(line.CycleId)) || cycle.Terms.Currency != line.Currency
                     || cycle.DueDay != line.DueDay || line.Amount < 0 || line.Amount > cycle.Amount || string.IsNullOrWhiteSpace(line.Status))
                     throw new InvalidOperationException("Tax transfer evidence contradicts its assessment.");

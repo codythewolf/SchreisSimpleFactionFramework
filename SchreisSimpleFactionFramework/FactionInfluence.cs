@@ -12,6 +12,15 @@ public static class InfluencePermissions
     public static FactionPermission[] Resolve(string value)
     {
         if (value.Equals("manageSOI", StringComparison.OrdinalIgnoreCase)) return All.ToArray();
+        string? tax = value.ToLowerInvariant() switch
+        {
+            "configuretaxes" => nameof(FactionPermission.ConfigureParcelTaxes),
+            "viewtaxreceivables" => nameof(FactionPermission.ViewParcelTaxReceivables),
+            "issuetaxnotebooks" => nameof(FactionPermission.IssueParcelTaxNotebooks),
+            "forgivetaxes" => nameof(FactionPermission.ForgiveParcelTaxes),
+            _ => null
+        };
+        value = tax ?? value;
         if (!Enum.TryParse<FactionPermission>(value, true, out var permission) || !Enum.IsDefined(permission)) throw new InvalidOperationException("Unknown faction permission or alias.");
         return new[] { permission };
     }
@@ -29,6 +38,7 @@ public sealed partial class FactionService
 
     private static void ValidateInfluenceFinance(FactionWorldData world)
     {
+        (world.Influence.Upkeep ?? throw new InvalidOperationException("Missing SoI upkeep register.")).Validate(world.Influence, world.Economy);
         var transactions = world.Economy.Transactions.ToDictionary(t => t.Id, StringComparer.Ordinal);
         foreach (var operation in world.Influence.Operations.Where(o => o.Kind is "found" or "relocate"))
         {

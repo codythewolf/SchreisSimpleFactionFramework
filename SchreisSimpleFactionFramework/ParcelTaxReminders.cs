@@ -59,9 +59,9 @@ public sealed partial class ParcelService
 
     internal void DeliverUpcomingTaxReminders(IServerPlayer? player = null, string? parcelId = null)
     {
-        if (!IsLoaded || storingRegister || TaxScheduler?.Ready != true || !HasActiveTaxPolicies
+        if (!IsLoaded || storingRegister || TaxScheduler?.Ready != true || (!HasActiveTaxPolicies && factions?.TracksMembershipTaxClock != true)
             || data.Taxes.ReminderLeadDays == 0 || data.Taxes.PendingClockChange != null
-            || data.Taxes.ObservedHoursPerDay != api.World.Calendar.HoursPerDay)
+            || HasActiveTaxPolicies && data.Taxes.ObservedHoursPerDay != api.World.Calendar.HoursPerDay)
             return;
 
         try
@@ -75,34 +75,55 @@ public sealed partial class ParcelService
             var parcels = data.Parcels.Where(p => parcelId == null || p.Id == parcelId).ToDictionary(p => p.Id);
             var receipts = data.Taxes.ReminderReceipts.ToHashSet();
             var delivered = new List<ParcelTaxReminderReceipt>();
+            var membershipDelivered = new List<string>();
+            var notices = new List<(string Recipient, long Due, string Text)>();
             foreach (var cycle in data.Taxes.UpcomingReminders(day).OrderBy(c => c.DueDay).ThenBy(c => c.Id, StringComparer.Ordinal))
             {
                 if (!parcels.TryGetValue(cycle.ParcelId, out var parcel)) continue;
                 string? recipient = parcel.OwnerKind == "player" ? parcel.OwnerId
                     : parcel.OwnerKind == "faction" ? factions?.ParcelOwnerRecord(parcel.OwnerId)?.LeaderUid : null;
-                if (recipient == null || !online.TryGetValue(recipient, out var target)) continue;
+                if (recipient == null || !online.ContainsKey(recipient)) continue;
                 var receipt = new ParcelTaxReminderReceipt(cycle.Id, parcel.OwnershipHistory.Count, recipient);
                 if (receipts.Contains(receipt)) continue;
                 long amount = data.Taxes.RemainingAssessment(cycle);
                 if (amount == 0) continue;
 
-                string creditor = factions?.ParcelOwnerRecord(cycle.CreditorId)?.Name ?? cycle.CreditorId;
+                bool maintenance = cycle.CreditorId == ParcelTaxData.MaintenanceCreditor;
+                string creditor = maintenance ? "Server treasury" : factions?.ParcelOwnerRecord(cycle.CreditorId)?.Name ?? cycle.CreditorId;
                 string payer = parcel.OwnerKind == "faction" ? $" | Payer: {OwnerDescription(parcel)}" : "";
                 string formatted = $"{amount} {cycle.Terms.Currency} base units";
                 try { formatted = FormatTaxReminderAmount?.Invoke(cycle.Terms.Currency, amount) ?? formatted; }
                 catch (InvalidOperationException) { /* Keep the recorded currency tag if its display name is unavailable. */ }
-                target.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(
-                    $"Upcoming parcel tax for '{parcel.Name}' (ID={parcel.Id}){payer}\n"
-                    + $"Estimated amount: {formatted} | Creditor: {creditor} | Due: elapsed game day {cycle.DueDay}."),
-                    EnumChatType.Notification);
+                notices.Add((recipient, cycle.DueDay,
+                    $"Upcoming {(maintenance ? "global maintenance" : "parcel tax")} for '{parcel.Name}' (ID={parcel.Id}){payer}\n"
+                    + $"Estimated amount: {formatted} | Creditor: {creditor} | Due: elapsed game day {cycle.DueDay}."));
                 delivered.Add(receipt);
             }
-            if (delivered.Count == 0) return;
 
-            var candidate = Copy(data);
-            candidate.Taxes.ReminderReceipts.AddRange(delivered);
-            Store(candidate, taxWrite: true);
-            data = candidate;
+            var membershipCycles = factions?.UpcomingMembershipReminders(day, data.Taxes.ReminderLeadDays) ?? Array.Empty<MembershipTaxCycle>();
+            var matchingDays = notices.Select(n => (n.Recipient, n.Due)).ToHashSet();
+            foreach (var cycle in membershipCycles.OrderBy(c => c.DueDay).ThenBy(c => c.Id, StringComparer.Ordinal))
+            {
+                if (!online.ContainsKey(cycle.PlayerUid) || parcelId != null && !matchingDays.Contains((cycle.PlayerUid, cycle.DueDay))) continue;
+                string creditor = factions?.ParcelOwnerRecord(cycle.FactionId)?.Name ?? cycle.FactionId;
+                string amount = $"{cycle.Amount} {cycle.Currency} base units";
+                try { amount = FormatTaxReminderAmount?.Invoke(cycle.Currency, cycle.Amount) ?? amount; }
+                catch (InvalidOperationException) { /* Retain the stored currency tag. */ }
+                notices.Add((cycle.PlayerUid, cycle.DueDay,
+                    $"Upcoming membership dues for '{creditor}' | Amount: {amount} | Due: elapsed game day {cycle.DueDay}."));
+                membershipDelivered.Add(cycle.Id);
+            }
+            foreach (var group in notices.GroupBy(n => (n.Recipient, n.Due)))
+                online[group.Key.Recipient].SendMessage(GlobalConstants.GeneralChatGroup,
+                    NativeChatText.Escape(string.Join("\n", group.Select(n => n.Text))), EnumChatType.Notification);
+            if (delivered.Count != 0)
+            {
+                var candidate = Copy(data);
+                candidate.Taxes.ReminderReceipts.AddRange(delivered);
+                Store(candidate, taxWrite: true);
+                data = candidate;
+            }
+            if (membershipDelivered.Count != 0) factions!.RecordMembershipReminders(membershipDelivered);
         }
         catch (Exception ex) { api.Logger.Warning("[FactionFramework] Could not finish parcel tax reminders: " + ex.Message); }
     }

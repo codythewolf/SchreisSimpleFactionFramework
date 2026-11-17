@@ -8,6 +8,8 @@ using Vintagestory.API.Server;
 
 namespace FactionFramework;
 
+public enum TaxLogScope { Parcel, Membership, Both }
+
 internal sealed partial class ParcelTaxCreditorLog
 {
     private const int PageSize = 8;
@@ -51,18 +53,21 @@ internal sealed partial class ParcelTaxCreditorLog
         try
         {
             int page = 1;
+            var scope = ParseScope(options.FirstOrDefault());
+            if (options.FirstOrDefault() is "parcel" or "membership" or "both") options = options[1..];
             if (options.Length > 2 || options.Length > 0 && options[0] is not ("full" or "incoming")
                 || options.Length == 2 && (!int.TryParse(options[1], NumberStyles.None, CultureInfo.InvariantCulture, out page) || page < 1))
-                throw new InvalidOperationException("Use /faction taxlog <faction> [full|incoming] [page].");
+                throw new InvalidOperationException("Use /faction taxlog <faction> [parcel|membership|both] [full|incoming] [page].");
             bool administrator = caller.HasPrivilege(Privilege.controlserver);
-            var faction = factions.GetFactions().FirstOrDefault(f => f.Id == reference || f.Name.Equals(reference, StringComparison.OrdinalIgnoreCase));
+            var faction = administrator && reference == ParcelTaxData.MaintenanceCreditor ? null
+                : factions.GetFactions().FirstOrDefault(f => f.Id == reference || f.Name.Equals(reference, StringComparison.OrdinalIgnoreCase));
             if (faction == null && (!administrator || reference != "server" && !ParcelTaxData.IsId(reference)))
                 throw new InvalidOperationException("Unknown faction.");
             if (!administrator && (faction == null || caller.Player == null
                 || !FactionRanks.Has(faction, caller.Player.PlayerUID, FactionPermission.ViewParcelTaxReceivables)))
                 throw new InvalidOperationException("Your direct faction rank cannot view this tax log.");
             return FactionOperationResult.Success(Read(faction?.Id ?? reference, faction?.Name ?? (reference == "server" ? "Server treasury" : reference),
-                options.FirstOrDefault() == "incoming", page));
+                options.FirstOrDefault() == "incoming", page, scope));
         }
         catch (Exception ex)
         {
@@ -70,12 +75,23 @@ internal sealed partial class ParcelTaxCreditorLog
         }
     }
 
-    internal string Read(string creditorId, string name, bool incomingOnly, int page)
+    internal static TaxLogScope ParseScope(string? scope) => scope switch
+    {
+        "membership" => TaxLogScope.Membership,
+        "both" => TaxLogScope.Both,
+        _ => TaxLogScope.Parcel
+    };
+
+    internal string Read(string creditorId, string name, bool incomingOnly, int page, TaxLogScope scope = TaxLogScope.Parcel)
     {
         var world = parcels.Snapshot();
         var economy = factions.EconomySnapshot();
-        var cycles = world.Taxes.Cycles.Where(c => c.CreditorId == creditorId
-            || creditorId == "server" && world.Taxes.CurrentCreditor(c) == creditorId).ToDictionary(c => c.Id);
+        var cycles = world.Taxes.Cycles.Where(c => scope != TaxLogScope.Membership && (c.CreditorId == creditorId
+            || creditorId == "server" && world.Taxes.CurrentCreditor(c) == creditorId)).ToDictionary(c => c.Id);
+        var memberships = scope == TaxLogScope.Parcel ? new Dictionary<string, MembershipTaxCycle>()
+            : factions.MembershipTaxSnapshot().Cycles.Where(c => c.FactionId == creditorId).ToDictionary(c => c.Id);
+        var upkeep = creditorId == "server" && scope != TaxLogScope.Membership
+            ? factions.InfluenceSnapshot().Influence.Upkeep.Cycles.ToDictionary(c => c.Id) : new Dictionary<string, InfluenceUpkeepCycle>();
         var issued = world.Taxes.Obligations.Select(b => b.CycleId).ToHashSet();
         var names = world.Parcels.ToDictionary(p => p.Id, p => p.Name);
         var transactions = economy.Transactions.Select((tx, index) => (tx, index)).ToDictionary(e => e.tx.Id);
@@ -84,35 +100,56 @@ internal sealed partial class ParcelTaxCreditorLog
 
         var entries = new List<(long Order, string Text)>();
         void Add(ParcelTaxCycle cycle, string text, long? order = null)
-            => entries.Add((order ?? cycle.DueDay, $"{text} | {ParcelLabel(cycle.ParcelId)} | {(issued.Contains(cycle.Id) ? "Bill" : "Cycle")} ID={cycle.Id}"));
+            => entries.Add((order ?? cycle.DueDay, $"{(scope == TaxLogScope.Both || creditorId == ParcelTaxData.MaintenanceCreditor ? ParcelTaxData.ChargeLabel(cycle.CreditorId) + " | " : "")}{text} | {ParcelLabel(cycle.ParcelId)} | {(issued.Contains(cycle.Id) ? "Bill" : "Cycle")} ID={cycle.Id}"));
+        void AddMembership(MembershipTaxCycle cycle, string text, long? order = null)
+            => entries.Add((order ?? cycle.DueDay, $"Membership | {text} | Member: {parcels.OwnerDescription(new() { OwnerKind = "player", OwnerId = cycle.PlayerUid })} | {(cycle.IssuanceOrder != null ? "Bill" : "Cycle")} ID={cycle.Id}"));
+        void AddUpkeep(InfluenceUpkeepCycle cycle, string text, long? order = null)
+            => entries.Add((order ?? cycle.DueDay, $"SoI upkeep | {text} | {cycle.Name} | Faction ID={cycle.FactionId} | Bill ID={cycle.Id}"));
 
-        foreach (var payment in economy.TaxPayments.Where(p => p.CreditorId == creditorId))
+        foreach (var payment in economy.TaxPayments.Where(p => p.CreditorId == creditorId
+            && (p.Membership ? scope != TaxLogScope.Parcel : scope != TaxLogScope.Membership)))
         {
-            if (!cycles.TryGetValue(payment.CycleId, out var cycle))
-                throw new RecoveryRequiredException("A creditor payment has no matching parcel tax cycle.");
+            void AddPayment(string text, long? order = null)
+            {
+                if (payment.Upkeep) AddUpkeep(upkeep[payment.CycleId], text, order);
+                else if (payment.Membership) AddMembership(memberships[payment.CycleId], text, order);
+                else if (cycles.TryGetValue(payment.CycleId, out var cycle)) Add(cycle, text, order);
+                else throw new RecoveryRequiredException("A creditor payment has no matching tax cycle.");
+            }
             var funding = transactions[payment.FundingId].tx;
             string amount = Amount(payment.Currency, payment.Amount);
             if (!incomingOnly && payment.FundingId != payment.DeliveryTransactionId)
-                Add(cycle, $"Funds held for delivery | {amount} | {Timestamp(funding.Utc)} | Funding ID={funding.Id}");
+                AddPayment($"Funds held for delivery | {amount} | {Timestamp(funding.Utc)} | Funding ID={funding.Id}");
             if (!incomingOnly && payment.Resolution is { } resolution)
             {
                 var audit = transactions[resolution.TransactionId].tx;
                 string outcome = resolution.Disposition == TaxPaymentDisposition.Treasury ? "Transferred to server treasury"
                     : payment.RefundPending ? "Refund approved, awaiting claim" : "Returned to original funding source";
-                Add(cycle, $"{outcome} | {amount} | {Timestamp(audit.Utc)} | Resolution ID={audit.Id}");
+                AddPayment($"{outcome} | {amount} | {Timestamp(audit.Utc)} | Resolution ID={audit.Id}");
                 if (resolution.RefundTransactionId is string refundId)
-                    Add(cycle, $"Inventory refund claimed | {amount} | {Timestamp(transactions[refundId].tx.Utc)} | Transaction ID={refundId}");
+                    AddPayment($"Inventory refund claimed | {amount} | {Timestamp(transactions[refundId].tx.Utc)} | Transaction ID={refundId}");
             }
             if (payment.DeliveryTransactionId != null)
             {
                 var delivery = transactions[payment.DeliveryTransactionId!];
-                Add(cycle, $"Payment received | {amount} | {Timestamp(delivery.tx.Utc)} | Transaction ID={delivery.tx.Id}",
+                AddPayment($"Payment received | {amount} | {Timestamp(delivery.tx.Utc)} | Transaction ID={delivery.tx.Id}",
                     incomingOnly ? delivery.index : null);
             }
         }
 
         if (!incomingOnly)
         {
+            foreach (var cycle in upkeep.Values.Where(c => c.Issued))
+                AddUpkeep(cycle, (cycle.Closure ?? "Bill issued") + $" | {Amount(cycle.Currency, cycle.Amount)} | Due day {cycle.DueDay}");
+            var fundedMembership = economy.TaxPayments.Where(p => p.Membership).Select(p => p.CycleId).ToHashSet();
+            foreach (var cycle in memberships.Values)
+            {
+                if (cycle.IssuanceOrder != null)
+                    AddMembership(cycle, $"Bill issued | {Amount(cycle.Currency, cycle.Amount)} | Due day {cycle.DueDay}"
+                        + $" | Unpaid balance: {Amount(cycle.Currency, cycle.Clearance != null || fundedMembership.Contains(cycle.Id) ? 0 : cycle.Amount)}");
+                if (cycle.Closure is { } ended) AddMembership(cycle, $"Cycle ended | {ended.Reason} | Day {ended.GameDay:0.##}");
+                if (cycle.Clearance is { } cleared) AddMembership(cycle, $"Bill cleared | {cleared.Reason} | Actor: {cleared.Actor} | Day {cleared.GameDay:0.##}");
+            }
             foreach (var bill in world.Taxes.Obligations)
                 if (cycles.TryGetValue(bill.CycleId, out var cycle))
                 {
@@ -139,6 +176,10 @@ internal sealed partial class ParcelTaxCreditorLog
             foreach (var retry in economy.TaxRetries.Where(r => r.CreditorId == creditorId))
                 if (cycles.TryGetValue(retry.CycleId, out var cycle))
                     Add(cycle, $"{Retry(retry.Outcome)} | {retry.Attempts} attempt(s) | First day {retry.FirstDay} | Latest day {retry.LastDay}");
+                else if (memberships.TryGetValue(retry.CycleId, out var memberCycle))
+                    AddMembership(memberCycle, $"{Retry(retry.Outcome)} | {retry.Attempts} attempt(s) | First day {retry.FirstDay} | Latest day {retry.LastDay}");
+                else if (upkeep.TryGetValue(retry.CycleId, out var maintenance))
+                    AddUpkeep(maintenance, $"{Retry(retry.Outcome)} | {retry.Attempts} attempt(s) | Latest day {retry.LastDay}");
             foreach (var (billId, forgiveness) in world.Taxes.Forgiveness)
                 if (cycles.TryGetValue(billId, out var cycle))
                     Add(cycle, $"Bill forgiven | {Amount(cycle.Terms.Currency, forgiveness.Amount)} | Day {forgiveness.GameDay:0.##}"
@@ -148,7 +189,7 @@ internal sealed partial class ParcelTaxCreditorLog
                     if (cycles.TryGetValue(bill.CycleId, out var cycle))
                         Add(cycle, $"Creditor dissolved | {(resolution.Disposition == TaxReceivableDisposition.Forgive ? "Bill forgiven" : "Bill reassigned to server treasury")}"
                             + $" | {Amount(bill.Currency, bill.Amount)} | Day {resolution.GameDay:0.##} | Actor: {resolution.Actor}");
-            foreach (var skipped in world.Authority.Events.Where(e => e.Action == "tax-opening-skipped" && e.ReferenceId != null))
+            foreach (var skipped in world.Authority.Events.Where(e => scope != TaxLogScope.Membership && e.Action == "tax-opening-skipped" && e.ReferenceId != null))
             {
                 using var detail = JsonDocument.Parse(skipped.Details);
                 if (detail.RootElement.GetProperty("FactionId").GetString() == creditorId)

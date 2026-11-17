@@ -119,3 +119,35 @@ References: [official argument parser source](https://github.com/anegostudios/vs
 ```
 
 Replace `BILL-ID` with the ID from the bill list. Payment, forgiveness, held-payment resolution and dissolution previews print their own confirmation commands. Copy the command with its token to commit the preview. Use `forgive` in place of `treasury` to forgive unpaid receivables during dissolution. See the [parcel taxation guide](TAX_OBLIGATION_SPECIFICATION.md) for all arguments and permissions.
+
+## Membership taxes
+
+```text
+/faction membertax "New Town" info
+/faction membertax "New Town" draft coins 10 1 first
+/faction membertax "New Town" rank "Guard Captain" 5
+/faction membertax "New Town" rank leader 0
+/faction membertax "New Town" rank "Guard Captain" default
+/faction membertax "New Town" enable
+/faction membertax "New Town" disable
+/faction membertaxbills "New Town"
+/faction membertaxpay BILL-ID ledger me
+/faction membertaxpay confirm TOKEN
+/faction taxlog "New Town" both incoming 2
+/faction taxnotebook "New Town" membership full
+```
+
+`membertaxbills` without a faction lists all your membership bills. `membertaxpay` uses carried currency by default and accepts an authorized ledger. Membership bills also use `/faction taxforgive`, and held membership payments use `/ledger taxresolve`. Log and notebook scope defaults to `parcel` when omitted.
+
+## Global parcel maintenance
+
+```text
+/parcel maintenance info
+/parcel maintenance draft coins 10 0.25 1 first
+/parcel maintenance enable
+/parcel maintenance disable
+/parcel taxbills "North Field"
+/faction taxlog server incoming
+```
+
+Server administrators configure the world policy. Draft arguments are `<currency> <fixed> <perBlock> [<months> <first|last|day>]`. With the optional arguments omitted, the schedule is monthly on the first day. Run `enable` to apply the draft. Owners use the existing `/parcel taxpay` command to pay a selected maintenance bill. Administrators can forgive a specific maintenance bill with `/faction taxforgive`.

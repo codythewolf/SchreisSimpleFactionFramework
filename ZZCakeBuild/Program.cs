@@ -95,20 +95,32 @@ namespace CakeBuild
     {
         public override void Run(BuildContext context)
         {
-            context.EnsureDirectoryExists("../Releases");
-            context.CleanDirectory("../Releases");
-            context.EnsureDirectoryExists($"../Releases/{context.Name}");
-            context.CopyFiles($"../{BuildContext.ProjectName}/bin/{context.BuildConfiguration}/Mods/mod/publish/*", $"../Releases/{context.Name}");
-            if (context.DirectoryExists($"../{BuildContext.ProjectName}/assets"))
+            string releases = Path.GetFullPath("../Releases");
+            string packageName = $"{context.Name}_{context.Version}.zip";
+            if (Path.GetFileName(packageName) != packageName || packageName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                throw new InvalidOperationException("Mod ID and version must produce a valid package filename.");
+
+            Directory.CreateDirectory(releases);
+            var staging = Directory.CreateTempSubdirectory("ssff-package-");
+            string pendingArchive = Path.Combine(releases, $".ssff-{Guid.NewGuid():N}.zip");
+            try
             {
-                context.CopyDirectory($"../{BuildContext.ProjectName}/assets", $"../Releases/{context.Name}/assets");
+                string source = $"../{BuildContext.ProjectName}";
+                context.CopyFiles($"{source}/bin/{context.BuildConfiguration}/Mods/mod/publish/*", staging.FullName);
+                if (context.DirectoryExists($"{source}/assets"))
+                    context.CopyDirectory($"{source}/assets", Path.Combine(staging.FullName, "assets"));
+                context.CopyFile($"{source}/modinfo.json", Path.Combine(staging.FullName, "modinfo.json"));
+                if (context.FileExists($"{source}/modicon.png"))
+                    context.CopyFile($"{source}/modicon.png", Path.Combine(staging.FullName, "modicon.png"));
+
+                context.Zip(staging.FullName, pendingArchive);
+                File.Move(pendingArchive, Path.Combine(releases, packageName), overwrite: true);
             }
-            context.CopyFile($"../{BuildContext.ProjectName}/modinfo.json", $"../Releases/{context.Name}/modinfo.json");
-            if (context.FileExists($"../{BuildContext.ProjectName}/modicon.png"))
+            finally
             {
-                context.CopyFile($"../{BuildContext.ProjectName}/modicon.png", $"../Releases/{context.Name}/modicon.png");
+                File.Delete(pendingArchive);
+                staging.Delete(recursive: true);
             }
-            context.Zip($"../Releases/{context.Name}", $"../Releases/{context.Name}_{context.Version}.zip");
         }
     }
 

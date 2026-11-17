@@ -99,6 +99,7 @@ public sealed class InfluenceWorldData
     [JsonRequired] public List<InfluenceGrant> Grants { get; set; } = new();
     [JsonRequired] public List<InfluenceOperation> Operations { get; set; } = new();
     [JsonRequired] public List<InfluenceShortage> Shortages { get; set; } = new();
+    public InfluenceUpkeepData Upkeep { get; set; } = new();
     public InfluenceWorldData Copy() => JsonSerializer.Deserialize<InfluenceWorldData>(JsonSerializer.Serialize(this))!;
     [JsonIgnore] public bool HasState => Records.Count != 0 || Grants.Count != 0 || Operations.Count != 0 || Shortages.Count != 0 || Revision != 0 || Sequence != 0;
     internal static string UpgradeLegacyJson(string json, out bool migrated)
@@ -135,7 +136,7 @@ public sealed class InfluenceWorldData
             if (o == null || !Guid.TryParseExact(o.Id, "N", out _) || !operations.Add(o.Id) || !Guid.TryParseExact(o.FactionId, "N", out _)
                 || o.InfluenceId != null && !Guid.TryParseExact(o.InfluenceId, "N", out _) || string.IsNullOrWhiteSpace(o.Actor) || o.Utc == default
                 || !double.IsFinite(o.GameDays) || o.GameDays < 0 || o.Details == null
-                || o.Kind is not ("found" or "relocate" or "delete" or "disable" or "activate" or "grant" or "revokegrant" or "correctage" or "updatereach" or "dissolve" or "shortage-start" or "shortage-recovered" or "shortage-disable"))
+                || o.Kind is not ("found" or "relocate" or "delete" or "disable" or "activate" or "grant" or "revokegrant" or "correctage" or "updatereach" or "dissolve" or "shortage-start" or "shortage-recovered" or "shortage-disable" or "financial-state"))
                 throw new InvalidOperationException("Invalid SoI operation evidence.");
         foreach (var g in Grants.Where(g => g.State != "unused"))
             if (!Operations.Any(o => o.Id == g.OperationId && o.FactionId == g.FactionId && o.Kind == (g.State == "consumed" ? "found" : "revokegrant")))

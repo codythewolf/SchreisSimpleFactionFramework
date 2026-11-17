@@ -101,7 +101,8 @@ public sealed partial class ParcelService
 {
     internal ParcelTaxClockIntent? BeginTaxClockChange(string actor)
     {
-        if (!IsLoaded || !data.Taxes.NeedsClockTracking) return null;
+        if (!IsLoaded || !data.Taxes.NeedsClockTracking && factions?.TracksMembershipTaxClock != true
+            && factions?.TracksInfluenceUpkeep != true) return null;
         EnsureProtection();
         var candidate = Copy(data);
         var intent = candidate.Taxes.BeginClockChange(actor, api.World.Calendar.TotalDays);

@@ -6,7 +6,7 @@
     "authors": [
         "Unknown"
     ],
-    "description": "To be added",
+    "description": "Configurable factions, parcels, spheres of influence, and a ledger-based economy for Vintage Story.",
     "version": "1.0.0",
     "dependencies": {
         "game": "1.22.7"

@@ -13,9 +13,9 @@ namespace SchreisSimpleFactionFramework.Tests;
 public sealed class SeparationScenarios : StabilityScenarioBase
 {
     private static int failNextSave;
-    public static void RejectSave(string __0)
+    public static void RejectSave(string key)
     {
-        if (__0 == "schreissimplefactions:factiondata" && Interlocked.Exchange(ref failNextSave, 0) == 1)
+        if (key == "schreissimplefactions:factiondata" && Interlocked.Exchange(ref failNextSave, 0) == 1)
             throw new IOException("Deliberate separation storage failure.");
     }
     private byte[] Data() => World.Api.WorldManager.SaveGame.GetData("schreissimplefactions:factiondata");
@@ -79,7 +79,7 @@ public sealed class SeparationScenarios : StabilityScenarioBase
         await Attach(alice, bob, "town", "Town", "Province");
         string command = Confirmation(await Reply(bob, "/faction secede Town"), "secede");
         byte[] before = Data();
-        var method = World.Api.WorldManager.SaveGame.GetType().GetMethod("StoreData", new[] { typeof(string), typeof(byte[]) })!;
+        var method = AccessTools.Method(typeof(WorldRegisterCommit), nameof(WorldRegisterCommit.Store));
         var harmony = new Harmony("factionframework.tests.separation-storage-failure");
         harmony.Patch(method, prefix: new HarmonyMethod(typeof(SeparationScenarios).GetMethod(nameof(RejectSave))!));
         try

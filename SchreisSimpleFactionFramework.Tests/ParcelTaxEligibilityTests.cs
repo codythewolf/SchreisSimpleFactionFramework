@@ -106,6 +106,27 @@ public sealed class ParcelTaxEligibilityTests
         Assert.Throws<RecoveryRequiredException>(() => new ParcelTaxEligibilityReader(world, outbox, 21));
     }
 
+    [Theory]
+    [InlineData(19, false)]
+    [InlineData(20, true)]
+    [InlineData(21, true)]
+    public void ParcelMaintenanceReplaysTerritorialPolicyAtItsEffectiveCutoff(int enableDay, bool charge)
+    {
+        var (world, parcel, _, outbox, territorial) = Setup();
+        const string maintenance = ParcelTaxData.MaintenanceCreditor;
+        var opening = ParcelTaxEligibilityReader.CaptureOpening(world, parcel, maintenance, 10);
+        var cycle = world.Taxes.StartCycle(parcel, maintenance, new("coins", 1, 0), 10, 20, opening);
+        var policy = new ParcelTaxPolicy(new("coins", 0, 0), new(1, 1), "server", enableDay);
+        world.Taxes.EnablePolicy(territorial.CreditorId, policy, enableDay, 9);
+        ParcelAuthorityEngine.Audit(world.Authority, ParcelTaxEligibilityReader.PolicyEvent, "server",
+            territorial.CreditorId, enableDay, new { Enabled = true });
+
+        // The completed cycle is judged by the actual cutoff, even if the policy is now active.
+        Assert.Equal(charge ? ParcelTaxEligibilityEvidence.Verified : ParcelTaxEligibilityEvidence.Ineligible,
+            new ParcelTaxEligibilityReader(world, outbox, 22).Verify(cycle));
+        Assert.False(world.Taxes.MatchesBillingPolicy(maintenance, territorial.CreditorId));
+        Assert.True(world.Taxes.MatchesBillingPolicy(maintenance, null));
+    }
     private static (ParcelWorldData World, ParcelRecord Parcel, TerritorySourceState Source,
         TerritoryOutboxData Outbox, ParcelTaxCycle Cycle) Setup()
     {

@@ -39,9 +39,19 @@ Parcel obligations retain the assessed amount and issuance order. Their cycle re
 
 ### Membership basis
 
-Leaving a faction immediately relinquishes all outstanding obligations arising from membership of that faction and stops future membership billing. Cancel records with an auditable reason rather than erase them. Previously completed payments are not refunded.
+A faction can bill its direct full members, including its Leader. Initiates and inherited-only members are exempt. Each faction has an independent currency, billing schedule and enable setting for dues. A policy has a default amount in whole base units and optional exact-rank overrides stored by stable rank ID. Zero exempts that rank. Editing a draft in the same currency preserves its overrides. Changing the draft currency clears those amounts so they can be entered in the new currency.
 
-This does not cancel parcel obligations, even when faction membership originally helped the owner acquire the land. Exact treatment of loss of inherited membership, rank changes and future membership-tax policy definitions requires later design; do not invent those producers in the initial parcel-tax implementation.
+The cycle snapshots qualifying membership, exact rank, amount, currency and due date at opening. Members joining or becoming full mid-cycle begin at the next shared cutoff. Full-rank changes and policy edits apply to future openings. Rank deletion discloses affected overrides and removes them from the draft and active policy on confirmation. Disabling dues closes unfinished cycles. Issued bills remain payable while direct full membership continues.
+
+Leaving, removal and demotion to Initiate close unfinished cycles and clear unpaid dues for that faction. Paid and held payments and parcel debts remain settled or payable under their own records. Dissolution clears unpaid dues when the faction is removed. The existing held-payment rule and the parcel-bill disposition still apply.
+
+At a common cutoff, billing issues both kinds of bill before automatic collection. Within each payer and currency, membership dues are collected first and oldest first, followed by parcel taxes in issuance order. An unpaid membership bill that cannot be covered blocks automatic collection of that currency for the payer. Manual payment remains available. At the cutoff, billing and collection run before membership changes, and a departure clears any remaining unpaid dues.
+
+Administrators and faction Leaders can administer both systems. Delegate the rights separately using `ConfigureTaxes`, `ViewTaxReceivables`, `ForgiveTaxes` and `IssueTaxNotebooks`. Existing parcel-tax grants and command spellings map to those same rights. Members can view and pay their own dues. A faction ledger still requires its own spending permission.
+
+Tax logs and live notebooks support `parcel`, `membership` and `both`, each as `full` or `incoming`. Existing notebooks keep their parcel scope. Both tax types use the same reminder lead time. Unsent charges for one payer and due day are grouped into a single notification.
+
+See the [membership tax commands](COMMAND-SYNTAX.md#membership-taxes) for examples.
 
 ### Parcel basis
 
@@ -214,10 +224,20 @@ Separate delegable rights:
 
 Players may view and pay bills on parcels they personally own. Faction Leaders and server administrators have the rights above within their authority. Leaders may delegate them separately through direct ranks under the existing rank safeguards. Forgiveness requires a reason and an audit entry. Access to spend from a faction ledger still requires `LedgerPay`.
 
-## 8. Implementation evidence and deferred scope
+## 8. Global parcel maintenance
+
+An administrator can enable a global maintenance policy for registered, owned parcels that lack active territorial taxation. A parcel awaiting a governing-authority choice remains on global maintenance. An enabled territorial policy replaces maintenance, including when that policy produces a zero charge or the governing faction owns the parcel and is exempt. Registered unowned parcels and drafts accrue neither charge.
+
+Maintenance uses the same fixed and per-block calculation, currency, rounding, shared in-game schedule and reminder lead time as parcel taxes. It is disabled until an administrator activates a draft. A policy switch ends the unfinished cycle without a partial charge. The new policy starts a full cycle at its next shared cutoff. Issued bills survive policy switches and carry the same transfer, restructuring and release rules as territorial bills.
+
+After membership dues, automatic collection tries maintenance and territorial bills in a single oldest-first queue per payer and currency. Maintenance receipts go to the server treasury. Bill inspection, transfers, reminders and the treasury log identify the original charge type. Administrators can forgive maintenance bills with the existing reason and confirmation workflow.
+
+See the [maintenance command reference](COMMAND-SYNTAX.md#global-parcel-maintenance).
+
+## 9. Implementation evidence and deferred scope
 
 Tax drafts and records build on the existing territory authority, parcel ownership and ledger systems. The first tests cover exact charge calculation, short-month cutoffs, cycle snapshots, duplicate issuance, zero-charge cycle evidence, draft command permissions and legacy parcel register migration.
 
-Automatic collection runs on issuance and on the daily in-game retry. The economy transaction saves the payer debit with either the creditor credit or a held payment record. Held payments retry daily and through the existing ledger unfreeze command. Manual inventory payments and inventory refunds use the currency journal to recover inventory changes against the economy payment record. The creditor log and live notebooks read the stored parcel and economy evidence and group repeated deferrals by bill and outcome. Confirmed administrator dispositions end creditor delivery retries for that payment. Recurring membership taxes, maintenance fees, penalties, interest and broader influence policies are outside the initial parcel tax scope.
+Automatic collection runs on issuance and on the daily in-game retry. The economy transaction saves the payer debit with either the creditor credit or a held payment record. Held payments retry daily and through the existing ledger unfreeze command. Manual inventory payments and inventory refunds use the currency journal to recover inventory changes against the economy payment record. The creditor log and live notebooks read the persisted billing and economy evidence and group repeated deferrals by bill and outcome. Confirmed administrator dispositions end creditor delivery retries for that payment. See [SoI upkeep](SOI_MAINTENANCE.md#recurring-fees-and-financial-suspension) for recurring SoI fees and financial suspension. Penalties, interest and broader influence policies remain future work.
 
 See the [verification record and beta checklist](SOI_TAX_IMPLEMENTATION_REVIEW.md#parcel-taxation-verification).

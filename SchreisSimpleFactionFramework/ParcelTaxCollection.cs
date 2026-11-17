@@ -13,6 +13,7 @@ public sealed partial class ParcelTaxData
 public sealed partial class ParcelService
 {
     internal long TaxIssuanceCount => data.Taxes.Obligations.Count;
+    internal long TaxRevision => data.Taxes.Revision;
 
     internal (ParcelTaxCycle Cycle, ParcelTaxObligation Bill)[] TaxBills(string parcelId)
     {
@@ -25,9 +26,9 @@ public sealed partial class ParcelService
         => data.Taxes.Obligations.Count != 0 && data.Taxes.Cycles.Any(c => c.ScheduledPolicy != null);
 
     internal IReadOnlySet<string>? ReadFundedTaxCycles()
-        => data.Taxes.Obligations.Count == 0 ? null : factions?.TaxPaymentsSnapshot().Select(p => p.CycleId).ToHashSet();
+        => data.Taxes.Obligations.Count == 0 ? null : factions?.TaxPaymentsSnapshot().Where(p => p.IsParcelCharge).Select(p => p.CycleId).ToHashSet();
 
-    internal ParcelTaxCollectionBill[] PayableTaxes(long day, IReadOnlyList<EconomyTaxPayment> payments)
+    internal ParcelTaxCollectionBill[] PayableTaxes(long day, IReadOnlyList<EconomyTaxPayment> payments, bool includePendingCreditors = false)
     {
         RequireTaxCollectionRegister();
         var cycles = data.Taxes.Cycles.ToDictionary(c => c.Id);
@@ -44,7 +45,7 @@ public sealed partial class ParcelService
         return data.Taxes.Obligations.OrderBy(o => o.IssuanceOrder).Select(o =>
         {
             var cycle = cycles[o.CycleId];
-            return CollectionBill(o, cycle, parcels.GetValueOrDefault(cycle.ParcelId), day, funded, resolved);
+            return CollectionBill(o, cycle, parcels.GetValueOrDefault(cycle.ParcelId), day, funded, resolved, includePendingCreditors);
         }).OfType<ParcelTaxCollectionBill>().ToArray();
     }
 
@@ -65,11 +66,12 @@ public sealed partial class ParcelService
     }
 
     private ParcelTaxCollectionBill? CollectionBill(ParcelTaxObligation obligation, ParcelTaxCycle cycle, ParcelRecord? parcel,
-        long day, IReadOnlySet<string>? funded, IReadOnlyDictionary<string, TaxReceivableDisposition>? resolved)
+        long day, IReadOnlySet<string>? funded, IReadOnlyDictionary<string, TaxReceivableDisposition>? resolved,
+        bool includePendingCreditors = false)
     {
         if (cycle.DueDay > day || parcel?.OwnerId == null) return null;
         string creditor = data.Taxes.CurrentCreditor(cycle, resolved);
-        if (factions?.ParcelOwnerRecord(creditor) is { RemovalPending: true }) return null;
+        if (!includePendingCreditors && factions?.ParcelOwnerRecord(creditor) is { RemovalPending: true }) return null;
         long amount = data.Taxes.OutstandingAmount(obligation, funded, resolved);
         return amount <= 0 ? null : new(cycle.Id, obligation.IssuanceOrder, parcel.OwnerKind, parcel.OwnerId,
             creditor, cycle.Terms.Currency, amount);

@@ -43,6 +43,7 @@ public sealed partial class EconomyService
         if (bills.Length != 0 && disposition == null)
             throw new InvalidOperationException("Choose what happens to unpaid taxes with /ledger dissolve <ledger> forgive|treasury.");
         foreach (var bill in bills) RequireTaxInventoryResolved(bill.CycleId);
+        foreach (string bill in factions.UnpaidMembershipTaxIds(factionId)) RequireTaxInventoryResolved(bill);
         return bills;
     }
 

@@ -169,7 +169,8 @@ public sealed partial class ParcelService
         if (!IsLoaded || rollbackFaults.ContainsKey("world-register")) return;
         try
         {
-            bool observed = TaxScheduler?.Synchronize() == true && HasActiveTaxPolicies;
+            bool observed = TaxScheduler?.Synchronize() == true && (HasActiveTaxPolicies
+                || factions?.TracksMembershipTaxClock == true || factions?.TracksInfluenceUpkeep == true);
             ReconcileProtection();
             var candidate = observed ? Copy(data) : data;
             if (observed) candidate.Taxes.RecordCalendarObservation(api.World.Calendar.TotalDays, api.World.Calendar.HoursPerDay);

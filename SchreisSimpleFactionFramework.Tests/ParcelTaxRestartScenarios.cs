@@ -11,7 +11,8 @@ namespace SchreisSimpleFactionFramework.Tests;
 
 public sealed class ParcelTaxRestartSeed : IDisposable
 {
-    public static string PathName { get; } = Path.Combine(AppContext.BaseDirectory, "ParcelTaxRestartSeeds");
+    private static string AssemblyDirectory { get; } = Path.GetDirectoryName(typeof(ParcelTaxRestartSeed).Assembly.Location)!;
+    public static string PathName { get; } = Path.Combine(AssemblyDirectory, "ParcelTaxRestartSeeds");
 
     public ParcelTaxRestartSeed()
     {
@@ -19,7 +20,7 @@ public sealed class ParcelTaxRestartSeed : IDisposable
         Clear();
         string config = Path.Combine(PathName, "ModConfig");
         Directory.CreateDirectory(config);
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "ModConfig", "factionframework.json"),
+        File.Copy(Path.Combine(AssemblyDirectory, "Fixtures", "ModConfig", "factionframework.json"),
             Path.Combine(config, "factionframework.json"));
     }
 

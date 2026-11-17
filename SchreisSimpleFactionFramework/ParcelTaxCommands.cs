@@ -36,7 +36,7 @@ public sealed partial class ParcelService
         data = candidate;
     }
 
-    internal void SetTaxPolicyEnabled(string factionId, bool enabled)
+    internal void SetTaxPolicyEnabled(string factionId, bool enabled, string actor = "server")
     {
         EnsureProtection();
         if (enabled && (TaxScheduler?.Ready != true || !TaxScheduler.Synchronize()))
@@ -60,6 +60,9 @@ public sealed partial class ParcelService
                 throw new InvalidOperationException("A tax cutoff is awaiting processing. Try disabling the policy again after it is processed.");
             candidate.Taxes.DisablePolicy(factionId, observed ? calendar.TotalDays : candidate.Taxes.LastObservedDay ?? calendar.TotalDays);
         }
+        if (factionId != ParcelTaxData.MaintenanceCreditor && data.Taxes.ActivePolicies.ContainsKey(factionId) != enabled)
+            ParcelAuthorityEngine.Audit(candidate.Authority, ParcelTaxEligibilityReader.PolicyEvent, actor, factionId,
+                calendar.TotalDays, new { Enabled = enabled });
         Store(candidate, taxWrite: true);
         data = candidate;
     }
@@ -114,6 +117,60 @@ public sealed class ParcelTaxCommands
                 }
                 catch (Exception ex) { return TextCommandResult.Error(NativeChatText.Escape(ex.Message)); }
             }).EndSubCommand();
+
+        api.ChatCommands.First(c => c.Key == "parcel").Value.BeginSubCommand("maintenance")
+            .WithDescription("Configure global maintenance for parcels outside active territorial taxation.")
+            .RequiresPrivilege(Privilege.controlserver)
+            .WithArgs(new FactionQuotedOptionsParser("operation"))
+            .HandleWith(args =>
+            {
+                var result = HandleMaintenance(args.Caller, (string[])args[0]);
+                string message = NativeChatText.Escape(result.Message);
+                return result.Succeeded ? TextCommandResult.Success(message) : TextCommandResult.Error(message);
+            }).EndSubCommand();
+    }
+
+    internal FactionOperationResult HandleMaintenance(Caller caller, string[] args)
+    {
+        const string id = ParcelTaxData.MaintenanceCreditor;
+        try
+        {
+            if (!caller.HasPrivilege(Privilege.controlserver))
+                throw new InvalidOperationException("Only a server administrator can configure global parcel maintenance.");
+            if (args is ["draft", _, _, _]) args = [..args, "1", "first"];
+            string actor = caller.Player?.PlayerUID ?? "server";
+            if (args is ["draft", var tag, var fixedText, var rate, var months, var day])
+            {
+                var policy = ParsePolicy(tag, fixedText, rate, months, day, actor, api.World.Calendar.TotalDays);
+                currency.Resolve(policy.Terms.Currency);
+                parcels.SaveTaxPolicy(id, policy);
+                return FactionOperationResult.Success(Describe("Global maintenance draft (inactive)", policy));
+            }
+            var taxes = parcels.Snapshot().Taxes;
+            var draft = taxes.Policies.GetValueOrDefault(id);
+            if (args is ["enable"])
+            {
+                if (draft == null) throw new InvalidOperationException("Save a global maintenance draft before enabling.");
+                currency.Resolve(draft.Terms.Currency);
+                parcels.SetTaxPolicyEnabled(id, true, actor);
+                taxes = parcels.Snapshot().Taxes;
+            }
+            else if (args is ["disable"])
+            {
+                parcels.SetTaxPolicyEnabled(id, false, actor);
+                return FactionOperationResult.Success("Global parcel maintenance disabled. Issued bills remain due.");
+            }
+            else if (args is not [] && args is not ["info"])
+                throw new InvalidOperationException("Use /parcel maintenance [info|enable|disable] or /parcel maintenance draft <currency> <fixed> <perBlock> [<months> <first|last|day>].");
+            string active = taxes.ActivePolicies.TryGetValue(id, out var schedule)
+                ? Describe("Active global maintenance", schedule.Policy) + $" Next shared cutoff: elapsed game day {schedule.NextCutoff}."
+                : "Global parcel maintenance is disabled.";
+            return FactionOperationResult.Success(active + "\n" + (draft == null ? "No maintenance draft." : Describe("Global maintenance draft", draft)));
+        }
+        catch (Exception ex)
+        {
+            return RecoveryRequiredException.Contains(ex) ? FactionOperationResult.RecoveryRequired(ex.Message) : FactionOperationResult.Error(ex.Message);
+        }
     }
 
     public FactionOperationResult Handle(Caller caller, string reference, string[] arguments)
@@ -146,7 +203,7 @@ public sealed class ParcelTaxCommands
                         ?? throw new InvalidOperationException("Save a parcel tax draft before enabling billing.");
                     currency.Resolve(savedDraft.Terms.Currency);
                 }
-                parcels.SetTaxPolicyEnabled(faction.Id, enable);
+                parcels.SetTaxPolicyEnabled(faction.Id, enable, actor);
                 return FactionOperationResult.Success(enable ? "Parcel tax policy enabled. " + DescribeActive(parcels.Snapshot().Taxes.ActivePolicies[faction.Id])
                     : "Parcel tax policy disabled. Open cycles ended. Issued bills remain due.");
             }
