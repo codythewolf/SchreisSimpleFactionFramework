@@ -33,8 +33,14 @@ public sealed partial class FactionService
         if (!IsLoaded) throw new RecoveryRequiredException("Faction/SoI register unavailable. " + LoadError);
         return factionData.Copy();
     }
-    internal FactionOperationResult CommitInfluence(FactionWorldData candidate)
-        => SaveAndActivate(candidate, economyWrite: true, influenceWrite: true);
+    internal FactionOperationResult CommitInfluence(FactionWorldData candidate, double? effectiveDay = null)
+        => SaveAndActivate(candidate, economyWrite: true, influenceWrite: true, effectiveDay: effectiveDay);
+
+    internal bool HasInfluenceOperation(string id)
+    {
+        if (!IsLoaded) throw new RecoveryRequiredException("Faction/SoI register unavailable. " + LoadError);
+        return factionData.Influence.Operations.Any(o => o.Id == id);
+    }
 
     private static void ValidateInfluenceFinance(FactionWorldData world)
     {
@@ -44,6 +50,11 @@ public sealed partial class FactionService
         {
             var payment = InfluencePaymentEvidence.Read(operation);
             transactions.TryGetValue(operation.Id, out var audit);
+            if (audit?.Fee is { } fee && (fee.Kind != "influence" || fee.FactionId != operation.FactionId
+                || fee.ReferenceId != operation.InfluenceId || fee.LedgerId != payment.Ledger || audit.Actor != operation.Actor
+                || !TransactionService.SameCosts(fee.Costs, payment.Costs)
+                || audit.State != TransactionState.Posted && (payment.Ledger != null || audit.State != TransactionState.Pending)))
+                throw new InvalidOperationException("SoI completion disagrees with its fee transaction.");
             if (payment.Ledger == null)
             {
                 if (audit?.Operation == "influence-payment") throw new InvalidOperationException("Unexpected ledger debit for inventory-funded influence.");

@@ -91,8 +91,7 @@ internal sealed class ParcelTaxNotebookService
         this.log = log;
         this.recovery = recovery;
     }
-
-    internal void Register()
+    internal void RegisterNetwork()
     {
         var channel = api.Network.RegisterChannel(ChannelName)
             .RegisterMessageType<TaxNotebookOpenRequest>().RegisterMessageType<TaxNotebookPage>();
@@ -104,28 +103,8 @@ internal sealed class ParcelTaxNotebookService
                 player.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(ex.Message), EnumChatType.CommandError);
             }
         });
-
-        api.ChatCommands.First(c => c.Key == "faction").Value.BeginSubCommand("taxnotebook")
-            .WithDescription("Issue a live creditor tax notebook with a fixed scope.")
-            .WithArgs(new FactionQuotedArgumentParser("faction", last: false), new FactionQuotedOptionsParser("full or incoming"))
-            .HandleWith(args => Text(Issue(args.Caller, (string)args[0], (string[])args[1]))).EndSubCommand();
-        api.ChatCommands.First(c => c.Key == "parcel").Value.BeginSubCommand("taxnotebook")
-            .WithDescription("Read a page of the held tax notebook.")
-            .WithArgs(new FactionQuotedOptionsParser("optional page"))
-            .HandleWith(args =>
-            {
-                try
-                {
-                    var values = (string[])args[0];
-                    int page = 1;
-                    if (values.Length > 1 || values.Length == 1 && !int.TryParse(values[0], NumberStyles.None, CultureInfo.InvariantCulture, out page))
-                        throw new InvalidOperationException("Use /parcel taxnotebook [page] with a notebook held in your hotbar.");
-                    var player = args.Caller.Player ?? throw new InvalidOperationException("Hold a tax notebook to read it.");
-                    return Text(FactionOperationResult.Success(Read(player, page).Text));
-                }
-                catch (Exception ex) { return Text(FactionOperationResult.Error(ex.Message)); }
-            }).EndSubCommand();
     }
+
 
     internal static string? HeldId(IPlayer player)
     {
@@ -200,6 +179,4 @@ internal sealed class ParcelTaxNotebookService
         }
     }
 
-    private static TextCommandResult Text(FactionOperationResult result) => result.Succeeded
-        ? TextCommandResult.Success(NativeChatText.Escape(result.Message)) : TextCommandResult.Error(NativeChatText.Escape(result.Message));
 }

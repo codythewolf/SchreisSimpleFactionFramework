@@ -2,6 +2,14 @@
 
 This is the central scope index for the current development milestone. Detailed guides describe commands and rules; implementation and verification are separate claims. Review decisions and evidence are in [PARCEL_MILESTONE_REVIEW.md](PARCEL_MILESTONE_REVIEW.md).
 
+## Shared transaction review, 2026-11-17
+
+All active currency movement paths post through the shared transaction register. Reviewed paths cover carried payments, ledger transfers and charges, deposits and withdrawals, Coffer movements and acquisition, administrative adjustments, denomination conversions, parcel acquisition and sales, faction and SoI founding, relocation, recurring taxes and upkeep, held-fund delivery and refunds, and faction fund disposal. The inventory journal retains slot images and recovery receipts for inventory-backed operations. Faction and SoI operations that share the faction world register save their posting with the gameplay action.
+
+Parcel sale proceeds now have one ledger delivery route. The legacy sale switch, automatic inventory collection on login and `/currency collect` command have been removed. Saved credits require ledger delivery. Old inventory-delivery credits and payout journals require a fresh development world, following the agreed decision to omit migration during closed development.
+
+The Release mod and test projects built successfully. The four complete-suite reports `transaction-audit-full-1.trx` through `transaction-audit-full-4.trx` cover 521 cases, with 514 passing on the first run. Seven failed fixtures were corrected for missed JIT-sensitive fault hooks, deliberately injected diagnostics, idempotent confirmation results and current parcel authority/schema data. `transaction-audit-followup.trx` passed 33/33 affected and adjacent checks. Every current case has a passing outcome across these reports. The focused sale/payment run `transaction-parcel-ledger-focused.trx` passed 31/31, including two genuine server restarts and exactly-once offline seller settlement.
+
 ## Compatibility
 
 Supported and verified game/API baseline: **Vintage Story 1.22.7**, with the existing .NET 10 build and Atlas 0.16.1 test environment. `modinfo.json` declares game dependency `1.22.7`. That dependency is a minimum accepted by the loader, not an exact-version lock or evidence that all later releases work. Older versions are unsupported. Test each newer version before expanding the documented support statement.
@@ -39,7 +47,7 @@ Temporary functional defaults are in use. Final boilerplate, balancing and the s
 
 - Coffer crafting and final artwork, penalties and interest remain deferred. Automatic tax and upkeep collection uses only the liable owner's ledger, with no negative balances or partial collection.
 - Diplomacy/ally/enemy conditions, secession fines and annexation remain separate future features. Existing hierarchy and direct affiliations are implemented.
-- Partial-credit payouts remain deferred. Legacy inventory credits are collected whole; new proceeds credit stored ledgers. Manual verification of the missing-protection repair service is deferred until further parcel development, by agreement.
+- Parcel sale proceeds settle in full to stored ledgers. Manual verification of the missing-protection repair service is deferred until further parcel development, by agreement.
 - Additional dimensions, polygon selection and selective-area release are deferred. Current land is in dimension 0, built from connected rectangular subplots; release uses whole subplots or the whole parcel.
 - Automatic native force repair and arbitrary journal reconciliation are not implemented. Administrators inspect uncertainty and reconcile consistent backups/evidence; a restart is not a blanket instruction to clear a review.
 - Real-player multiplayer, door interaction, parchment appearance, external Coinage item design rendering/database behavior and broader beta gameplay remain deferred by agreement. Atlas dummy players and server restarts validate code paths without replacing those checks.

@@ -62,10 +62,44 @@ public sealed partial class InfluenceScenarios
         Assert.Contains(parcels.PreviewTaxTransfer(parcelId, "player", payer.Player.PlayerUID).Bills,
             bill => bill.CycleId == kept.Id && bill.CreditorId == treasuryCreditor);
 
+        var closing = economy.Data().Ledgers.Single(l => l.OwnerId == treasuryCreditor);
+        Assert.Equal(2, TaxTestBalance("faction", treasuryCreditor, "coins"));
+        Assert.DoesNotContain(economy.Data().Transactions, t => t.Operation == "faction-dissolved");
+
         factions.Load();
         parcels.Load();
+        string? rejectedPosting = null;
+        using (new RegisterWriteFault((_, _) => { }, (key, bytes) =>
+        {
+            if (key != "schreissimplefactions:factiondata" || rejectedPosting != null) return;
+            var saved = JsonSerializer.Deserialize<FactionWorldData>(bytes)!;
+            if (saved.Factions.Any(f => f.Id == treasuryCreditor)) return;
+            rejectedPosting = saved.Economy.Transactions.Single(t => t.Operation == "faction-dissolved").Id;
+            throw new IOException("Simulate failure after accepting the dissolution save.");
+        }))
+        {
+            await firstLeader.Say("/faction remove \"Closing Treasury\"");
+        }
+        Assert.NotNull(rejectedPosting);
+        Assert.True(Find("Closing Treasury")!.RemovalPending);
+        Assert.Empty(economy.Data().TaxReceivableResolutions);
+        Assert.Equal(2, TaxTestBalance("faction", treasuryCreditor, "coins"));
+        Assert.Equal(0, TaxTestBalance("server", "server", "coins"));
+        Assert.DoesNotContain(economy.Data().Transactions, t => t.Id == rejectedPosting);
+
+        factions.Load();
         await firstLeader.Say("/faction remove \"Closing Treasury\"");
         await World.Until(() => Find("Closing Treasury") == null, timeoutTicks: 2400);
+        var posting = Assert.Single(economy.Data().Transactions, t => t.Operation == "faction-dissolved");
+        Assert.Equal(rejectedPosting, posting.Id);
+        Assert.Equal(TransactionState.Posted, posting.State);
+        Assert.Contains(new TransactionLeg("ledger:" + closing.Id, "coins", -2), posting.Legs);
+        string server = economy.Data().Ledgers.Single(l => l.OwnerKind == "server").Id;
+        Assert.Contains(new TransactionLeg("ledger:" + server, "coins", 2), posting.Legs);
+
+        factions.Load();
+        await firstLeader.Say("/faction remove \"Closing Treasury\"");
+        Assert.Single(economy.Data().Transactions, t => t.Operation == "faction-dissolved");
         var reassigned = Assert.Single(economy.Data().TaxReceivableResolutions.Values);
         Assert.Equal(TaxReceivableDisposition.Treasury, reassigned.Disposition);
         var audit = Assert.Single(reassigned.Bills);
@@ -95,6 +129,8 @@ public sealed partial class InfluenceScenarios
         var log = new ParcelTaxCreditorLog(World.Api, parcels, factions, Mod.Currencies!);
         Assert.Contains("Bill forgiven", log.Handle(Admin, reliefCreditor, ["full"]).Message);
         Assert.Contains("Payment received", log.Handle(Admin, "server", ["incoming"]).Message);
-        NoEngineErrors();
+        var error = Assert.Single(World.BootDiagnostics, e => e.Level is
+            Vintagestory.API.Common.EnumLogType.Error or Vintagestory.API.Common.EnumLogType.Fatal);
+        Assert.Contains("Simulate failure after accepting the dissolution save.", error.Message);
     }
 }

@@ -138,7 +138,10 @@ public sealed class ParcelTaxRestartScenarios : StabilityScenarioBase, IClassFix
         var register = Economy.InspectRegister(Admin);
         Assert.Equal(3, register.TaxPayments.Count);
         Assert.All(register.TaxPayments, payment => Assert.False(payment.Held));
-        Assert.Single(register.Transactions, transaction => transaction.Operation == "tax-delivered");
+        var delivery = Assert.Single(register.Transactions, transaction => transaction.Operation == "tax-collected"
+            && transaction.Tax is { WasHeld: true, DeliveredUtc: not null });
+        Assert.Equal(TransactionState.Posted, delivery.State);
+        Assert.Equal(0, delivery.Legs.Where(leg => leg.Endpoint.StartsWith("escrow:", StringComparison.Ordinal)).Sum(leg => leg.Delta));
         Assert.Equal(3, register.Transactions.Count(transaction => transaction.Operation == "tax-collected"));
         Assert.Empty(Parcels.PreviewTaxTransfer(parcelId, "player", payerId).Bills);
         Assert.Equal(10, Balance("faction", creditorId));

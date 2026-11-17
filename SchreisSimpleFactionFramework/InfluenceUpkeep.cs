@@ -90,12 +90,15 @@ public sealed partial class FactionService
     internal const string UpkeepSuspension = "unpaid SoI upkeep";
     internal bool HasInfluence => IsLoaded && factionData.Influence.Records.Count != 0;
     internal int InfluenceUpkeepIssued => IsLoaded ? factionData.Influence.Upkeep.Cycles.Count(c => c.Issued) : 0;
+    internal object? UpkeepChargeVersion => IsLoaded ? factionData.Influence.Upkeep : null;
+    internal long? NextUpkeepCutoff() => !TracksInfluenceUpkeep ? null
+        : NextBoundary(factionData.Influence.Upkeep, factionData.Factions.Where(f => !f.RemovalPending).ToDictionary(f => f.Id));
     internal bool TracksInfluenceUpkeep => IsLoaded && (factionData.Influence.Upkeep.Schedules.Count != 0
         || HasInfluence && types.HasInfluenceUpkeep);
     internal object InfluenceFinanceVersion => factionData;
     internal object InfluenceFinanceConfiguration => types.CurrentConfiguration;
 
-    internal bool ProcessInfluenceUpkeep(double day, int daysPerMonth, float hoursPerDay, double? jumpBefore, ParcelTaxClockChange? clockChange)
+    internal bool ProcessInfluenceUpkeep(double day, int daysPerMonth, float hoursPerDay, double? jumpBefore, ParcelTaxClockChange? clockChange, bool prepareOnly = false)
     {
         if (!TracksInfluenceUpkeep) return true;
         var current = factionData.Influence.Upkeep;
@@ -105,7 +108,7 @@ public sealed partial class FactionService
         bool edited = current.Schedules.Count != policies.Count || policies.Any(p =>
             !current.Schedules.TryGetValue(p.Key, out var s) || s.Policy != p.Value || s.DaysPerMonth != daysPerMonth);
         bool clockEdited = clockChange != null && current.AppliedClockChange != clockChange;
-        if (!edited && !clockEdited && jumpBefore == null && !(NextBoundary(current) <= day)) return true;
+        if (!edited && !clockEdited && jumpBefore == null && (prepareOnly || !(NextBoundary(current) <= day))) return true;
         var candidate = factionData.Copy();
         var upkeep = candidate.Influence.Upkeep;
         upkeep.HoursPerDay = hoursPerDay;
@@ -153,7 +156,7 @@ public sealed partial class FactionService
             }
         }
 
-        for (int processed = 0; processed < 64 && NextBoundary(upkeep, factions) is long boundary && boundary <= day; processed++)
+        for (int processed = 0; !prepareOnly && processed < 64 && NextBoundary(upkeep, factions) is long boundary && boundary <= day; processed++)
         {
             for (int i = 0; i < upkeep.Cycles.Count; i++)
                 if (InfluenceUpkeepData.Open(upkeep.Cycles[i]) && upkeep.Cycles[i].DueDay == boundary
@@ -172,7 +175,7 @@ public sealed partial class FactionService
             }
         }
         SaveInfluenceFinance(candidate);
-        return !(NextBoundary(upkeep, factions) <= day);
+        return prepareOnly || !(NextBoundary(upkeep, factions) <= day);
     }
 
     private static long? NextBoundary(InfluenceUpkeepData data, Dictionary<string, FactionRecord>? factions = null)
@@ -192,12 +195,12 @@ public sealed partial class FactionService
     internal bool WasTaxSuspended(string factionId) => factionData.Influence.Records.Any(r =>
         r.FactionId == factionId && r.StateReason == TaxSuspension);
 
-    internal void ApplyInfluenceFinancialState(IReadOnlyList<ParcelTaxCollectionBill> taxes)
+    internal void ApplyInfluenceFinancialState(IReadOnlyList<ParcelTaxCollectionBill> taxes, double day)
     {
         if (!HasInfluence) return;
         var candidate = factionData.Copy();
         var model = new FactionMembershipModel(candidate.Factions, types.GetTypes());
-        var upkeep = OutstandingUpkeep().ToLookup(b => b.InfluenceId);
+        var upkeep = OutstandingUpkeep().Where(b => b.DueDay <= day).ToLookup(b => b.InfluenceId);
         var changes = new List<(FactionRecord Faction, string Notice)>();
         foreach (var group in candidate.Influence.Records.GroupBy(r => r.FactionId))
         {
@@ -225,23 +228,23 @@ public sealed partial class FactionService
                 candidate.Influence.Operations.Add(new()
                 {
                     Id = Guid.NewGuid().ToString("N"), Kind = "financial-state", FactionId = faction.Id, InfluenceId = record.Id,
-                    Actor = "server", Utc = DateTimeOffset.UtcNow, GameDays = api.World.Calendar.TotalDays,
+                    Actor = "server", Utc = DateTimeOffset.UtcNow, GameDays = day,
                     Details = JsonSerializer.Serialize(new { record.Active, record.StateReason, Bills = ids })
                 });
             }
             if (notices.Count != 0) changes.Add((faction, string.Join("\n", notices)));
         }
         if (changes.Count == 0) return;
-        SaveInfluenceFinance(candidate);
+        SaveInfluenceFinance(candidate, day);
         foreach (var (faction, notice) in changes)
             if (api.World.PlayerByUid(faction.LeaderUid) is Vintagestory.API.Server.IServerPlayer leader)
                 leader.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(notice), EnumChatType.Notification);
     }
 
-    private void SaveInfluenceFinance(FactionWorldData candidate)
+    private void SaveInfluenceFinance(FactionWorldData candidate, double? effectiveDay = null)
     {
         candidate.Influence.Revision = checked(candidate.Influence.Revision + 1);
-        var saved = CommitInfluence(candidate);
+        var saved = CommitInfluence(candidate, effectiveDay);
         if (saved.RequiresRecovery) throw new RecoveryRequiredException(saved.Message);
         if (!saved.Succeeded) throw new InvalidOperationException(saved.Message);
     }
@@ -254,7 +257,7 @@ public sealed partial class EconomyService
             Data().TaxPayments.Where(p => p.IsParcelCharge).ToArray(), includePendingCreditors: true)
             .Where(b => b.PayerKind == "faction" && (faction == null || b.PayerId == faction)).ToArray();
 
-    internal void ProcessInfluenceFinance(ParcelService parcels, long day, bool collectUpkeep)
+    internal void ProcessInfluenceFinance(ParcelService parcels, long day, bool collectUpkeep, double? effectiveDay = null)
     {
         var taxes = OutstandingFactionTaxes(parcels, day);
         var blocked = taxes.Select(t => t.PayerId).ToHashSet();
@@ -277,7 +280,7 @@ public sealed partial class EconomyService
                 Require(Commit(candidate, "upkeep-collection-checked", "server", [], $"In-game day {day}."));
             }
         }
-        factions.ApplyInfluenceFinancialState(taxes);
+        factions.ApplyInfluenceFinancialState(taxes, effectiveDay ?? api.World.Calendar.TotalDays);
     }
 
     internal static ParcelTaxCollectionBill UpkeepBill(InfluenceUpkeepCycle fee)

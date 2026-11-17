@@ -74,6 +74,8 @@ public sealed partial class ParcelBoundaryService : IDisposable
         try
         {
             var player = caller.Player ?? throw new InvalidOperationException("Expansion requires a player inventory and selection.");
+            if (p is ["confirm", var replay] && payments.RecordedFee(replay, player.PlayerUID, "expansion") is { } recorded)
+                return recorded;
             if (p.Length == 1 && p[0] == "cancel") { selections.Remove(player.PlayerUID); return FactionOperationResult.Success("Expansion selection cancelled; existing parcel unchanged."); }
             if (p.Length == 2 && p[0] == "select")
             {
@@ -206,19 +208,11 @@ public sealed partial class ParcelBoundaryService : IDisposable
         }
         catch (Exception ex) { return RecoveryRequiredException.Contains(ex) ? FactionOperationResult.RecoveryRequired("Whole parcel release rejected: " + ex.Message) : FactionOperationResult.Error("Whole parcel release rejected: " + ex.Message); }
     }
-    public void RegisterCommands()
+    internal void StartCommandSessions()
     {
-        var root = api.ChatCommands.First(c => c.Key == "parcel").Value;
-        foreach (string operation in new[] { "expansion", "expand", "release", "releaseall", "subdivide", "assemble" })
-        {
-            string command = operation;
-            root.BeginSubCommand(command).WithDescription("Parcel " + command + "; quote names containing spaces.")
-                .WithArgs(new FactionQuotedOptionsParser("operation"))
-                .HandleWith(args => { var result = command == "expansion" ? Configure(args.Caller, (string[])args[0]) : command == "expand" ? Expand(args.Caller, (string[])args[0]) : command == "releaseall" ? ReleaseAll(args.Caller, (string[])args[0]) : command == "subdivide" ? Subdivide(args.Caller, (string[])args[0]) : command == "assemble" ? Assemble(args.Caller, (string[])args[0]) : Release(args.Caller, (string[])args[0]);
-                    return result.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(result.Message)) : TextCommandResult.Error(NativeChatText.Escape(result.Message)); }).EndSubCommand();
-        }
         api.Event.PlayerDisconnect += OnDisconnect;
     }
+
     private void OnDisconnect(IServerPlayer player) { selections.Remove(player.PlayerUID); releases.Remove(player.PlayerUID); wholeReleases.Remove(player.PlayerUID); subdivisions.Remove(player.PlayerUID); assemblies.Remove(player.PlayerUID); }
     public void Dispose() { api.Event.PlayerDisconnect -= OnDisconnect; selections.Clear(); releases.Clear(); wholeReleases.Clear(); subdivisions.Clear(); assemblies.Clear(); }
 }

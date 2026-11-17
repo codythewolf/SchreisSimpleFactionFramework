@@ -40,6 +40,7 @@ public sealed partial class EconomyWorldData
                 || (resolution.Disposition == TaxPaymentDisposition.Treasury ? ledger.OwnerKind != "server" : id != payment.PayerLedgerId)
                 || !audit.LedgerIds.Contains(id) || TaxLedgerChange(audit, id, payment.Currency) != payment.Amount)
                 throw new InvalidOperationException("Tax resolution does not match its ledger credit.");
+            TransactionService.ValidateTaxResolutionLink(audit, payment, "ledger:" + id);
             return;
         }
         if (resolution.Disposition != TaxPaymentDisposition.Refund || payment.InventoryPayerUid == null || audit.Changes.Count != 0)
@@ -48,6 +49,9 @@ public sealed partial class EconomyWorldData
             && (!ParcelTaxData.IsId(refund) || !outcomes.Add(refund) || !transactions.TryGetValue(refund, out var credit)
                 || credit.Operation != "tax-inventory-refunded" || credit.Actor != payment.InventoryPayerUid || credit.Changes.Count != 0))
             throw new InvalidOperationException("Invalid tax inventory refund evidence.");
+        TransactionService.ValidateTaxResolutionLink(audit, payment, null);
+        if (resolution.RefundTransactionId is string refunded)
+            TransactionService.ValidateTaxResolutionLink(transactions[refunded], payment, "inventory:" + payment.InventoryPayerUid);
     }
 }
 
@@ -127,8 +131,8 @@ public sealed partial class EconomyService
             resolution = resolution with { LedgerId = ledger.Id };
         }
         next.TaxPayments[next.TaxPayments.IndexOf(payment)] = payment with { Resolution = resolution };
-        Require(Commit(next, "tax-hold-resolved", actor, ledger == null ? [] : [ledger.Id],
-            $"{DescribeHeldTax(payment)} | {preview.Disposition} | {preview.Reason}", preview.Token));
+        Require(transactions.ResolveTax(next, payment, "tax-hold-resolved", preview.Token, actor,
+            $"{DescribeHeldTax(payment)} | {preview.Disposition} | {preview.Reason}", ledger == null ? null : "ledger:" + ledger.Id));
         return FactionOperationResult.Success(ledger == null ? "Tax refund approved for the original payer to claim."
             : $"Held tax payment resolved to ledger {ledger.Id}.");
     }
@@ -159,9 +163,10 @@ public sealed partial class EconomyService
                 int index = next.TaxPayments.IndexOf(payment);
                 if (index < 0) return FactionOperationResult.Error("This tax refund has changed.");
                 next.TaxPayments[index] = payment with { Resolution = payment.Resolution! with { RefundTransactionId = transaction } };
-                var result = Commit(next, "tax-inventory-refunded", player.PlayerUID, [], $"Refund for bill {payment.CycleId}.", transaction);
+                var result = transactions.ResolveTax(next, payment, "tax-inventory-refunded", transaction,
+                    player.PlayerUID, $"Refund for bill {payment.CycleId}.", "inventory:" + player.PlayerUID);
                 return result.Succeeded ? FactionOperationResult.Success("Tax refund added to your inventory.") : result;
-            }, referenceId: payment.CycleId);
+            }, referenceId: payment.CycleId, evidenceOnly: true);
         }
         catch (Exception ex) { return TaxResolutionFailure(ex); }
     }
@@ -169,7 +174,7 @@ public sealed partial class EconomyService
     private void RequireTaxFundingVerified(EconomyTaxPayment payment)
     {
         if (payment.InventoryPayerUid == null) return;
-        var funding = currency.Journal.Transactions.SingleOrDefault(t => t.Id == payment.FundingId);
+        var funding = currency.Journal.Transactions.SingleOrDefault(t => t.Id == payment.FundingTransactionId);
         if (funding == null || funding.Kind != "economy" || funding.ActionId != payment.FundingId
             || funding.ReferenceId != payment.CycleId || funding.PayerUid != payment.InventoryPayerUid
             || funding.Cost?.CurrencyId != payment.Currency || funding.Cost.BaseUnits != payment.Amount)

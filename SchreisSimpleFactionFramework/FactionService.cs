@@ -232,7 +232,7 @@ namespace FactionFramework
         }
 
         private FactionOperationResult SaveAndActivate(
-            FactionWorldData candidate, bool economyWrite = false, bool influenceWrite = false)
+            FactionWorldData candidate, bool economyWrite = false, bool influenceWrite = false, double? effectiveDay = null)
         {
             if (!IsLoaded)
             {
@@ -281,11 +281,11 @@ namespace FactionFramework
                 NormalizeRankMemberships(candidate);
                 candidate.MembershipTaxes.ApplyFactionChanges(candidate, api.World.Calendar.TotalDays,
                     auditActor?.PlayerUID ?? "system", InventoryJournal);
-                if (influenceWrite) candidate.Influence.Upkeep.ObserveRecords(candidate.Influence, candidate.Economy, api.World.Calendar.TotalDays);
+                if (influenceWrite) candidate.Influence.Upkeep.ObserveRecords(candidate.Influence, candidate.Economy, effectiveDay ?? api.World.Calendar.TotalDays);
                 var beforeTerritory = TerritorySourceState.Capture(previousData, types);
                 var nextTerritory = TerritorySourceState.Capture(candidate, types);
                 TerritoryGate.CheckSource(beforeTerritory.Fingerprint() != nextTerritory.Fingerprint() || JsonSerializer.Serialize(previousData.Factions) != JsonSerializer.Serialize(candidate.Factions));
-                candidate.Territory.Capture(beforeTerritory, nextTerritory, api.World.Calendar.TotalDays, auditActor?.PlayerUID ?? "system", auditAction);
+                candidate.Territory.Capture(beforeTerritory, nextTerritory, effectiveDay ?? api.World.Calendar.TotalDays, auditActor?.PlayerUID ?? "system", auditAction);
                 ValidateFactionData(candidate);
                 var external = CheckExternalChanges?.Invoke(candidate);
                 if (external != null && !external.Succeeded) return external;

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 using Vintagestory.API.Common;
 
 namespace FactionFramework;
@@ -37,52 +36,64 @@ public sealed partial class EconomyService
         return $"ledger {source.Id} ({source.OwnerKind}:{source.OwnerId})";
     }
 
-    internal void ReserveParcelPayment(Caller caller, string sourceId, CurrencyCost cost, string id, string parcelId, string kind, string recipientOwner = "unchanged")
+    internal EconomyWorldData PrepareParcelFee(Caller caller, ConditionalFee fee, string id, string recipientOwner)
     {
-        ParcelPaymentSource(caller, sourceId, cost);
-        var next = Data(); var source = next.Ledgers.Single(l => l.Id == sourceId);
+        if (fee.LedgerId is { } source) ParcelPaymentSource(caller, source, fee.Costs.Single());
+        var next = Data();
+        if (fee.LedgerId is { } ledger)
+            StageParcelReservation(next, caller, ledger, fee.Costs.Single(), id, fee.ReferenceId, fee.Kind, recipientOwner);
+        return next;
+    }
+
+    private EconomyParcelPayment StageParcelReservation(EconomyWorldData next, Caller caller, string sourceId, CurrencyCost cost,
+        string id, string parcelId, string kind, string recipientOwner)
+    {
+        var source = next.Ledgers.Single(l => l.Id == sourceId);
         if (next.ParcelPayments.Any(p => p.Id == id)) throw new InvalidOperationException("Parcel payment already exists; it was not repeated.");
         var intent = new EconomyParcelPayment { Id = id, LedgerId = sourceId, Actor = Actor(caller), ParcelId = parcelId,
             Kind = kind, RecipientOwner = recipientOwner, Cost = Copy(cost), Before = Copy(source.Currencies) };
         TakeValue(source, cost.CurrencyId, cost.BaseUnits); next.ParcelPayments.Add(intent);
-        Require(Commit(next, "parcel-payment-reserved", intent.Actor, new[] { sourceId }, JsonSerializer.Serialize(new { id, parcelId, kind, cost, recipientOwner })));
+        return intent;
     }
 
-    internal void ResolveParcelPayment(string id, ParcelService parcels)
+    internal void OpenSale(Caller caller, CurrencyCredit credit, string? source, string parcelRecipient)
     {
         Ready();
-        if (!currency.Journal.IsAvailable) throw new RecoveryRequiredException("Currency journal unavailable; parcel payment remains reserved.");
-        var next = Data(); var intent = next.ParcelPayments.Single(p => p.Id == id);
-        if (intent.State != "pending") return;
-        bool completed = parcels.HasCompletedPurchaseTransaction(id);
-        var journal = currency.Journal.Transactions.SingleOrDefault(t => t.Id == id);
-        if (journal != null && (journal.Kind != intent.Kind || journal.ActionId != id || journal.PayerUid != intent.Actor
-            || journal.ReferenceId != intent.ParcelId || journal.PaymentLedgerId != intent.LedgerId || JsonSerializer.Serialize(journal.Cost) != JsonSerializer.Serialize(intent.Cost)))
-            throw new RecoveryRequiredException("Parcel payment and journal disagree: " + id);
-        if (completed && (journal == null || journal.State == "rolledback")
-            || !completed && journal != null && journal.State != "rolledback")
-            throw new RecoveryRequiredException("Parcel payment outcome needs reconciliation: " + id);
-        var ledger = next.Ledgers.Single(l => l.Id == intent.LedgerId);
-        if (!completed) ledger.Currencies = Copy(intent.Before);
-        ValidateLoadedHoldings(next);
-        intent.Before.Clear(); intent.State = completed ? "complete" : "cancelled";
-        Require(Commit(next, "parcel-payment-" + intent.State, intent.Actor, new[] { ledger.Id }, $"Payment {id}; parcel {intent.ParcelId}."));
-    }
-
-    internal void CreditParcelSeller(CurrencyCredit credit, string payoutId)
-    {
-        Ready();
-        if (HasCommitted(payoutId))
-        {
-            var prior = Data().Transactions.Single(t => t.Id == payoutId);
-            if (prior.Operation != "parcel-sale-proceeds" || prior.Reason != credit.Id || prior.Actor != "server"
-                || prior.LedgerIds.Count != 1 || !Data().Ledgers.Any(l => prior.LedgerIds.Contains(l.Id) && l.OwnerKind == credit.RecipientKind && l.OwnerId == credit.RecipientUid)
-                || prior.Changes.Any(c => c.Currency != credit.CurrencyTag)
-                || prior.Changes.Aggregate(0L, (sum, c) => checked(sum + checked(c.After * c.UnitValue) - checked(c.Before * c.BeforeUnitValue))) != credit.BaseUnits)
-                throw new RecoveryRequiredException("Seller credit conflicts with an existing economy transaction.");
-            return;
-        }
+        if (source != null) ParcelPaymentSource(caller, source, new CurrencyCost { CurrencyId = credit.CurrencyTag, BaseUnits = credit.BaseUnits });
         var next = Data();
+        var reservation = source == null ? null : StageParcelReservation(next, caller, source,
+            new CurrencyCost { CurrencyId = credit.CurrencyTag, BaseUnits = credit.BaseUnits }, credit.Id, credit.ParcelId, "parcelsale", parcelRecipient);
+        Require(transactions.OpenSale(next, credit, reservation));
+    }
+
+    internal EconomyTransaction? FindSale(string id)
+        => factions.TransactionSnapshot(id) is { ParcelSale: not null } sale ? sale : null;
+
+    internal void RecoverSale(string id, ParcelService parcels)
+    {
+        Ready();
+        try { transactions.ReconcileSale(id, parcels, ValidateLoadedHoldings); }
+        catch (Exception ex)
+        {
+            RecordSaleFailure(id, ex.Message);
+            throw;
+        }
+    }
+
+    internal void RecordSaleFailure(string id, string message)
+    {
+        try { transactions.RecordConditionalFailure(id, message); }
+        catch (Exception ex) { api.Logger.Warning("[FactionFramework] Sale outcome update pending: " + ex.Message); }
+    }
+
+    internal void CreditParcelSeller(CurrencyCredit credit)
+    {
+        Ready();
+        transactions.DeliverSale(credit, next => ApplyParcelSellerCredit(next, credit));
+    }
+
+    private EconomyLedger ApplyParcelSellerCredit(EconomyWorldData next, CurrencyCredit credit)
+    {
         EconomyLedger target;
         if (credit.RecipientKind == "player") target = Personal(next, credit.RecipientUid);
         else
@@ -94,7 +105,7 @@ public sealed partial class EconomyService
             Movable(target);
         }
         GiveValue(target, credit.CurrencyTag, credit.BaseUnits);
-        Require(Commit(next, "parcel-sale-proceeds", "server", new[] { target.Id }, credit.Id, payoutId));
+        return target;
     }
 }
 
@@ -105,7 +116,7 @@ public sealed class ParcelPaymentService
     private readonly EconomyService? economy;
     private readonly HashSet<string> running = new();
     public ParcelPaymentService(CurrencyService currency, ParcelService parcels, EconomyService? economy = null)
-    { this.currency = currency; this.parcels = parcels; this.economy = economy; }
+    { this.currency = currency; this.parcels = parcels; this.economy = economy ?? currency.TransactionEconomy; }
 
     // Trailing options keep recipient ownership separate from the source of payment.
     internal static (string[] Arguments, string? Source) Options(string[] args)
@@ -117,24 +128,58 @@ public sealed class ParcelPaymentService
     internal string? Source(Caller caller, string? reference, CurrencyCost? cost)
         => reference == null ? null : (economy ?? throw new InvalidOperationException("Ledger payment service unavailable.")).ParcelPaymentSource(caller, reference, cost);
     internal string Describe(Caller caller, string? source) => source == null ? "carried inventory" : economy!.ParcelSourceDescription(caller, source);
+    internal FactionOperationResult? RecordedFee(string id, string actor, string kind) => economy?.RecordedFee(id, actor, kind);
+    internal FactionOperationResult? RecordedSale(string id, string buyer)
+    {
+        if (economy == null) return null;
+        var sale = economy.FindSale(id);
+        if (sale?.Actor != buyer) return null;
+        return sale.State switch
+        {
+            TransactionState.Posted => FactionOperationResult.Success("Seller ledger credited. Transaction: " + id),
+            TransactionState.Held => FactionOperationResult.Success("Ownership transferred. Seller proceeds held for delivery. Transaction: " + id),
+            TransactionState.Rejected => FactionOperationResult.Error(sale.Outcome + " Transaction: " + id),
+            _ => FactionOperationResult.RecoveryRequired("Sale pending reconciliation. Transaction: " + id)
+        };
+    }
     internal FactionOperationResult Execute(Caller caller, string? source, string id, string kind, string parcelId, CurrencyCost? cost,
         CurrencyInventoryPlan plan, Func<FactionOperationResult> transfer, CurrencyCredit? credit = null, string recipientOwner = "unchanged")
     {
         if (!running.Add(id)) return FactionOperationResult.Error("This parcel payment is already running.");
         try
         {
-            if (source != null) economy!.ReserveParcelPayment(caller, source, cost!, id, parcelId, kind, recipientOwner);
-            var result = currency.Journal.Execute(id, kind, id, caller.Player!, null, cost, plan, transfer, referenceId: parcelId, creditPlan: credit, paymentLedgerId: source);
-            if (source != null)
+            if (kind == "parcelsale")
             {
-                try { economy!.ResolveParcelPayment(id, parcels); }
+                if (economy == null) return FactionOperationResult.RecoveryRequired("Sale transaction service unavailable.");
+                string buyer = caller.Player!.PlayerUID;
+                if (credit == null || credit.Id != id || credit.ParcelId != parcelId || credit.BuyerUid != buyer
+                    || credit.CurrencyTag != cost?.CurrencyId || credit.BaseUnits != cost.BaseUnits)
+                    return FactionOperationResult.Error("Sale terms and payment request disagree.");
+                var prior = RecordedSale(id, buyer);
+                if (prior != null) return prior;
+                currency.Journal.EnsureReady(caller.Player!);
+                economy.OpenSale(caller, credit, source, recipientOwner);
+                var sale = currency.Journal.Execute(id, kind, id, caller.Player!, null, cost, plan, transfer,
+                    referenceId: parcelId, creditPlan: credit, paymentLedgerId: source, evidenceOnly: true);
+                try { economy.RecoverSale(id, parcels); }
                 catch (Exception ex)
                 {
-                    return result.Succeeded ? FactionOperationResult.Success(result.Message + "\nLedger payment reserved pending recovery: " + ex.Message)
-                        : FactionOperationResult.RecoveryRequired(result.Message + "\nLedger reservation needs review: " + ex.Message);
+                    return sale.Succeeded ? FactionOperationResult.Success(sale.Message + "\nSale settlement awaits recovery: " + ex.Message)
+                        : FactionOperationResult.RecoveryRequired(sale.Message + "\nSale funds await recovery: " + ex.Message);
                 }
+                return sale;
             }
-            return result;
+            if (kind is "parcelpurchase" or "wilderness" or "expansion")
+            {
+                if (economy == null) return FactionOperationResult.RecoveryRequired("Fee transaction service unavailable.");
+                var fee = new ConditionalFee(kind, parcelId, cost == null ? [] : [cost], source);
+                var prior = economy.RecordedFee(id, caller.Player!.PlayerUID, kind, parcelId);
+                if (prior != null) return prior;
+                var prepared = economy.PrepareParcelFee(caller, fee, id, recipientOwner);
+                return economy.ExecuteFee(caller.Player!, id, fee, $"Parcel {parcelId}; recipient {recipientOwner}.",
+                    plan, transfer, prepared, parcels);
+            }
+            return FactionOperationResult.Error("Unknown parcel payment operation.");
         }
         catch (Exception ex) { return RecoveryRequiredException.Contains(ex) ? FactionOperationResult.RecoveryRequired(ex.Message) : FactionOperationResult.Error(ex.Message); }
         finally { running.Remove(id); }
@@ -145,8 +190,11 @@ public sealed class ParcelPaymentService
         {
             if (economy == null || !currency.Journal.IsAvailable) throw new RecoveryRequiredException("Payment recovery is unavailable.");
             var errors = new List<string>();
-            foreach (var payment in economy.Data().ParcelPayments.Where(p => p.State == "pending" && !running.Contains(p.Id)))
-                try { economy.ResolveParcelPayment(payment.Id, parcels); } catch (Exception ex) { errors.Add(payment.Id + ": " + ex.Message); }
+            var data = economy.Data();
+            var sales = data.Transactions.Where(t => t.ParcelSale != null).ToDictionary(t => t.Id);
+            foreach (var sale in sales.Values.Where(t => t.State == TransactionState.Pending && !running.Contains(t.Id)))
+                try { economy.RecoverSale(sale.Id, parcels); } catch (Exception ex) { errors.Add(sale.Id + ": " + ex.Message); }
+            errors.AddRange(economy.RecoverFees(parcels));
             return errors.Count == 0 ? FactionOperationResult.Success("Parcel payment reservations reconciled.") : FactionOperationResult.RecoveryRequired(string.Join("\n", errors));
         }
         catch (Exception ex) { return FactionOperationResult.RecoveryRequired(ex.Message); }

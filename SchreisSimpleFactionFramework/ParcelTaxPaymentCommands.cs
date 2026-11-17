@@ -27,26 +27,7 @@ internal sealed class ParcelTaxPaymentCommands
         this.currency = currency;
     }
 
-    internal void Register()
-    {
-        var root = api.ChatCommands.First(c => c.Key == "parcel").Value;
-        root.BeginSubCommand("taxbills").WithDescription("View a parcel's issued tax bills and their payment status.")
-            .WithArgs(new FactionQuotedOptionsParser("parcel"))
-            .HandleWith(args => Text(Inspect(args.Caller, (string[])args[0]))).EndSubCommand();
-        root.BeginSubCommand("taxpay").WithDescription("Preview and confirm full payment of a selected parcel tax bill.")
-            .WithArgs(new FactionQuotedOptionsParser("parcel and bill, or confirmation"))
-            .HandleWith(args => Text(Pay(args.Caller, (string[])args[0]))).EndSubCommand();
-        var faction = api.ChatCommands.First(c => c.Key == "faction").Value;
-        faction.BeginSubCommand("membertaxbills").WithDescription("View your issued membership dues.")
-            .WithArgs(new FactionQuotedOptionsParser("optional faction"))
-            .HandleWith(args => Text(InspectMembership(args.Caller, (string[])args[0]))).EndSubCommand();
-        faction.BeginSubCommand("membertaxpay").WithDescription("Preview and confirm full payment of one of your membership bills.")
-            .WithArgs(new FactionQuotedOptionsParser("bill or confirmation"))
-            .HandleWith(args => Text(Pay(args.Caller, (string[])args[0], membership: true))).EndSubCommand();
-    }
 
-    private static TextCommandResult Text(FactionOperationResult result) => result.Succeeded
-        ? TextCommandResult.Success(NativeChatText.Escape(result.Message)) : TextCommandResult.Error(NativeChatText.Escape(result.Message));
 
     private void Authorize(Caller caller, ParcelRecord parcel, FactionPermission permission)
     {
@@ -103,7 +84,7 @@ internal sealed class ParcelTaxPaymentCommands
         return (parcel, bill);
     }
 
-    private FactionOperationResult InspectMembership(Caller caller, string[] args)
+    internal FactionOperationResult InspectMembership(Caller caller, string[] args)
     {
         try
         {
@@ -177,11 +158,11 @@ internal sealed class ParcelTaxPaymentCommands
                 var cost = new CurrencyCost { CurrencyId = quote.Bill.Currency, BaseUnits = quote.Bill.Amount };
                 if (currency.Prepare(inventory, player, cost).Paid != quote.CarriedValue)
                     throw new InvalidOperationException("Carried payment or change differs from the preview. Request a new preview.");
-                return currency.Journal.Execute(token, "economy", token, player, null, cost, inventory, () =>
+                return currency.Journal.Execute(token, "economy", quote.Bill.CycleId, player, null, cost, inventory, () =>
                 {
                     Revalidate();
                     return economy.PayTaxFromInventory(quote.Bill, player.PlayerUID, token);
-                }, referenceId: quote.Bill.CycleId);
+                }, referenceId: quote.Bill.CycleId, evidenceOnly: true);
             }
 
             var options = ParcelPaymentService.Options(args);

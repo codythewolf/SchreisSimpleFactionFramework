@@ -159,6 +159,8 @@ public sealed class InfluenceService : IDisposable
             var f = Faction(factionReference);
             foreach (string key in quotes.Where(q => q.Value.Expires <= now()).Select(q => q.Key).ToArray()) quotes.Remove(key);
             string kind = arguments.FirstOrDefault() ?? "";
+            if (arguments is ["confirm", var replay] && economy.RecordedFee(replay, actor, "influence", factionId: f.Id) is { } recorded)
+                return recorded;
             if (kind is "found" or "activate" or "disable" or "delete" or "relocate" or "confirm" or "upkeep")
                 if (parcels.TaxScheduler?.Synchronize() == false && (factions.TracksInfluenceUpkeep || parcels.HasActiveTaxPolicies))
                     throw new RecoveryRequiredException("Wait for scheduled SoI billing to finish before changing influence.");
@@ -315,8 +317,9 @@ public sealed class InfluenceService : IDisposable
         if (quote.Kind is not ("found" or "relocate")) return Commit(caller, quote, requirements);
         var player = caller.Player ?? throw new InvalidOperationException("This transaction needs its player inventory.");
         var inventory = Inventory(player, requirements, quote.Ledger);
-        return currency.Journal.Execute(quote.Id, "influence", quote.Id, player, null, null, inventory,
-            () => Commit(caller, quote, requirements), referenceId: quote.InfluenceId, paymentLedgerId: quote.Ledger, costs: requirements.Costs);
+        var fee = new ConditionalFee("influence", quote.InfluenceId, requirements.Costs.ToList(), quote.Ledger, quote.FactionId);
+        return economy.ExecuteFee(player, quote.Id, fee, $"SoI {quote.Kind}; faction {quote.FactionId}; area {quote.InfluenceId}.",
+            inventory, () => Commit(caller, quote, requirements));
     }
     private FactionOperationResult Commit(Caller caller, Quote quote, Requirements requirements)
     {
@@ -482,13 +485,11 @@ public sealed class InfluenceService : IDisposable
         t.Value.Influence?.Upkeep?.Currency == tag || (t.Value.Influence ?? InfluenceSettings.Defaults(t.Key)).Founding
         .Concat((t.Value.Influence ?? InfluenceSettings.Defaults(t.Key)).Relocation).Any(r => r.Type.Reference == tag && r.Type.Kind is InfluenceRuleKind.CurrencyCost or InfluenceRuleKind.LedgerBalance));
     public InfluenceWorldData Inspect(Caller caller) { if (!caller.HasPrivilege(Privilege.controlserver)) throw new InvalidOperationException("Server administrator privilege required."); return World().Influence; }
-    public void RegisterCommands()
+    internal void StartCommandSessions()
     {
-        api.ChatCommands.First(c => c.Key == "faction").Value.BeginSubCommand("soi").WithDescription("Manage faction influence, membership capacity and upkeep.")
-            .WithArgs(new FactionQuotedArgumentParser("faction", last: false), new FactionQuotedOptionsParser("operation"))
-            .HandleWith(args => { var r = Handle(args.Caller, (string)args[0], (string[])args[1]); return r.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(r.Message)) : TextCommandResult.Error(NativeChatText.Escape(r.Message)); }).EndSubCommand();
         api.Event.PlayerDisconnect += Disconnect;
     }
+
     private void Disconnect(IServerPlayer player) { quotes.Remove(player.PlayerUID); upkeepQuotes.Remove(player.PlayerUID); }
     public void Dispose() { api.Event.PlayerDisconnect -= Disconnect; quotes.Clear(); upkeepQuotes.Clear(); }
 }

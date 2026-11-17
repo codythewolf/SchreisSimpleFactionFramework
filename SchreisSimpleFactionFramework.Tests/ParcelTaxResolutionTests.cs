@@ -80,7 +80,12 @@ public sealed partial class InfluenceScenarios
         var final = economy.Data();
         Assert.All(final.TaxPayments, p => Assert.False(p.HasUndisbursedFunds));
         Assert.Equal(3, final.Transactions.Count(t => t.Operation == "tax-hold-resolved"));
-        Assert.Single(final.Transactions, t => t.Operation == "tax-inventory-refunded");
+        var refund = Assert.Single(final.Transactions, t => t.Operation == "tax-inventory-refunded");
+        var original = Assert.Single(final.Transactions, t => t.Id == refund.Tax!.FundingId);
+        Assert.Equal(TransactionState.Posted, original.State);
+        Assert.Equal(original.Tax!.BillId, refund.Tax!.BillId);
+        Assert.Contains(refund.Legs, leg => leg.Endpoint == "escrow:" + original.Id && leg.Delta < 0);
+        Assert.Contains(refund.Legs, leg => leg.Endpoint == "inventory:" + payer.Player.PlayerUID && leg.Delta > 0);
         var log = new ParcelTaxCreditorLog(World.Api, parcels, Mod.Factions, Mod.Currencies!);
         string incoming = log.Handle(As(governor), creditor, ["incoming"]).Message;
         Assert.Single(incoming.Split('\n'), line => line.Contains("Payment received"));

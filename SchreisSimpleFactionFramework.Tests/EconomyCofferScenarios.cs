@@ -50,7 +50,11 @@ public sealed partial class EconomyScenarios
         var request=Click(capture.Get(owner));Packet(be,owner,request);Assert.Equal(12,mouse.StackSize);Assert.Equal(5,Value(owner));
         Packet(be,owner,request);Assert.Equal(12,mouse.StackSize);Assert.Equal(5,Value(owner));
         Packet(be,owner,Click(capture.Get(owner),0,true));Assert.Equal(0,Value(owner));Assert.Contains(Slots(owner),s=>s.Itemstack?.Attributes.GetString("mint-note")=="cursor coin");
-        Assert.Contains(Currency.Journal.Transactions,t=>t.Kind=="economy"&&t.Slots.Any(s=>s.Inventory==mouse.Inventory.ClassName));
+        var deposit = Assert.Single(Data.Transactions, t => t.Operation == "coffer-deposit");
+        Assert.Equal(TransactionState.Posted, deposit.State);
+        Assert.Contains(deposit.Legs, leg => leg.Endpoint == "inventory:" + owner.Player.PlayerUID && leg.Delta == -5);
+        Assert.Equal(2, Data.Transactions.Count(t => t.Operation == "coffer-withdraw" && t.State == TransactionState.Posted));
+        Assert.Contains(Currency.Journal.Transactions,t=>t.Kind=="economy"&&t.EvidenceOnly&&t.Slots.Any(s=>s.Inventory==mouse.Inventory.ClassName));
         var tree=new TreeAttribute();be.ToTreeAttributes(tree);Assert.False(tree.HasAttribute("inventory"));Assert.DoesNotContain("Template",tree.ToJsonToken());
         Packet(be,owner,new(){Action="close",Session=capture.Get(owner).Session});Packet(be,admin,new(){Action="open"});Assert.False(capture.Get(admin).Close);NoEngineErrors();
     }

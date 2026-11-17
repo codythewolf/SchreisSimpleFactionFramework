@@ -142,20 +142,7 @@ public sealed class ParcelDocumentService
             return FactionOperationResult.Error("Document issuance rejected: " + ex.Message);
         }
     }
-    public void RegisterCommands()
-    {
-        var root = api.ChatCommands.First(c => c.Key == "parcel").Value;
-        root.BeginSubCommand("document").WithDescription("Issue a parcel reference copy or inspect a held copy.")
-            .WithArgs(new FactionQuotedOptionsParser("issue parcel / inspect"))
-            .HandleWith(a =>
-            {
-                var p = (string[])a[0];
-                var result = p.Length == 1 && p[0] == "inspect" ? Inspect(a.Caller)
-                    : p.Length == 2 && p[0] == "issue" ? Issue(a.Caller, p[1])
-                    : FactionOperationResult.Error("Use /parcel document issue <parcelNameOrId|@held> or /parcel document inspect.");
-                return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
-            }).EndSubCommand();
-    }
+
 }
 
 public sealed partial class ParcelService

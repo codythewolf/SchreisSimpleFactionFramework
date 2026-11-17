@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using System.Text.Json;
 using Atlas.XUnit;
 using FactionFramework;
+using Vintagestory.API.Common;
 using Vintagestory.Common;
 using Xunit;
 
@@ -86,6 +88,10 @@ public sealed partial class InfluenceScenarios
         Assert.Contains("11 coins base units", disclosed.Message);
         Good(administrator.Handle(Admin, ["confirm", Confirmation(disclosed, "/parcel owner confirm ")]));
         Assert.Equal(buyer.Player.PlayerUID, parcels.Find(parcelId).OwnerId);
+        Assert.True(parcels.TaxScheduler!.Synchronize());
+        var reassigned = Mod.Economy!.InspectRegister(Admin).Transactions.Single(t => t.Id == first.Id);
+        Assert.Equal(payer.Player.PlayerUID, reassigned.ChargeHistory![0].PayerId);
+        Assert.Equal(buyer.Player.PlayerUID, reassigned.ChargeHistory[^1].PayerId);
 
         parcels.Save();
         var scheduler = parcels.TaxScheduler!;
@@ -148,6 +154,69 @@ public sealed partial class InfluenceScenarios
         Assert.Equal(resumed, next.Cycles.Single(c => c.Id != interrupted.Id).OpenedDay);
         Assert.Empty(next.Obligations);
         NoEngineErrors();
+    }
+
+    [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
+    public async Task CatchUpSuspendsAtTheEarlierCutoffBeforeBillingLaterTerritory()
+    {
+        using var selection = new SelectedMarker();
+        var leader = await Ordinary("CatchupGovernor");
+        var resident = await Ordinary("CatchupResident");
+        const string name = "Catchup Town";
+        await Found(leader, "town", name);
+        string faction = Find(name)!.Id;
+        Configure(new() { Reach = 16, Founding = [] });
+        Place(leader);
+        Commit(leader, name, Preview(leader, name, "found"));
+        LandFees();
+        Currencies();
+        string incoming = ClaimSelection(resident, "Catchup Home", null);
+        Good(Mod.Wilderness!.Claim(As(resident), ["confirm", ClaimPreview(resident)]));
+        string outgoing = ClaimSelection(leader, "Catchup Estate", name, x: 90);
+        Good(Mod.Wilderness!.Claim(As(leader), ["confirm", ClaimPreview(leader)]));
+        var parcels = Mod.Parcels!;
+        var commands = new ParcelTaxCommands(World.Api, Mod.Factions!, parcels, Mod.Currencies!);
+        Good(commands.HandleMaintenance(Admin, ["draft", "coins", "10", "0"]));
+        Good(commands.HandleMaintenance(Admin, ["enable"]));
+        await leader.Say("/faction tax \"Catchup Town\" draft coins 10 0");
+        await leader.Say("/faction tax \"Catchup Town\" enable");
+
+        var calendar = Assert.IsType<GameCalendar>(World.Api.World.Calendar);
+        long opening = parcels.Snapshot().Taxes.ActivePolicies[faction].NextCutoff;
+        ApproachTaxBoundary(calendar, opening);
+        TickPastTaxBoundary(calendar, opening);
+        var initial = parcels.Snapshot().Taxes.Cycles;
+        var first = initial.Single(c => c.ParcelId == incoming);
+        Assert.Equal(first.DueDay, initial.Single(c => c.ParcelId == outgoing).DueDay);
+
+        ApproachTaxBoundary(calendar, first.DueDay);
+        bool interrupted = false;
+        using (new RegisterWriteFault((_, _) => { }, (key, bytes) =>
+        {
+            if (interrupted || key != "schreissimplefactions:factiondata") return;
+            var world = JsonSerializer.Deserialize<FactionWorldData>(bytes)!;
+            if (world.Economy.TaxCutoff?.Day != first.DueDay
+                || world.Economy.Transactions.LastOrDefault()?.Operation != "tax-collection-checked") return;
+            interrupted = true;
+            throw new IOException("Injected interruption during earlier cutoff settlement.");
+        }))
+            TickPastTaxBoundary(calendar, first.DueDay + calendar.DaysPerMonth);
+        Assert.True(interrupted);
+        Assert.Equal(first.DueDay, Mod.Economy!.InspectRegister(Admin).TaxCutoff?.Day);
+        Assert.True(parcels.TaxScheduler!.Synchronize());
+        var taxes = parcels.Snapshot().Taxes;
+        Assert.Single(taxes.Obligations, b => b.CycleId == first.Id);
+        Assert.DoesNotContain(taxes.Obligations, b => taxes.Cycles.Any(c => c.Id == b.CycleId
+            && c.ParcelId == incoming && c.CreditorId == faction && c.DueDay > first.DueDay));
+        Assert.All(Data.Records, r => Assert.False(r.Active));
+        Assert.Equal((double)first.DueDay, Assert.Single(Data.Operations, o => o.Kind == "financial-state").GameDays);
+        var economy = Mod.Economy!.InspectRegister(Admin);
+        var charge = Assert.Single(economy.Transactions, t => t.Id == first.Id);
+        Assert.Equal(TransactionState.Pending, charge.State);
+        Assert.Equal(10, Assert.Single(charge.ChargeHistory!).Amount);
+        Assert.Null(economy.TaxCutoff);
+        var error = Assert.Single(World.BootDiagnostics, entry => entry.Level is EnumLogType.Error or EnumLogType.Fatal);
+        Assert.Contains("Injected interruption during earlier cutoff settlement.", error.Message);
     }
 
     private static void ApproachTaxBoundary(GameCalendar calendar, long boundary)

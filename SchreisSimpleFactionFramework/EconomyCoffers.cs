@@ -56,7 +56,7 @@ public sealed partial class EconomyService
     private static string LinkBasis(EconomyCoffer link) => JsonSerializer.Serialize(link);
     internal EconomyCoffer Link(string id) => Data().Coffers.SingleOrDefault(c => c.Id == id && !c.Invalidated) ?? throw new InvalidOperationException("Coffer assignment is missing or invalidated.");
     private static Caller PlayerCaller(IPlayer player) => new() { Player = player, Type = EnumCallerType.Player };
-    private void LocalAccess(IPlayer player, BlockPos pos, EnumBlockAccessFlags access)
+    internal void LocalAccess(IPlayer player, BlockPos pos, EnumBlockAccessFlags access)
     {
         // 1.22.7 exposes the BlockPos range helper as a non-public default interface method.
         // Use that native check rather than inventing a different interaction distance; fail closed if it changes.
@@ -106,8 +106,8 @@ public sealed partial class EconomyService
                 if (r.Consume) plan.Deduct(player, s => s.Item?.Code.ToString() == r.ItemCode, r.Quantity); else plan.Reserve(player, s => s.Item?.Code.ToString() == r.ItemCode, r.Quantity);
             if (config.CofferCost != null) currency.Prepare(plan, player, config.CofferCost);
             plan.Insert(player, new ItemStack(block, 1), 1);
-            string id = Guid.NewGuid().ToString("N"); Require(currency.Journal.Execute(id, "economy", id, player, null, config.CofferCost, plan,
-                () => Commit(Data(), "coffer-acquired", Actor(caller), Array.Empty<string>(), "Unassigned block; consumed server acquisition requirements.", id), referenceId: "coffer-acquisition"));
+            Require(transactions.ExecuteInventory(Data(), "coffer-acquired", Actor(caller), [],
+                "Unassigned block; consumed server acquisition requirements.", player, plan, "coffer-acquisition", config.CofferCost));
         });
     }
     public FactionOperationResult BindCoffer(Caller caller, string reference, string tag, BlockPos pos)
@@ -126,18 +126,18 @@ public sealed partial class EconomyService
             if (!saved.Succeeded && !saved.RequiresRecovery) block.SetAssignment(""); Require(saved);
         });
     }
-    private EconomyCoffer ManagedLink(Caller caller, string reference, string tag)
+    internal EconomyCoffer ManagedLink(Caller caller, string reference, string tag)
     {
         var l = Resolve(caller, reference, EconomyRight.ManageCoffers, false);
         if (l.Dissolution != null) throw new InvalidOperationException("Ledger is reserved for dissolution.");
         return Data().Coffers.SingleOrDefault(c => c.LedgerId == l.Id && c.Currency == tag && !c.Invalidated) ?? throw new InvalidOperationException("No current Coffer reservation.");
     }
-    private FactionOperationResult PreviewInvalidation(Caller caller, EconomyCoffer link)
+    internal FactionOperationResult PreviewInvalidation(Caller caller, EconomyCoffer link)
     {
         string token = Guid.NewGuid().ToString("N"); cofferPreviews[Actor(caller)] = new(token, link.Id, LinkBasis(link), DateTimeOffset.UtcNow.AddSeconds(60));
         return FactionOperationResult.Success($"Invalidate Coffer {link.Id} | Ledger: {link.LedgerId} | Currency: {link.Currency}. Funds remain in the ledger. Old assigned items will no longer activate.\nConfirm within 60 seconds:\n/coffer confirm {token}");
     }
-    private FactionOperationResult ConfirmInvalidation(Caller caller, string token)
+    internal FactionOperationResult ConfirmInvalidation(Caller caller, string token)
     {
         return Attempt(() =>
         {
@@ -153,37 +153,12 @@ public sealed partial class EconomyService
             }
         });
     }
-    public void RegisterCofferCommands()
+    internal void StartCoffers()
     {
-        api.ChatCommands.Create("coffer").WithDescription("Acquire, assign, inspect and replace currency Coffers.").RequiresPrivilege(Privilege.chat)
-            .WithArgs(new FactionQuotedOptionsParser("operation")).HandleWith(args =>
-            {
-                try
-                {
-                    var p = (string[])args[0]; var caller = args.Caller; FactionOperationResult result;
-                    BlockEntityEconomyCoffer Look() => caller.Player?.CurrentBlockSelection is BlockSelection selection && api.World.BlockAccessor.GetBlockEntity(selection.Position) is BlockEntityEconomyCoffer be ? be : throw new InvalidOperationException("Look at a placed Coffer.");
-                    if (p.Length == 1 && p[0] == "create") result = AcquireCoffer(caller);
-                    else if (p.Length == 3 && p[0] == "bind") result = BindCoffer(caller, p[1], p[2], Look().Pos);
-                    else if (p.Length == 1 && p[0] == "info")
-                    {
-                        var be = Look(); LocalAccess(caller.Player!, be.Pos, EnumBlockAccessFlags.Use);
-                        if (string.IsNullOrEmpty(be.CofferId)) result = FactionOperationResult.Success("Unassigned Coffer.");
-                        else { var link = Link(be.CofferId); Resolve(caller, link.LedgerId, EconomyRight.View, false); result = FactionOperationResult.Success($"Coffer {link.Id} | Ledger: {link.LedgerId} | Currency: {link.Currency} | Placed: {link.X.HasValue}"); }
-                    }
-                    else if (p.Length == 1 && p[0] == "unbind")
-                    {
-                        var be = Look(); LocalAccess(caller.Player!, be.Pos, EnumBlockAccessFlags.BuildOrBreak); var link = Link(be.CofferId); ManagedLink(caller, link.LedgerId, link.Currency); result = PreviewInvalidation(caller, link);
-                    }
-                    else if (p.Length == 3 && p[0] == "invalidate") result = PreviewInvalidation(caller, ManagedLink(caller, p[1], p[2]));
-                    else if (p.Length == 2 && p[0] == "confirm") result = ConfirmInvalidation(caller, p[1]);
-                    else throw new InvalidOperationException("Use /coffer create; bind <ledger> <currency>; info; unbind; invalidate <ledger> <currency>; confirm <token>.");
-                    return result.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(result.Message)) : TextCommandResult.Error(NativeChatText.Escape(result.Message));
-                }
-                catch (Exception ex) { return TextCommandResult.Error(NativeChatText.Escape(ex.Message)); }
-            });
         cofferTick = api.Event.RegisterGameTickListener(_ => RefreshCoffers(), 250);
         Changed += RefreshCoffers;
     }
+
     private (EconomyCoffer Link, EconomyLedger Ledger) SessionAccess(IPlayer player, BlockPos pos, string id)
     {
         Ready(); LocalAccess(player, pos, EnumBlockAccessFlags.Use);
@@ -274,7 +249,7 @@ public sealed partial class EconomyService
             }
             group.Quantity -= quantity; h.Coins.RemoveAll(g => g.Quantity == 0);
         }
-        string id = Guid.NewGuid().ToString("N"); Require(currency.Journal.Execute(id, "economy", id, player, null, null, plan,
-            () => Commit(next, deposit ? "coffer-deposit" : "coffer-withdraw", player.PlayerUID, new[] { l.Id }, s.CofferId, id), referenceId: l.Id));
+        Require(transactions.ExecuteInventory(next, deposit ? "coffer-deposit" : "coffer-withdraw",
+            player.PlayerUID, [l.Id], s.CofferId, player, plan, l.Id));
     }
 }

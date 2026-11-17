@@ -63,7 +63,7 @@ public sealed class ParcelBoundaryScenarios : StabilityScenarioBase
         Assert.Equal(before.OwnerId,after.OwnerId);Assert.Equal(before.CreatedGameTotalDays,after.CreatedGameTotalDays);Assert.Equal(JsonSerializer.Serialize(before.OwnershipHistory),JsonSerializer.Serialize(after.OwnershipHistory));
         Assert.DoesNotContain(Slots(owner),s=>!s.Empty&&s.Itemstack.Item?.Code.ToString()=="game:ingot-copper");
         var txn=Assert.Single(Currency.Journal.Transactions);Assert.Equal("expansion",txn.Kind);Assert.Equal("committed",txn.State);Assert.True(Parcels.HasCompletedPurchaseTransaction(token));
-        Assert.False(Boundaries.Expand(c,["confirm",token]).Succeeded);Assert.Equal(1,Balance(owner));
+        Good(Boundaries.Expand(c,["confirm",token]));Assert.Equal(1,Balance(owner));
         string released=after.Subplots[^1].Id;token=Token(Boundaries.Release(c,[id,released]),"/parcel release confirm ");Good(Boundaries.Release(c,["confirm",token]));
         after=Parcels.Find(id);Assert.Equal(8,after.Area);Assert.Equal(1,Balance(owner));Assert.DoesNotContain(after.Subplots,s=>s.Id==released);Assert.Equal(2,after.BoundaryHistory.Count);
         Assert.True(Parcels.HasCompletedPurchaseTransaction(txn.Id));Assert.DoesNotContain(World.Api.World.Claims.Get(new BlockPos(105,60,100,0)),s=>s.Description==ParcelNativeProtection.Marker(id));

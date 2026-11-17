@@ -158,19 +158,20 @@ public sealed partial class EconomyService
     {
         try
         {
-            if (Data().TaxPayments.Any(p => p.Held && p.CreditorId == factionId))
+            var data = Data();
+            if (data.TaxPayments.Any(p => p.Held && p.CreditorId == factionId))
                 return FactionOperationResult.RecoveryRequired("Deliver the faction's held tax payments before dissolution.");
-            if (Data().ParcelPayments.Any(p => p.State == "pending" && Data().Ledgers.Any(l => l.Id == p.LedgerId && l.OwnerKind == "faction" && l.OwnerId == factionId)))
+            var l = data.Ledgers.FirstOrDefault(l => l.OwnerKind == "faction" && l.OwnerId == factionId && !l.Closed);
+            if (l != null && data.ParcelPayments.Any(p => p.State == "pending" && p.LedgerId == l.Id))
                 return FactionOperationResult.RecoveryRequired("Resolve the faction's reserved parcel payment before dissolution.");
             if (!initialized) throw new InvalidOperationException("Economy must load before faction dissolution.");
-            var l = Data().Ledgers.FirstOrDefault(l => l.OwnerKind == "faction" && l.OwnerId == factionId && !l.Closed);
             var bills = ReadDissolutionBills(factionId, l?.Dissolution?.TaxDisposition);
             if (l == null) return FactionOperationResult.Success("No stored faction funds.");
             Ready();
-            bool hasLinks = Data().Coffers.Any(c => !c.Invalidated && c.LedgerId == l.Id);
+            Movable(l, completingDissolution: true);
+            bool hasLinks = data.Coffers.Any(c => !c.Invalidated && c.LedgerId == l.Id);
             if (l.Dissolution == null)
             {
-                Movable(l);
                 if (!l.Currencies.Any(c => c.Coins.Count > 0) && !hasLinks && l.Disposal == EconomyDisposal.Server && l.Shares.Count == 0) return FactionOperationResult.Success("Empty default ledger may close.");
                 return FactionOperationResult.Error("Review fund disposal before removal: /ledger dissolve " + l.Id);
             }
@@ -204,10 +205,6 @@ public sealed partial class EconomyService
         if (l == null) return;
         Require(CheckRemoval(target.Id)); var plan = l.Dissolution ?? PlanDissolution(l);
         ApplyTaxDissolution(candidate.Economy, target.Id, plan);
-        var before = Copy(l);
-        Distribute(candidate.Economy, l, plan);
-        candidate.Economy.Revision = checked(candidate.Economy.Revision + 1);
-        var audit = new EconomyTransaction { Actor = plan.ApprovedBy, Operation = "faction-dissolved", Reason = JsonSerializer.Serialize(new { target.Id, target.Name, before.Disposal, before.Currencies, plan.Allocations, plan.TaxDisposition }), LedgerIds = candidate.Economy.Ledgers.Where(x => x.Id == l.Id || x.OwnerKind == "server" || plan.Allocations.Any(a => x.OwnerKind == "player" && x.OwnerId == a.PlayerUid)).Select(x => x.Id).ToList() };
-        candidate.Economy.Transactions.Add(audit); candidate.Economy.Validate();
+        transactions.PrepareDissolution(candidate.Economy, target, l, plan, Distribute);
     }
 }

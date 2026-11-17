@@ -26,27 +26,6 @@ internal sealed partial class ParcelTaxCreditorLog
         this.currency = currency;
     }
 
-    internal void Register(EconomyService economy)
-    {
-        var root = api.ChatCommands.First(c => c.Key == "faction").Value;
-        root.BeginSubCommand("taxlog")
-            .WithDescription("Read a faction's parcel tax receivables and incoming payments.")
-            .WithArgs(new FactionQuotedArgumentParser("faction", last: false), new FactionQuotedOptionsParser("scope and page"))
-            .HandleWith(args =>
-            {
-                var result = Handle(args.Caller, (string)args[0], (string[])args[1]);
-                string message = NativeChatText.Escape(result.Message);
-                return result.Succeeded ? TextCommandResult.Success(message) : TextCommandResult.Error(message);
-            }).EndSubCommand();
-        root.BeginSubCommand("taxforgive").WithDescription("Preview and confirm forgiveness of an unpaid parcel tax bill.")
-            .WithArgs(new FactionQuotedOptionsParser("bill and reason, or confirmation"))
-            .HandleWith(args =>
-            {
-                var result = Forgive(args.Caller, (string[])args[0], economy);
-                string message = NativeChatText.Escape(result.Message);
-                return result.Succeeded ? TextCommandResult.Success(message) : TextCommandResult.Error(message);
-            }).EndSubCommand();
-    }
 
     internal FactionOperationResult Handle(Caller caller, string reference, string[] options)
     {
@@ -94,7 +73,7 @@ internal sealed partial class ParcelTaxCreditorLog
             ? factions.InfluenceSnapshot().Influence.Upkeep.Cycles.ToDictionary(c => c.Id) : new Dictionary<string, InfluenceUpkeepCycle>();
         var issued = world.Taxes.Obligations.Select(b => b.CycleId).ToHashSet();
         var names = world.Parcels.ToDictionary(p => p.Id, p => p.Name);
-        var transactions = economy.Transactions.Select((tx, index) => (tx, index)).ToDictionary(e => e.tx.Id);
+        var transactions = economy.Transactions.ToDictionary(tx => tx.Id);
         string ParcelLabel(string parcelId) => names.TryGetValue(parcelId, out var parcelName)
             ? $"'{parcelName}' (ID={parcelId})" : $"parcel ID={parcelId}";
 
@@ -116,24 +95,25 @@ internal sealed partial class ParcelTaxCreditorLog
                 else if (cycles.TryGetValue(payment.CycleId, out var cycle)) Add(cycle, text, order);
                 else throw new RecoveryRequiredException("A creditor payment has no matching tax cycle.");
             }
-            var funding = transactions[payment.FundingId].tx;
+            var funding = transactions[payment.FundingId];
             string amount = Amount(payment.Currency, payment.Amount);
-            if (!incomingOnly && payment.FundingId != payment.DeliveryTransactionId)
+            if (!incomingOnly && (funding.Tax?.WasHeld ?? payment.FundingId != payment.DeliveryTransactionId))
                 AddPayment($"Funds held for delivery | {amount} | {Timestamp(funding.Utc)} | Funding ID={funding.Id}");
             if (!incomingOnly && payment.Resolution is { } resolution)
             {
-                var audit = transactions[resolution.TransactionId].tx;
+                var audit = transactions[resolution.TransactionId];
                 string outcome = resolution.Disposition == TaxPaymentDisposition.Treasury ? "Transferred to server treasury"
                     : payment.RefundPending ? "Refund approved, awaiting claim" : "Returned to original funding source";
                 AddPayment($"{outcome} | {amount} | {Timestamp(audit.Utc)} | Resolution ID={audit.Id}");
                 if (resolution.RefundTransactionId is string refundId)
-                    AddPayment($"Inventory refund claimed | {amount} | {Timestamp(transactions[refundId].tx.Utc)} | Transaction ID={refundId}");
+                    AddPayment($"Inventory refund claimed | {amount} | {Timestamp(transactions[refundId].Utc)} | Transaction ID={refundId}");
             }
             if (payment.DeliveryTransactionId != null)
             {
                 var delivery = transactions[payment.DeliveryTransactionId!];
-                AddPayment($"Payment received | {amount} | {Timestamp(delivery.tx.Utc)} | Transaction ID={delivery.tx.Id}",
-                    incomingOnly ? delivery.index : null);
+                string receivedUtc = delivery.Tax?.DeliveredUtc ?? delivery.Utc;
+                AddPayment($"Payment received | {amount} | {Timestamp(receivedUtc)} | Transaction ID={delivery.Id}",
+                    incomingOnly ? DateTimeOffset.Parse(receivedUtc, CultureInfo.InvariantCulture).UtcTicks : null);
             }
         }
 

@@ -3,7 +3,6 @@ using System.Text.Json;
 using Atlas.Api;
 using Atlas.XUnit;
 using FactionFramework;
-using HarmonyLib;
 using Vintagestory.API.Common;
 using Xunit;
 
@@ -145,27 +144,24 @@ public sealed class PromotionScenarios : StabilityScenarioBase
         await alice.Say("/faction promotion \"Town\" item game:gear-rusty 2 consume");
         await alice.Say("/faction promotion \"Town\" enabled true");
         await bob.GiveItem("game:gear-rusty", 5);
-        var method = World.Api.WorldManager.SaveGame.GetType().GetMethod("StoreData", new[] { typeof(string), typeof(byte[]) })!;
-        var harmony = new Harmony("factionframework.tests.promotion-storage-failure");
-        harmony.Patch(method, prefix: new HarmonyMethod(typeof(PromotionScenarios).GetMethod(nameof(RejectOneFactionSave))!));
-        try
+        bool rejected = false;
+        using (new RegisterWriteFault((key, _) =>
         {
-            failNextSave = 1;
+            if (rejected || key != "schreissimplefactions:factiondata") return;
+            rejected = true;
+            throw new IOException("Deliberate promotion test: faction storage unavailable.");
+        }, (_, _) => { }))
+        {
             Assert.Contains("Could not store faction data", await Reply(bob, "/faction submitpromotion \"Town\""));
             Assert.Equal("initiate", Rank(bob));
             Assert.Equal(5, Count(bob, "game:gear-rusty"));
         }
-        finally { failNextSave = 0; harmony.UnpatchAll(harmony.Id); }
+        Assert.True(rejected);
         await bob.Say("/faction submitpromotion \"Town\"");
         Assert.Equal("member", Rank(bob));
         Assert.Equal(3, Count(bob, "game:gear-rusty"));
-        // The deliberate StoreData failure is expected to produce one diagnostic error.
-    }
-    private static int failNextSave;
-    public static void RejectOneFactionSave(string __0)
-    {
-        if (__0 == "schreissimplefactions:factiondata" && Interlocked.Exchange(ref failNextSave, 0) == 1)
-            throw new IOException("Deliberate promotion test: faction storage unavailable.");
+        var error = Assert.Single(World.BootDiagnostics, entry => entry.Level is EnumLogType.Error or EnumLogType.Fatal);
+        Assert.Contains("Deliberate promotion test: faction storage unavailable.", error.Message);
     }
 
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]

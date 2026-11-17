@@ -73,7 +73,19 @@ public sealed partial class EconomyScenarios : StabilityScenarioBase
         Hold(lead,"game:gear-rusty",63);Good(Eco.Deposit(As(lead),"faction:Pot Town","coins"));var l=Ledger("faction",Find("Pot Town")!.Id);
         Good(Eco.ConfigureDisposal(As(lead),l.Id,["policy","Split"]));Good(Eco.ConfigureDisposal(As(lead),l.Id,["share","leader","25"]));Good(Eco.ConfigureDisposal(As(lead),l.Id,["share","officer","25"]));
         int start=lead.Client.ChatLines().Count();await lead.Say("/ledger dissolve "+l.Id);var confirm=lead.Client.ChatLines().Skip(start).SelectMany(s=>s.Split('\n')).Single(s=>s.StartsWith("/ledger dissolve ",StringComparison.Ordinal));await lead.Say(confirm);await World.Until(()=>Find("Pot Town")==null,timeoutTicks:2400);
-        Assert.True(Data.Ledgers.Single(x=>x.Id==l.Id).Closed);Assert.Equal(17,Value(lead));Assert.Equal(15,Value(officer));Assert.Equal(31,Value(member));Assert.Contains(Data.Transactions,t=>t.Operation=="faction-dissolved");
+        Assert.True(Data.Ledgers.Single(x=>x.Id==l.Id).Closed);Assert.Equal(17,Value(lead));Assert.Equal(15,Value(officer));Assert.Equal(31,Value(member));
+        var posting = Assert.Single(Data.Transactions, t => t.Operation == "faction-dissolved");
+        Assert.Equal(TransactionState.Posted, posting.State);
+        Assert.Equal(lead.Player.PlayerUID, posting.Actor);
+        Assert.Equal(4, posting.Legs.Count);
+        Assert.Contains(new TransactionLeg("ledger:" + l.Id, "coins", -63), posting.Legs);
+        Assert.Contains(new TransactionLeg("ledger:" + Ledger("player", lead.Player.PlayerUID).Id, "coins", 17), posting.Legs);
+        Assert.Contains(new TransactionLeg("ledger:" + Ledger("player", officer.Player.PlayerUID).Id, "coins", 15), posting.Legs);
+        Assert.Contains(new TransactionLeg("ledger:" + Ledger("player", member.Player.PlayerUID).Id, "coins", 31), posting.Legs);
+        var debit = Assert.Single(posting.Changes, c => c.LedgerId == l.Id);
+        Assert.Equal(63, debit.Before);
+        Assert.Equal(0, debit.After);
+        Assert.Equal(4, posting.LedgerIds.Count);
         int historyStart=member.Client.ChatLines().Count();await member.Say("/ledger history me");string history=string.Join("\n",member.Client.ChatLines().Skip(historyStart));
         Assert.Contains("Faction dissolution credit: 31 coins base units",history);Assert.DoesNotContain(officer.Player.PlayerUID,history);Assert.DoesNotContain("Template",history);NoEngineErrors();
     }

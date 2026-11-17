@@ -126,6 +126,9 @@ public sealed partial class FactionService
     internal bool TracksMembershipTaxClock => IsLoaded && factionData.MembershipTaxes.Tracking;
     internal bool HasMembershipTaxBills => IsLoaded && factionData.MembershipTaxes.Issued != 0;
     internal long MembershipTaxIssuance => IsLoaded ? factionData.MembershipTaxes.Issued : 0;
+    internal object? MembershipChargeVersion => IsLoaded ? factionData.MembershipTaxes : null;
+    internal long? NextMembershipTaxCutoff() => !TracksMembershipTaxClock ? null
+        : factionData.MembershipTaxes.Boundary(factionData.Factions.Where(f => f.RemovalPending).Select(f => f.Id).ToHashSet());
     internal MembershipTaxCycle[] UpcomingMembershipReminders(double day, int lead)
     {
         if (!TracksMembershipTaxClock) return Array.Empty<MembershipTaxCycle>();
@@ -172,7 +175,7 @@ public sealed partial class FactionService
     }
 
     internal bool ProcessMembershipTaxes(double day, int daysPerMonth, float hours, double? prior, bool nativeProgress,
-        ParcelTaxClockChange? clockChange, bool restarting)
+        ParcelTaxClockChange? clockChange, bool restarting, bool prepareOnly = false)
     {
         if (!TracksMembershipTaxClock) return true;
         var current = factionData.MembershipTaxes;
@@ -185,7 +188,7 @@ public sealed partial class FactionService
         double tolerance = restarting ? 1.0 / (hours * 3600) : 0;
         bool jump = before is double previous && Math.Abs(day - previous) > tolerance && (!nativeProgress || day < previous)
             && (day < previous || current.Boundary(pending) <= day);
-        if (!changedClock && !editedMonth && !jump && !(current.Boundary(pending) <= day)) return true;
+        if (!changedClock && !editedMonth && !jump && (prepareOnly || !(current.Boundary(pending) <= day))) return true;
         var candidate = factionData.Copy();
         var taxes = candidate.MembershipTaxes;
         if (changedClock)
@@ -198,12 +201,12 @@ public sealed partial class FactionService
             foreach (var (id, active) in taxes.Active.ToArray())
                 if (active.DaysPerMonth != daysPerMonth) taxes.Enable(id, active.Policy, day, daysPerMonth);
         var factions = candidate.Factions.ToDictionary(f => f.Id);
-        for (int i = 0; i < 64 && taxes.Boundary(pending) is long boundary && boundary <= day; i++)
+        for (int i = 0; !prepareOnly && i < 64 && taxes.Boundary(pending) is long boundary && boundary <= day; i++)
             taxes.ProcessBoundary(boundary, factions, pending);
         taxes.LastObservedDay = day;
         taxes.HoursPerDay = hours;
         RequireMembershipTaxSave(SaveAndActivate(candidate));
-        return !(taxes.Boundary(pending) <= day);
+        return prepareOnly || !(taxes.Boundary(pending) <= day);
     }
 
     private static void RequireMembershipTaxSave(FactionOperationResult result)

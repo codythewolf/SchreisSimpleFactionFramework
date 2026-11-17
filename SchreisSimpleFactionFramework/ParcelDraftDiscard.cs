@@ -34,36 +34,3 @@ public sealed partial class ParcelService
         catch (Exception error) { return MutationFailure("Draft discard rejected", error); }
     }
 }
-
-public sealed partial class ParcelCommands
-{
-    private sealed record DiscardQuote(string Token, string ParcelId, string Snapshot, DateTimeOffset Expires);
-    private readonly Dictionary<string, DiscardQuote> discards = new();
-    internal FactionOperationResult Discard(Caller caller, string[] p)
-    {
-        try
-        {
-            if (!caller.HasPrivilege(Privilege.controlserver)) throw new InvalidOperationException("Only server administrators may discard parcel drafts.");
-            string actor = caller.Player?.PlayerUID ?? "server";
-            foreach (string old in discards.Where(q => q.Value.Expires <= DateTimeOffset.UtcNow).Select(q => q.Key).ToArray()) discards.Remove(old);
-            if (p.Length == 2 && p[0] == "confirm")
-            {
-                if (!discards.TryGetValue(actor, out var quote) || quote.Token != p[1]) throw new InvalidOperationException("Draft discard preview missing, expired or belongs to another administrator.");
-                discards.Remove(actor);
-                var result = parcels.DiscardDraft(caller, quote.ParcelId, quote.Snapshot);
-                if (result.Succeeded)
-                {
-                    foreach (string key in workspaces.Where(w => w.Value.ParcelId == quote.ParcelId).Select(w => w.Key).ToArray()) workspaces.Remove(key);
-                    foreach (string key in discards.Where(q => q.Value.ParcelId == quote.ParcelId).Select(q => q.Key).ToArray()) discards.Remove(key);
-                }
-                return result;
-            }
-            if (p.Length != 1) throw new InvalidOperationException("Use /parcel discard <draftNameOrId>, then /parcel discard confirm <token>. Quote names containing spaces.");
-            var target = parcels.DraftDiscardTarget(caller, p[0]);
-            string token = Guid.NewGuid().ToString("N");
-            discards[actor] = new(token, target.Id, ParcelService.Fingerprint(target), DateTimeOffset.UtcNow.AddSeconds(60));
-            return FactionOperationResult.Success($"Discard EMPTY DRAFT '{target.Name}' (ID={target.Id}). This deletes the record without an archive or refund. No land will be released.\nConfirm within 60 seconds:\n/parcel discard confirm {token}");
-        }
-        catch (Exception error) { return FactionOperationResult.Error("Draft discard rejected: " + error.Message); }
-    }
-}

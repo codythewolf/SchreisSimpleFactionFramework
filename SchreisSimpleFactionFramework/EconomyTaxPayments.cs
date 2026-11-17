@@ -12,7 +12,8 @@ public sealed partial record EconomyTaxPayment(string CycleId, string? PayerLedg
     internal bool IsParcelCharge => !Membership && !Upkeep;
     public string? InventoryPayerUid { get; init; }
     public string? FundingTransactionId { get; init; }
-    internal string FundingId => FundingTransactionId ?? CycleId;
+    public string? ChargeTransactionId { get; init; }
+    internal string FundingId => ChargeTransactionId ?? FundingTransactionId ?? CycleId;
     public TaxPaymentResolution? Resolution { get; init; }
     internal bool Held => DeliveryTransactionId == null && Resolution == null;
 }
@@ -31,9 +32,15 @@ public sealed partial class EconomyWorldData
     {
         ValidateTaxRetries();
         ValidateTaxReceivableResolutions();
-        if (TaxPayments == null || LastTaxCollectionDay < 0 || TaxCollectionThroughOrder < 0 || MembershipTaxCollectionThroughOrder < 0)
+        if (TaxPayments == null || LastTaxCollectionDay < 0 || TaxCollectionThroughOrder < 0 || MembershipTaxCollectionThroughOrder < 0
+            || TaxCutoff is { } cutoff && (cutoff.Day < 0 || !double.IsFinite(cutoff.Through) || cutoff.Day > cutoff.Through))
             throw new InvalidOperationException("Invalid saved tax collection state.");
-        if (TaxPayments.Count == 0) return;
+        if (TaxPayments.Count == 0)
+        {
+            if (Transactions.Any(t => t.Tax != null))
+                throw new InvalidOperationException("A tax transaction is missing its bill payment record.");
+            return;
+        }
         var seen = new HashSet<string>();
         var fundingIds = new HashSet<string>();
         var deliveries = new HashSet<string>();
@@ -50,16 +57,19 @@ public sealed partial class EconomyWorldData
                 throw new InvalidOperationException("Invalid parcel tax payment evidence.");
 
             bool immediate = payment.DeliveryTransactionId == payment.FundingId;
+            if (funding.Tax != null)
+                TransactionService.ValidateTaxFunding(funding, payment);
             if (payment.PayerLedgerId is string payerId)
             {
                 long debit = immediate && payment.DestinationLedgerId == payerId ? 0 : -payment.Amount;
-                if (payment.InventoryPayerUid != null || payment.FundingTransactionId != null
+                if (payment.InventoryPayerUid != null || payment.FundingTransactionId != null || payment.ChargeTransactionId != null
                     || !ledgers.ContainsKey(payerId) || !funding.LedgerIds.Contains(payerId)
                     || TaxLedgerChange(funding, payerId, payment.Currency) != debit)
                     throw new InvalidOperationException("Tax funding does not match its ledger debit.");
             }
             else if (string.IsNullOrWhiteSpace(payment.InventoryPayerUid) || payment.InventoryPayerUid != funding.Actor
-                || payment.FundingTransactionId == null || payment.FundingId == payment.CycleId)
+                || !ParcelTaxData.IsId(payment.FundingTransactionId) || payment.FundingTransactionId == payment.CycleId
+                || payment.ChargeTransactionId != null && payment.ChargeTransactionId != payment.CycleId)
                 throw new InvalidOperationException("Invalid inventory funding evidence for parcel tax.");
             if (payment.Resolution != null)
             {
@@ -76,6 +86,8 @@ public sealed partial class EconomyWorldData
                 || TaxLedgerChange(delivery, destination.Id, payment.Currency) != (immediate && destination.Id == payment.PayerLedgerId ? 0 : payment.Amount))
                 throw new InvalidOperationException("Tax delivery does not match its creditor ledger credit.");
         }
+        if (Transactions.Any(t => t.Tax != null && !fundingIds.Contains(t.Id) && !deliveries.Contains(t.Id)))
+            throw new InvalidOperationException("A tax transaction is missing its bill payment record.");
     }
 
     private static long TaxLedgerChange(EconomyTransaction transaction, string ledger, string currency)
@@ -88,6 +100,7 @@ public sealed partial class EconomyService
     internal void ProcessTaxCollections(ParcelService parcels, long day, bool forceFactionTax = false)
     {
         Ready();
+        SynchronizeTaxCharges(parcels, day);
         var initial = Data();
         bool daily = initial.LastTaxCollectionDay == null || day > initial.LastTaxCollectionDay;
         long issued = parcels.TaxIssuanceCount;
@@ -139,7 +152,8 @@ public sealed partial class EconomyService
         var next = Data();
         var funded = next.TaxPayments.Select(p => p.CycleId).ToHashSet();
         // Only retain collection deferrals that survive the entire payment pass.
-        next.RecordTaxRetries(attempts.Where(a => a.Outcome == TaxRetryOutcome.CreditorLedgerUnavailable || !funded.Contains(a.Cycle)), day);
+        var heldCycles = next.TaxPayments.Where(p => p.Held).Select(p => p.CycleId).ToHashSet();
+        next.RecordTaxRetries(attempts.Where(a => heldCycles.Contains(a.Cycle) || !funded.Contains(a.Cycle)), day);
         next.TaxCollectionThroughOrder = Math.Max(issued, next.TaxCollectionThroughOrder);
         next.MembershipTaxCollectionThroughOrder = Math.Max(membershipIssued, next.MembershipTaxCollectionThroughOrder);
         if (daily) next.LastTaxCollectionDay = day;
@@ -177,6 +191,7 @@ public sealed partial class EconomyService
     {
         Ready();
         RequireTaxInventoryResolved(billId);
+        if (TaxParcels != null) SynchronizeTaxCharges(TaxParcels, (long)Math.Floor(api.World.Calendar.TotalDays));
     }
 
     internal void RequireTaxInventoryResolved(string billId)
@@ -204,7 +219,7 @@ public sealed partial class EconomyService
     {
         Ready();
         var journal = currency.Journal.Transactions.SingleOrDefault(t => t.Id == transactionId);
-        if (journal == null || journal.Kind != "economy" || journal.ActionId != transactionId || journal.State != "prepared"
+        if (journal == null || journal.Kind != "economy" || journal.ActionId != bill.CycleId || journal.State != "prepared"
             || journal.ReferenceId != bill.CycleId || journal.PayerUid != playerUid
             || journal.Cost?.CurrencyId != bill.Currency || journal.Cost.BaseUnits != bill.Amount)
             return FactionOperationResult.Error("Inventory payment does not match the prepared tax journal.");
@@ -214,8 +229,21 @@ public sealed partial class EconomyService
         {
             InventoryPayerUid = playerUid,
             Membership = bill.Membership,
-            FundingTransactionId = transactionId
+            FundingTransactionId = transactionId,
+            ChargeTransactionId = bill.CycleId
         }, playerUid);
+    }
+
+    internal bool HasTaxInventoryFunding(CurrencyTransaction receipt)
+    {
+        var data = Data();
+        var payment = data.TaxPayments.SingleOrDefault(p => p.FundingTransactionId == receipt.Id);
+        if (payment == null) return false;
+        if (payment.FundingId != receipt.ActionId || payment.CycleId != receipt.ReferenceId
+            || payment.InventoryPayerUid != receipt.PayerUid || payment.Currency != receipt.Cost?.CurrencyId
+            || payment.Amount != receipt.Cost.BaseUnits)
+            throw new RecoveryRequiredException("Tax funding disagrees with its inventory receipt.");
+        return true;
     }
 
     private FactionOperationResult FundTax(EconomyWorldData next, EconomyTaxPayment payment, string actor)
@@ -223,8 +251,7 @@ public sealed partial class EconomyService
         if (TryCreditTax(next, payment) is string destination)
             payment = payment with { DestinationLedgerId = destination, DeliveryTransactionId = payment.FundingId };
         next.TaxPayments.Add(payment);
-        var ledgers = new[] { payment.PayerLedgerId, payment.DestinationLedgerId }.OfType<string>();
-        var saved = Commit(next, "tax-collected", actor, ledgers, DescribeTaxPayment(payment), payment.FundingId);
+        var saved = transactions.FundTax(next, payment, actor, DescribeTaxPayment(payment));
         return saved.Succeeded ? FactionOperationResult.Success(payment.Held ? "Tax payment funded and held for delivery."
             : "Tax payment credited to the creditor ledger.") : saved;
     }
@@ -264,15 +291,20 @@ public sealed partial class EconomyService
             var next = Data();
             int index = next.TaxPayments.FindIndex(p => p.CycleId == payment.CycleId && p.Held);
             if (index < 0) continue;
+            try { RequireTaxFundingVerified(payment); }
+            catch (InvalidOperationException)
+            {
+                attempts.Add((payment.CycleId, payment.CreditorId, TaxRetryOutcome.InventoryRecoveryPending));
+                continue;
+            }
             if (TryCreditTax(next, payment) is not string destination)
             {
                 attempts.Add((payment.CycleId, payment.CreditorId, TaxRetryOutcome.CreditorLedgerUnavailable));
                 continue;
             }
-            string transaction = Guid.NewGuid().ToString("N");
-            var delivered = payment with { DestinationLedgerId = destination, DeliveryTransactionId = transaction };
+            var delivered = payment with { DestinationLedgerId = destination, DeliveryTransactionId = payment.FundingId };
             next.TaxPayments[index] = delivered;
-            Require(Commit(next, "tax-delivered", "server", [destination], DescribeTaxPayment(delivered), transaction));
+            transactions.DeliverTax(next, payment, destination);
         }
         return attempts;
     }

@@ -44,28 +44,43 @@ public sealed partial class ReviewBatchScenarios : StabilityScenarioBase
     // Controlled StoreData faults: before writing, after acceptance, and restoration rejected before writing.
     private sealed class StorageFault : IDisposable
     {
-        private readonly Harmony harmony = new("factionframework.reviewbatch.storage");
-        private static string key = "", needle = "";
-        private static bool before, rejectRestore;
-        private static int stage;
-        public StorageFault(ReviewBatchScenarios test, string target, bool beforeWrite = false, bool restorationFails = false, string candidateContains = "")
+        private readonly RegisterWriteFault fault;
+        private readonly string key;
+        private readonly string needle;
+        private readonly bool before;
+        private readonly bool rejectRestore;
+        private int stage;
+
+        public StorageFault(string target, bool beforeWrite = false, bool restorationFails = false, string candidateContains = "")
         {
-            key = target; needle = candidateContains; before = beforeWrite; rejectRestore = restorationFails; stage = 0;
-            var method = test.World.Api.WorldManager.SaveGame.GetType().GetMethod("StoreData", [typeof(string), typeof(byte[])])!;
-            harmony.Patch(method, prefix: new HarmonyMethod(typeof(StorageFault).GetMethod(nameof(Prefix))!), postfix: new HarmonyMethod(typeof(StorageFault).GetMethod(nameof(Postfix))!));
+            key = target;
+            needle = candidateContains;
+            before = beforeWrite;
+            rejectRestore = restorationFails;
+            fault = new RegisterWriteFault(Before, After);
         }
-        public static void Prefix(string __0, byte[] __1)
+
+        private void Before(string target, byte[] bytes)
         {
-            if (__0 != key) return;
+            if (target != key) return;
             if (rejectRestore && stage == 1) throw new IOException("Injected restoration rejection before write.");
-            if (before && stage == 0 && Encoding.UTF8.GetString(__1).Contains(needle, StringComparison.Ordinal)) { stage = 2; throw new IOException("Injected rejection before write."); }
+            if (before && stage == 0 && Encoding.UTF8.GetString(bytes).Contains(needle, StringComparison.Ordinal))
+            {
+                stage = 2;
+                throw new IOException("Injected rejection before write.");
+            }
         }
-        public static void Postfix(string __0, byte[] __1)
+
+        private void After(string target, byte[] bytes)
         {
-            if (__0 == key && stage == 0 && Encoding.UTF8.GetString(__1).Contains(needle, StringComparison.Ordinal))
-            { stage = 1; throw new IOException("Injected failure after accepting candidate."); }
+            if (target == key && stage == 0 && Encoding.UTF8.GetString(bytes).Contains(needle, StringComparison.Ordinal))
+            {
+                stage = 1;
+                throw new IOException("Injected failure after accepting candidate.");
+            }
         }
-        public void Dispose() { stage = 2; key = ""; harmony.UnpatchAll(harmony.Id); }
+
+        public void Dispose() => fault.Dispose();
     }
 
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
@@ -162,13 +177,13 @@ public sealed partial class ReviewBatchScenarios : StabilityScenarioBase
         var admin = await World.JoinPlayer("StoreAdmin");
         foreach (bool before in new[] { true, false })
         {
-            using (new StorageFault(this, ParcelService.DataKey, beforeWrite: before))
+            using (new StorageFault(ParcelService.DataKey, beforeWrite: before))
             { var r = Parcels.Create("Rejected Draft", 0, admin.Player.PlayerUID, out var record); Assert.False(r.Succeeded); Assert.False(r.RequiresRecovery); Assert.Null(record); }
             Assert.Empty(Parcels.Snapshot().Parcels); Parcels.Load(); Assert.Empty(Parcels.Snapshot().Parcels);
         }
         string id = Register("Store Land"); var offers = new ParcelPurchaseService(World.Api, Parcels, Mod.Factions!, Currency);
         Good(offers.Offer(As(admin), id, ["free"]));
-        using (new StorageFault(this, ParcelService.DataKey)) Assert.False(offers.Offer(As(admin), id, ["enable", "true"]).Succeeded);
+        using (new StorageFault(ParcelService.DataKey)) Assert.False(offers.Offer(As(admin), id, ["enable", "true"]).Succeeded);
         Assert.False(Parcels.Find(id).PurchaseOffer!.Enabled); Parcels.Load(); Assert.False(Parcels.Find(id).PurchaseOffer!.Enabled); Good(Parcels.ReconcileProtection()); NoEngineErrors();
     }
 
@@ -178,7 +193,7 @@ public sealed partial class ReviewBatchScenarios : StabilityScenarioBase
         var player = await Ordinary("WorldFault"); var original = World.Api.WorldManager.SaveGame.GetData(ParcelService.DataKey) ?? JsonSerializer.SerializeToUtf8Bytes(new ParcelWorldData());
         try
         {
-            using (new StorageFault(this, ParcelService.DataKey, restorationFails: true))
+            using (new StorageFault(ParcelService.DataKey, restorationFails: true))
             {
                 var result = Parcels.Create("Uncertain Draft", 0, player.Player.PlayerUID, out var record);
                 Assert.True(result.RequiresRecovery, result.Message); Assert.Null(record);
@@ -196,7 +211,7 @@ public sealed partial class ReviewBatchScenarios : StabilityScenarioBase
     {
         Coins(); Good(Currency.Edit(c => c.FoundingCosts["town"] = new() { CurrencyId = "coins", BaseUnits = 3 }));
         var player = await Ordinary("FoundStore"); await player.GiveItem("game:gear-rusty", 10);
-        using (new StorageFault(this, FactionKey, candidateContains: "Found Write Review"))
+        using (new StorageFault(FactionKey, candidateContains: "Found Write Review"))
         {
             await player.Say("/faction create town \"Found Write Review\"");
             await World.Until(() => Currency.Journal.Transactions.Any(t => t.Kind == "founding" && t.State == "rolledback"), timeoutTicks: 2400);
@@ -217,7 +232,7 @@ public sealed partial class ReviewBatchScenarios : StabilityScenarioBase
         byte[] original = World.Api.WorldManager.SaveGame.GetData(FactionKey) ?? JsonSerializer.SerializeToUtf8Bytes(new FactionWorldData { SchemaVersion = 6 });
         try
         {
-            using (new StorageFault(this, FactionKey, restorationFails: true, candidateContains: "Found Write Review"))
+            using (new StorageFault(FactionKey, restorationFails: true, candidateContains: "Found Write Review"))
             {
                 await player.Say("/faction create town \"Found Write Review\"");
                 await World.Until(() => Currency.Journal.Transactions.Any(t => t.Kind == "founding" && t.State == "review"), timeoutTicks: 2400);

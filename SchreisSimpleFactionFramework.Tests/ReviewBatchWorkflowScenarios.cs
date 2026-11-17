@@ -1,3 +1,4 @@
+using System.Reflection.Emit;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -81,13 +82,44 @@ public sealed partial class ReviewBatchScenarios
         }
     }
 
+    private static Harmony PatchInventoryApply()
+    {
+        var harmony = new Harmony("factionframework.reviewbatch.slotsetter");
+        harmony.Patch(AccessTools.Method(typeof(CurrencyInventoryPlan), nameof(CurrencyInventoryPlan.Apply)),
+            transpiler: new HarmonyMethod(typeof(ReviewBatchScenarios).GetMethod(nameof(InterceptSlotWrite))!));
+        return harmony;
+    }
+
+    public static IEnumerable<CodeInstruction> InterceptSlotWrite(IEnumerable<CodeInstruction> instructions)
+    {
+        var setter = AccessTools.PropertySetter(typeof(ItemSlot), nameof(ItemSlot.Itemstack));
+        var intercept = AccessTools.Method(typeof(ReviewBatchScenarios), nameof(AssignSlotWithFault));
+        int replaced = 0;
+        foreach (var instruction in instructions)
+        {
+            if (instruction.Calls(setter))
+            {
+                instruction.opcode = OpCodes.Call;
+                instruction.operand = intercept;
+                replaced++;
+            }
+            yield return instruction;
+        }
+        if (replaced != 1) throw new InvalidOperationException($"Expected one slot assignment, found {replaced}.");
+    }
+
+    public static void AssignSlotWithFault(ItemSlot slot, ItemStack? target)
+    {
+        BeforeSlotWrite(slot);
+        slot.Itemstack = target;
+        AfterSlotWrite(slot);
+    }
+
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
     public async Task PartialInventorySetterFailuresRestoreOnlyAttemptedKnownWrites()
     {
         var player = await Ordinary("PartialSlots"); var slots = Slots(player).ToArray();
-        var harmony = new Harmony("factionframework.reviewbatch.slotsetter");
-        harmony.Patch(typeof(ItemSlot).GetProperty(nameof(ItemSlot.Itemstack))!.SetMethod!,
-            prefix: new HarmonyMethod(typeof(ReviewBatchScenarios).GetMethod(nameof(BeforeSlotWrite))!), postfix: new HarmonyMethod(typeof(ReviewBatchScenarios).GetMethod(nameof(AfterSlotWrite))!));
+        var harmony = PatchInventoryApply();
         try
         {
             foreach (bool before in new[] { true, false })
@@ -170,7 +202,7 @@ public sealed partial class ReviewBatchScenarios
         var stored = Parcels.Snapshot(); string marker = Guid.NewGuid().ToString("N"); stored.CompletedPurchaseTransactionIds.Add(marker);
         World.Api.WorldManager.SaveGame.StoreData(ParcelService.DataKey, JsonSerializer.SerializeToUtf8Bytes(stored)); Parcels.Load();
         int start = admin.Client.ChatLines().Count(); await admin.Say($"/parcel discard {id}"); string confirm = ConfirmLine(admin, start, "/parcel discard confirm ");
-        using (new StorageFault(this, ParcelService.DataKey)) await admin.Say(confirm);
+        using (new StorageFault(ParcelService.DataKey)) await admin.Say(confirm);
         Assert.Equal(id, Parcels.Find(id).Id); Parcels.Load(); Assert.Equal(id, Parcels.Find(id).Id); Assert.True(Parcels.HasCompletedPurchaseTransaction(marker));
         start = admin.Client.ChatLines().Count(); await admin.Say($"/parcel discard {id}"); await admin.Say(ConfirmLine(admin, start, "/parcel discard confirm "));
         Assert.Empty(Parcels.Snapshot().Parcels); Assert.True(Parcels.HasCompletedPurchaseTransaction(marker)); NoEngineErrors();

@@ -91,7 +91,12 @@ public sealed partial class InfluenceScenarios
         Assert.False(delivered.Held);
         Assert.Equal(10, TaxTestBalance("faction", creditor, "coins"));
         Assert.Equal(0, TaxTestBalance("player", payer.Player.PlayerUID, "coins"));
-        Assert.Single(economy.InspectRegister(Admin).Transactions, tx => tx.Operation == "tax-delivered");
+        var posted = Assert.Single(economy.InspectRegister(Admin).Transactions, tx => tx.Id == (held.FundingTransactionId ?? held.CycleId));
+        Assert.Equal(TransactionState.Posted, posted.State);
+        Assert.True(posted.Tax!.WasHeld);
+        Assert.NotNull(posted.Tax.DeliveredUtc);
+        Assert.Equal(delivered.FundingTransactionId ?? delivered.CycleId, delivered.DeliveryTransactionId);
+        Assert.Equal(0, posted.Legs.Where(l => l.Endpoint.StartsWith("escrow:", StringComparison.Ordinal)).Sum(l => l.Delta));
 
         var third = parcels.Snapshot().Taxes.Cycles.Single(c => c.Terms.Currency == "credits");
         Hold(payer, "game:ingot-tin", 4);
@@ -125,7 +130,7 @@ public sealed partial class InfluenceScenarios
         Cross(third.DueDay + 2);
         var retried = economy.InspectRegister(Admin);
         Assert.All(retried.TaxPayments, payment => Assert.False(payment.Held));
-        Assert.Equal(2, retried.Transactions.Count(tx => tx.Operation == "tax-delivered"));
+        Assert.Equal(2, retried.Transactions.Count(tx => tx.Operation == "tax-collected" && tx.Tax is { WasHeld: true, DeliveredUtc: not null }));
         Assert.Equal(15, TaxTestBalance("faction", creditor, "coins"));
         Assert.Empty(parcels.PreviewTaxTransfer(parcelId, "player", payer.Player.PlayerUID).Bills);
 

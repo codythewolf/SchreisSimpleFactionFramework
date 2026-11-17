@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 using Vintagestory.API.Common;
 
 namespace FactionFramework;
@@ -22,7 +21,6 @@ public sealed partial class EconomyService
         var previous = next.Economy.Copy();
         var source = next.Economy.Ledgers.Single(l => l.Id == sourceId);
         foreach (var cost in costs) TakeValue(source, cost.CurrencyId, cost.BaseUnits);
-        next.Economy.Revision = checked(previous.Revision + 1);
-        AppendAudit(previous, next.Economy, "influence-payment", Actor(caller), new[] { sourceId }, JsonSerializer.Serialize(new { InfluenceId = reference, Costs = costs }), id);
+        TransactionService.PostInfluenceFee(previous, next.Economy, id, Actor(caller), sourceId, reference, costs);
     }
 }

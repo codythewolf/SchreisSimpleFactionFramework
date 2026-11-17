@@ -6,6 +6,7 @@ using Atlas.XUnit;
 using FactionFramework;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
+using Vintagestory.API.Server;
 using Xunit;
 
 namespace SchreisSimpleFactionFramework.Tests;
@@ -29,41 +30,154 @@ public sealed class ParcelSaleRestartSeed : IDisposable
 [TestCaseOrderer("SchreisSimpleFactionFramework.Tests.RestartStageOrderer","SchreisSimpleFactionFramework.Tests")]
 public sealed class ParcelSaleRestartScenarios : StabilityScenarioBase,IClassFixture<ParcelSaleRestartSeed>
 {
+    private const string FactionKey = "schreissimplefactions:factiondata";
+    private static string parcelId = "", saleId = "", sellerUid = "", buyerUid = "";
+    private FactionFrameworkModSystem Mod => World.Api.ModLoader.GetModSystem<FactionFrameworkModSystem>();
+    private ParcelService Parcels => Mod.Parcels!;
+    private CurrencyService Currency => Mod.Currencies!;
+    private EconomyService Economy => Mod.Economy!;
+    private static Caller Admin => new() { Type = EnumCallerType.Console, CallerPrivileges = [Privilege.controlserver] };
+    private static Caller CallerFor(ITestPlayer player) => new() { Player = player.Player, Type = EnumCallerType.Player };
+    private static void Good(FactionOperationResult result) => Assert.True(result.Succeeded, result.Message);
 
+    private static string Token(FactionOperationResult result, string prefix)
+    {
+        Good(result);
+        return result.Message.Split('\n').Single(line => line.StartsWith(prefix, StringComparison.Ordinal)).Split(' ')[^1];
+    }
 
-    private FactionFrameworkModSystem Mod=>World.Api.ModLoader.GetModSystem<FactionFrameworkModSystem>();private ParcelService Parcels=>Mod.Parcels!;private CurrencyService Currency=>Mod.Currencies!;
-    // Historical credits retain inventory delivery through actual server restarts.
-    private ParcelSaleService? legacySales;private object? saleApi;
-    private ParcelSaleService Sales {get{if(!ReferenceEquals(saleApi,World.Api)){saleApi=World.Api;legacySales=new(World.Api,Parcels,Mod.Factions!,Currency,Mod.Ledger!,legacyInventoryCredits:true);}return legacySales!;}}
-    private static string parcelId="",saleId="",payoutId="",orphanId="",sellerUid="",buyerUid="";
-    private static Caller CallerFor(ITestPlayer p)=>new(){Player=p.Player,Type=EnumCallerType.Player};
-    private static void Good(FactionOperationResult r)=>Assert.True(r.Succeeded,r.Message);
-    private static string Token(FactionOperationResult r,string prefix){Good(r);return r.Message.Split('\n').Single(s=>s.StartsWith(prefix,StringComparison.Ordinal)).Split(' ')[^1];}
-    private long Balance(ITestPlayer p)=>new[]{GlobalConstants.hotBarInvClassName,GlobalConstants.backpackInvClassName}.SelectMany(n=>p.Player.InventoryManager.GetOwnInventory(n)).Where(s=>s!=null&&s is not ItemSlotBackpack&&!s.Empty).Sum(s=>Currency.Resolve("coins").Items.Where(i=>CurrencyService.Matches(i,s.Itemstack!)).Sum(i=>(long)s.StackSize*i.BaseUnits!.Value));
-    private string JournalPath(string id)=>Path.Combine(World.Api.GetOrCreateDataPath("FactionFrameworkCurrency/"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(World.Api.WorldManager.SaveGame.SavegameIdentifier)))),id+".json");
-    private void Seed(){foreach(string part in new[]{"ModConfig","Playerdata","FactionFrameworkCurrency"}){string root=World.Api.GetOrCreateDataPath(part);foreach(string file in Directory.EnumerateFiles(root,"*.json",SearchOption.AllDirectories)){string target=Path.Combine(ParcelSaleRestartSeed.SeedPath,part,Path.GetRelativePath(root,file));Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(file,target,true);}}}
-    [AtlasScenario(TimeoutMs=180000)]
-    public async Task S01_OfflineSaleCreditOutlivesReleasedParcelAndPreparedFundingJournal()
+    private long Balance(ITestPlayer player) => new[] { GlobalConstants.hotBarInvClassName, GlobalConstants.backpackInvClassName }
+        .SelectMany(name => player.Player.InventoryManager.GetOwnInventory(name))
+        .Where(slot => slot != null && slot is not ItemSlotBackpack && !slot.Empty)
+        .Sum(slot => Currency.Resolve("coins").Items.Where(item => CurrencyService.Matches(item, slot.Itemstack!))
+            .Sum(item => (long)slot.StackSize * item.BaseUnits!.Value));
+
+    private long SellerBalance() => Economy.Data().Ledgers.Single(l => l.OwnerKind == "player" && l.OwnerId == sellerUid)
+        .Currencies.SingleOrDefault(c => c.Tag == "coins")?.Value ?? 0;
+
+    private void Seed()
     {
-        var admin=await World.JoinPlayer("SaleRestAdmin");var seller=await Ordinary("LedgerRestSeller");var buyer=await Ordinary("LedgerRestBuyer");sellerUid=seller.Player.PlayerUID;buyerUid=buyer.Player.PlayerUID;
-        Good(Currency.Edit(c=>c.Currencies["coins"]=new(){Enabled=true,DisplayName="Crowns",BaseUnitName="crown",BaseUnitPluralName="crowns",Items=[new(){Id="1",DisplayName="Copper",ItemCode="game:gear-rusty",BaseUnits=1},new(){Id="3",DisplayName="Gold",ItemCode="game:gear-temporal",BaseUnits=20}]}));
-        parcelId=Guid.NewGuid().ToString("N");Good(Parcels.Register(parcelId,"Sold Restart",0,[ParcelSubplot.Between(100,100,101,101)],"test-admin"));int start=admin.Client.ChatLines().Count();await admin.Say($"/parcel owner {parcelId} player LedgerRestSeller");await admin.Say(admin.Client.ChatLines().Skip(start).SelectMany(s=>s.Split('\n')).Single(s=>s.StartsWith("/parcel owner confirm ",StringComparison.Ordinal)));Good(Sales.List(CallerFor(seller),[parcelId,"coins","14"]));await Disconnect(seller);await buyer.GiveItem("game:gear-temporal",1);
-        string quote=Token(Sales.Buy(CallerFor(buyer),[parcelId]),"/parcel buy confirm ");Good(Sales.Buy(CallerFor(buyer),["confirm",quote]));Assert.Equal(6,Balance(buyer));var credit=Assert.Single(Parcels.Credits());saleId=credit.Id;Assert.Equal("pending",credit.PayoutState);
-        string release=Token(Mod.Boundaries!.ReleaseAll(CallerFor(buyer),[parcelId]),"/parcel releaseall confirm ");Good(Mod.Boundaries.ReleaseAll(CallerFor(buyer),["confirm",release]));Assert.Empty(Parcels.Snapshot().Parcels);Assert.True(Parcels.HasCompletedLedgerAction("parcelsale",saleId,parcelId));
-        var prepared=JsonSerializer.Deserialize<CurrencyTransaction>(JsonSerializer.Serialize(Assert.Single(Currency.Journal.Transactions)))!;prepared.State="prepared";File.WriteAllText(JournalPath(saleId),JsonSerializer.Serialize(prepared));await Disconnect(admin,buyer);await FlushNativeFiles();Seed();NoEngineErrors();
+        foreach (string part in new[] { "ModConfig", "Playerdata", "FactionFrameworkCurrency" })
+        {
+            string root = World.Api.GetOrCreateDataPath(part);
+            foreach (string file in Directory.EnumerateFiles(root, "*.json", SearchOption.AllDirectories))
+            {
+                string target = Path.Combine(ParcelSaleRestartSeed.SeedPath, part, Path.GetRelativePath(root, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target, true);
+            }
+        }
     }
-    [AtlasScenario(RestartWorld=true,TimeoutMs=180000)]
-    public async Task S02_SellerCollectsBeforeBuyerRejoinsThenSimulateInterruptedPayoutAndSale()
+
+    [AtlasScenario(TimeoutMs = 180000)]
+    public async Task S01_SaveOwnershipWhileSellerSettlementIsInterrupted()
     {
-        Assert.Empty(Parcels.Snapshot().Parcels);Assert.Equal("prepared",Assert.Single(Currency.Journal.Transactions).State);var seller=await Ordinary("LedgerRestSeller");Assert.Equal(sellerUid,seller.Player.PlayerUID);Assert.Equal(14,Balance(seller));var credit=Assert.Single(Parcels.Credits());Assert.Equal("paid",credit.PayoutState);payoutId=credit.PayoutId!;Assert.Equal("committed",Currency.Journal.Transactions.Single(t=>t.Id==saleId).State);
-        var payout=Currency.Journal.Transactions.Single(t=>t.Id==payoutId);var staged=JsonSerializer.Deserialize<CurrencyTransaction>(JsonSerializer.Serialize(payout))!;staged.State="prepared";File.WriteAllText(JournalPath(payoutId),JsonSerializer.Serialize(staged));
-        foreach(var slot in payout.Slots){var native=seller.Player.InventoryManager.GetOwnInventory(slot.Inventory)![slot.Index]!;native.Itemstack=CurrencyInventoryPlan.Decode(slot.Before,World.Api.World);native.MarkDirty();}seller.Player.Entity.Attributes.SetLong(CurrencyJournal.ReceiptKey,payout.PreviousReceipts[sellerUid]);Assert.Equal(0,Balance(seller));
-        var buyer=await Ordinary("LedgerRestBuyer");Assert.Equal(6,Balance(buyer));var plan=new CurrencyInventoryPlan(World.Api.World);Currency.Prepare(plan,buyer.Player,new(){CurrencyId="coins",BaseUnits=1});orphanId=Guid.NewGuid().ToString("N");var orphan=new CurrencyTransaction{Id=orphanId,ActionId=orphanId,ReferenceId=parcelId,Sequence=payout.Sequence+1,Kind="parcelsale",PayerUid=buyerUid,Cost=new(){CurrencyId="coins",BaseUnits=1},State="prepared",CreatedUtc=DateTimeOffset.UtcNow.ToString("O"),CatalogueSnapshot=Currency.Fingerprint,Slots=plan.Records(),PreviousReceipts=new(){[buyerUid]=buyer.Player.Entity.Attributes.GetLong(CurrencyJournal.ReceiptKey)}};File.WriteAllText(JournalPath(orphanId),JsonSerializer.Serialize(orphan));plan.Apply();plan.Notify(World.Api);Assert.Equal(5,Balance(buyer));
-        await Disconnect(seller,buyer);await FlushNativeFiles();Seed();NoEngineErrors();
+        var admin = await World.JoinPlayer("SaleRestAdmin");
+        var seller = await Ordinary("LedgerRestSeller");
+        var buyer = await Ordinary("LedgerRestBuyer");
+        sellerUid = seller.Player.PlayerUID;
+        buyerUid = buyer.Player.PlayerUID;
+        Good(Currency.Edit(c => c.Currencies["coins"] = new()
+        {
+            Enabled = true, DisplayName = "Crowns", Items =
+            [
+                new() { Id = "1", DisplayName = "Copper", ItemCode = "game:gear-rusty", BaseUnits = 1 },
+                new() { Id = "3", DisplayName = "Gold", ItemCode = "game:gear-temporal", BaseUnits = 20 }
+            ]
+        }));
+        parcelId = Guid.NewGuid().ToString("N");
+        Good(Parcels.Register(parcelId, "Sold Restart", 0, [ParcelSubplot.Between(100, 100, 101, 101)], "test-admin"));
+        var assign = new ParcelAdministratorTransferService(World.Api, Parcels, Mod.Factions!);
+        string owner = Token(assign.Handle(Admin, [parcelId, "player", sellerUid]), "/parcel owner confirm ");
+        Good(assign.Handle(Admin, ["confirm", owner]));
+        Good(Mod.Sales!.List(CallerFor(seller), [parcelId, "coins", "14"]));
+        Good(Economy.Freeze(Admin, "player:" + sellerUid, true, "Hold seller proceeds during restart fixture"));
+        await Disconnect(seller);
+        await buyer.GiveItem("game:gear-temporal", 1);
+
+        saleId = Token(Mod.Sales.Buy(CallerFor(buyer), [parcelId]), "/parcel buy confirm ");
+        EconomyTransaction? pending = null;
+        using (new RegisterWriteFault((_, _) => { }, (key, bytes) =>
+        {
+            if (key != FactionKey || pending != null) return;
+            pending = JsonSerializer.Deserialize<FactionWorldData>(bytes)!.Economy.Transactions
+                .SingleOrDefault(t => t.Id == saleId && t.State == TransactionState.Pending);
+        }))
+        {
+            Good(Mod.Sales.Buy(CallerFor(buyer), ["confirm", saleId]));
+        }
+        Assert.NotNull(pending);
+        Assert.Equal(TransactionState.Held, Economy.FindSale(saleId)!.State);
+        Assert.Equal(6, Balance(buyer));
+        Assert.Equal(0, SellerBalance());
+        Assert.Equal(buyerUid, Parcels.Find(parcelId).OwnerId);
+        string release = Token(Mod.Boundaries!.ReleaseAll(CallerFor(buyer), [parcelId]), "/parcel releaseall confirm ");
+        Good(Mod.Boundaries.ReleaseAll(CallerFor(buyer), ["confirm", release]));
+        Assert.True(Parcels.HasCompletedSale(saleId, parcelId));
+
+        await Disconnect(admin, buyer);
+        await FlushNativeFiles();
+        Good(Economy.Freeze(Admin, "player:" + sellerUid, false, "Allow seller settlement on restart"));
+        // Retain the committed parcel and buyer evidence, with the transaction at its pre-settlement checkpoint.
+        var save = World.Api.WorldManager.SaveGame;
+        var world = JsonSerializer.Deserialize<FactionWorldData>(save.GetData(FactionKey))!;
+        world.Economy.Transactions[world.Economy.Transactions.FindIndex(t => t.Id == saleId)] = pending;
+        save.StoreData(FactionKey, JsonSerializer.SerializeToUtf8Bytes(world));
+        Mod.Factions!.Load();
+        var receipt = Assert.Single(Currency.Journal.Transactions);
+        receipt.State = "prepared";
+        string folder = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(save.SavegameIdentifier)));
+        File.WriteAllText(Path.Combine(World.Api.GetOrCreateDataPath("FactionFrameworkCurrency/" + folder), saleId + ".json"),
+            JsonSerializer.Serialize(receipt));
+        Seed();
+        NoEngineErrors();
     }
-    [AtlasScenario(RestartWorld=true,TimeoutMs=180000)]
-    public async Task S03_PayoutReplaysOnceAndUncommittedSaleRefundsWithoutCreatingCredit()
+
+    [AtlasScenario(RestartWorld = true, TimeoutMs = 180000)]
+    public async Task S02_RestartCompletesPendingSaleWhileBothPlayersAreOffline()
     {
-        var seller=await Ordinary("LedgerRestSeller");var buyer=await Ordinary("LedgerRestBuyer");Assert.Equal(14,Balance(seller));Assert.Equal(6,Balance(buyer));Assert.Equal("committed",Currency.Journal.Transactions.Single(t=>t.Id==payoutId).State);Assert.Equal("rolledback",Currency.Journal.Transactions.Single(t=>t.Id==orphanId).State);Assert.Equal("paid",Assert.Single(Parcels.Credits()).PayoutState);Assert.Equal(payoutId,Assert.Single(Parcels.Credits()).PayoutId);Good(Mod.Ledger!.Collect(seller.Player));Assert.Equal(14,Balance(seller));Assert.Equal(3,Currency.Journal.Transactions.Count);Assert.False(Parcels.HasCompletedPurchaseTransaction(orphanId));Assert.Empty(Parcels.Snapshot().Parcels);Assert.Empty(World.Api.World.Claims.All);NoEngineErrors();
+        Assert.Empty(World.Api.World.AllOnlinePlayers);
+        Assert.Empty(Parcels.Snapshot().Parcels);
+        Assert.Equal(TransactionState.Pending, Economy.FindSale(saleId)!.State);
+        Assert.Equal(0, SellerBalance());
+        Good(Mod.ParcelPayments!.Recover());
+        Mod.Ledger!.ReconcileLedgerCredits();
+        AssertPaidOnce();
+
+        var buyer = await Ordinary("LedgerRestBuyer");
+        Assert.Equal(buyerUid, buyer.Player.PlayerUID);
+        Assert.Equal(6, Balance(buyer));
+        Good(Mod.Sales!.Buy(CallerFor(buyer), ["confirm", saleId]));
+        AssertPaidOnce();
+        await Disconnect(buyer);
+        await FlushNativeFiles();
+        Seed();
+        NoEngineErrors();
+    }
+
+    [AtlasScenario(RestartWorld = true, TimeoutMs = 180000)]
+    public async Task S03_SettledSaleDoesNotPayAgainAfterAnotherRestart()
+    {
+        var seller = await Ordinary("LedgerRestSeller");
+        Assert.Equal(sellerUid, seller.Player.PlayerUID);
+        Assert.Equal(0, Balance(seller));
+        Mod.Ledger!.ReconcileLedgerCredits();
+        AssertPaidOnce();
+        Assert.Empty(Parcels.Snapshot().Parcels);
+        Assert.Empty(World.Api.World.Claims.All);
+        NoEngineErrors();
+    }
+
+    private void AssertPaidOnce()
+    {
+        Assert.Equal(14, SellerBalance());
+        var credit = Assert.Single(Parcels.Credits());
+        Assert.Equal("paid", credit.PayoutState);
+        Assert.Equal(saleId, credit.Id);
+        var sale = Assert.Single(Economy.Data().Transactions, t => t.Operation == "parcelsale");
+        Assert.Equal(TransactionState.Posted, sale.State);
+        Assert.Equal(4, sale.Legs.Count);
+        Assert.Equal(0, sale.Legs.Sum(l => l.Delta));
+        Assert.Equal("committed", Assert.Single(Currency.Journal.Transactions).State);
     }
 }

@@ -23,11 +23,16 @@ public sealed class ParcelPaymentTests
         var node=JsonSerializer.SerializeToNode(Reserved().ParcelPayments.Single())!;node.AsObject().Remove("Before");Assert.Throws<JsonException>(()=>JsonSerializer.Deserialize<EconomyParcelPayment>(node.ToJsonString()));
     }
     [Fact]
-    public void LegacyCreditDefaultsToInventoryAndFactionCreditsRequireLedgerDelivery()
+    public void AllParcelCreditsRequireExplicitLedgerDeliveryInSavedData()
     {
         var definition=new CurrencyDefinition{Enabled=true,DisplayName="Coins",Items=[new(){Id="1",DisplayName="Copper",ItemCode="game:gear-rusty",BaseUnits=1}]};
         var credit=new CurrencyCredit{Id=Guid.NewGuid().ToString("N"),ParcelId=Guid.NewGuid().ToString("N"),ListingId=Guid.NewGuid().ToString("N"),BuyerUid="buyer",RecipientUid="seller",CurrencyTag="coins",BaseUnits=6,CurrencySnapshot=JsonSerializer.Serialize(definition),CreatedUtc=DateTimeOffset.UtcNow.ToString("O")};
-        var node=JsonSerializer.SerializeToNode(credit)!;node.AsObject().Remove("Delivery");node.AsObject().Remove("RecipientKind");credit=JsonSerializer.Deserialize<CurrencyCredit>(node.ToJsonString())!;credit.Validate();Assert.Equal("inventory",credit.Delivery);Assert.Equal("player",credit.RecipientKind);
+        credit.Validate();
+        var node = JsonSerializer.SerializeToNode(credit)!;
+        node.AsObject().Remove("Delivery");
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<CurrencyCredit>(node.ToJsonString()));
+        credit.Delivery = "inventory";
+        Assert.Throws<InvalidOperationException>(credit.Validate);
         credit.RecipientKind="faction";credit.RecipientUid=Guid.NewGuid().ToString("N");Assert.Throws<InvalidOperationException>(credit.Validate);credit.Delivery="ledger";credit.Validate();
     }
 }

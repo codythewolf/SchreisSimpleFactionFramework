@@ -118,7 +118,9 @@ public sealed class ParcelPurchaseService
             foreach (string expired in quotes.Where(q => q.Value.Expires <= now()).Select(q => q.Key).ToArray()) quotes.Remove(expired);
             if (p.Length == 2 && p[0] == "confirm")
             {
-                if (!quotes.TryGetValue(p[1], out var quote) || quote.PayerUid != player.PlayerUID) throw new InvalidOperationException("Purchase preview missing, expired or belongs to another player.");
+                if (!quotes.TryGetValue(p[1], out var quote))
+                    return Payments.RecordedFee(p[1], player.PlayerUID, "parcelpurchase") ?? FactionOperationResult.Error("Purchase preview missing or expired.");
+                if (quote.PayerUid != player.PlayerUID) throw new InvalidOperationException("Purchase preview belongs to another player.");
                 quotes.Remove(p[1]);
                 var parcel = parcels.Find(quote.ParcelId); var recipient = Recipient(caller, quote.OwnerKind, quote.OwnerId);
                 if (ParcelService.Fingerprint(parcel) != quote.ParcelSnapshot || currency.Fingerprint != quote.CatalogueSnapshot

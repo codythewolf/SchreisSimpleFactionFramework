@@ -84,51 +84,6 @@ public sealed class ParcelTaxCommands
         this.currency = currency;
     }
 
-    public void Register()
-    {
-        api.ChatCommands.First(c => c.Key == "faction").Value.BeginSubCommand("tax")
-            .WithDescription("Configure scheduled parcel taxes and estimate charges.")
-            .WithArgs(new FactionQuotedArgumentParser("faction", last: false), new FactionQuotedOptionsParser("operation"))
-            .HandleWith(args =>
-            {
-                var result = Handle(args.Caller, (string)args[0], (string[])args[1]);
-                string message = NativeChatText.Escape(result.Message);
-                return result.Succeeded ? TextCommandResult.Success(message) : TextCommandResult.Error(message);
-            }).EndSubCommand();
-
-        api.ChatCommands.First(c => c.Key == "parcel").Value.BeginSubCommand("taxnotice")
-            .WithDescription("View or set the server-wide lead time for parcel tax reminders.")
-            .RequiresPrivilege(Privilege.controlserver)
-            .WithArgs(new FactionQuotedOptionsParser("optional in-game days"))
-            .HandleWith(args =>
-            {
-                try
-                {
-                    var values = (string[])args[0];
-                    if (values.Length != 0)
-                    {
-                        if (values.Length != 1 || !int.TryParse(values[0], NumberStyles.None, CultureInfo.InvariantCulture, out int days))
-                            return TextCommandResult.Error("Use /parcel taxnotice [nonnegative whole in-game days].");
-                        parcels.SetTaxReminderLeadDays(days);
-                    }
-                    int lead = parcels.TaxReminderLeadDays;
-                    return TextCommandResult.Success(lead == 0 ? "Upcoming parcel tax reminders are disabled."
-                        : $"Parcel tax reminders begin {lead} in-game day(s) before a bill is due.");
-                }
-                catch (Exception ex) { return TextCommandResult.Error(NativeChatText.Escape(ex.Message)); }
-            }).EndSubCommand();
-
-        api.ChatCommands.First(c => c.Key == "parcel").Value.BeginSubCommand("maintenance")
-            .WithDescription("Configure global maintenance for parcels outside active territorial taxation.")
-            .RequiresPrivilege(Privilege.controlserver)
-            .WithArgs(new FactionQuotedOptionsParser("operation"))
-            .HandleWith(args =>
-            {
-                var result = HandleMaintenance(args.Caller, (string[])args[0]);
-                string message = NativeChatText.Escape(result.Message);
-                return result.Succeeded ? TextCommandResult.Success(message) : TextCommandResult.Error(message);
-            }).EndSubCommand();
-    }
 
     internal FactionOperationResult HandleMaintenance(Caller caller, string[] args)
     {

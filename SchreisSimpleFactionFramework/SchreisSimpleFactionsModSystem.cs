@@ -15,7 +15,7 @@ namespace FactionFramework
         private FactionPromotionListener? promotionListener;
         private FactionNativeGroupCommandGuard? nativeGroupCommandGuard;
         private CurrencyService? currency;
-        private CurrencyCommands? currencyCommands;
+        private ModCommandHandlers? commandHandlers;
         public CurrencyService? Currencies => currency;
         public EconomyService? Economy { get; private set; }
         public InfluenceService? Influence { get; private set; }
@@ -24,7 +24,6 @@ namespace FactionFramework
         public FactionTypeService? FactionTypes { get; private set; }
         public ParcelPaymentService? ParcelPayments { get; private set; }
         private ParcelService? parcels;
-        private ParcelCommands? parcelCommands;
         private CurrencyLedgerService? ledger;
         public CurrencyLedgerService? Ledger => ledger;
         private ParcelSaleService? sales;
@@ -74,6 +73,9 @@ namespace FactionFramework
             Economy = new EconomyService(api, factions, currency);
             currency.CommitCatalogue = Economy.ChangeCatalogue;
             currency.Journal.EconomyActionCommitted = Economy.HasCommitted;
+            currency.Journal.WalletActionCommitted = Economy.HasWalletPosting;
+            currency.Journal.RequireWalletReceipts = Economy.RequireWalletReceipts;
+            currency.Journal.TaxInventoryActionCommitted = Economy.HasTaxInventoryFunding;
             factions.CheckEconomyRemoval = Economy.CheckRemoval;
             factions.ApplyEconomyRemoval = Economy.ApplyRemoval;
             factions.Changed += Economy.Notify;
@@ -87,9 +89,9 @@ namespace FactionFramework
             currency.Journal.ParcelActionCommitted = parcels.HasCompletedPurchaseTransaction;
             currency.Journal.InfluenceActionCommitted = factions.HasInfluenceOutcome;
             Influence = new InfluenceService(api, types, factions, parcels, currency, Economy);
-            currency.Journal.LedgerActionCommitted = parcels.HasCompletedLedgerAction;
+            currency.Journal.SaleActionCommitted = parcels.HasCompletedSale;
             ParcelPayments = new ParcelPaymentService(currency, parcels, Economy);
-            ledger = new CurrencyLedgerService(api, parcels, currency, Economy);
+            ledger = new CurrencyLedgerService(parcels, currency, Economy);
             sales = new ParcelSaleService(api, parcels, factions, currency, ledger, payments: ParcelPayments);
             Documents = new ParcelDocumentService(api, parcels, currency.Journal);
             var purchaseService = new ParcelPurchaseService(api, parcels, factions, currency, payments: ParcelPayments);
@@ -102,19 +104,12 @@ namespace FactionFramework
             factions.CheckExternalChanges = parcels.CheckFactionChanges;
             factions.Changed += parcels.ReconcileAtStartup;
             api.Event.OnTestBlockAccessClaim += parcels.CheckOwnerAccess;
-            parcelCommands = new ParcelCommands(api, parcels, new ParcelAdministratorTransferService(api, parcels, factions), purchaseService, sales, Documents);
             api.Event.SaveGameLoaded += parcels.Load;
             api.Event.GameWorldSave += parcels.Save;
             api.Event.PlayerNowPlaying += parcels.DeliverTaxTransferNotices;
             api.Event.PlayerNowPlaying += parcels.DeliverTaxRemindersOnLogin;
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, parcels.Save);
-            parcelCommands.Register();
-            Documents.RegisterCommands();
-            sales.RegisterCommands();
             gifts = new ParcelGiftService(api, parcels, factions);
-            gifts.RegisterCommands();
-            wilderness.RegisterCommands();
-            boundaries.RegisterCommands();
             parcelClaimGuard = new ParcelNativeClaimCommandGuard(api);
             parcelClaimGuard.Register();
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, parcels.ReconcileAtStartup);
@@ -157,10 +152,8 @@ namespace FactionFramework
             Economy.InfluenceDissolutionState = Influence.DissolutionState;
             Economy.InfluenceDissolutionSummary = Influence.DissolutionSummary;
             Economy.RemoveFaction = (request, name, callback) => Influence.WithDissolutionConsent(request.Caller, name, () => removal.Remove(request, name, callback));
-            Economy.RegisterCommands();
             Economy.ReconcileParcelPayments = () => { var result = ParcelPayments.Recover(); ledger.ReconcileLedgerCredits(); return result.Succeeded
                 ? FactionOperationResult.Success(result.Message + "\nSeller ledger credits still pending: " + parcels.Credits().Count(c => c.Delivery == "ledger" && c.PayoutState == "pending")) : result; };
-            Economy.RegisterCofferCommands();
 
             types.Load();
             var currencyLoad = currency.Load();
@@ -175,19 +168,9 @@ namespace FactionFramework
             api.Event.SaveGameLoaded += currency.Journal.Load;
             api.Event.SaveGameLoaded += Economy.Initialize;
             api.Event.PlayerNowPlaying += currency.Journal.OnPlayerNowPlaying;
-            currencyCommands = new CurrencyCommands(api, currency, types);
-            currencyCommands.Register();
-            ledger.RegisterCommands();
+            api.Event.PlayerNowPlaying += Economy.ReconcileTransactionReceipts;
             synchronization = new FactionSynchronizationService(api, factions);
             promotionListener = new FactionPromotionListener(api, factions);
-            api.ChatCommands.Create("factionsync")
-                .WithDescription("Reconcile faction native groups with current effective membership.")
-                .RequiresPrivilege(Privilege.controlserver)
-                .HandleWith(_ =>
-                {
-                    var result = synchronization.Reconcile();
-                    return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
-                });
             api.Event.GameWorldSave += SaveWithReconciliation;
 
             // Prepare faction data before the server's final shutdown save.
@@ -196,41 +179,24 @@ namespace FactionFramework
                 SaveWithReconciliation
             );
 
-            // Loads /factiontype command and subcommands
-            new FactionTypeCommands(api, types, requirements).Register();
-
-            // Loads /factiontag command and subcommands
-            new FactionTagCommands(api, types).Register();
-
-            // Loads /faction command and subcommands
-            new FactionCommands(
-                api,
-                types,
-                factions,
-                requirements,
-                creation,
-                removal,
-                invitations,
-                membership,
-                synchronization).Register();
-
-            api.ChatCommands.First(c => c.Key == "faction").Value.BeginSubCommand("parcelpolicy")
-                .WithDescription("Manage reusable faction parcel policies. Names containing spaces require quotes.")
-                .WithArgs(new FactionQuotedArgumentParser("faction", last: false), new FactionQuotedOptionsParser("policy operation"))
-                .HandleWith(factions.AuditedHandler(args =>
-                {
-                    var result = factions.ConfigureParcelPolicy(args.Caller, (string)args[0], (string[])args[1]);
-                    return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
-                }, "faction parcelpolicy")).EndSubCommand();
-
-            Influence.RegisterCommands();
-            Authority.RegisterCommands();
-            new ParcelTaxCommands(api, factions, parcels, currency).Register();
-            new MembershipTaxCommands(api, factions, parcels, currency).Register();
-            new ParcelTaxPaymentCommands(api, parcels, factions, Economy, currency).Register();
+            commandHandlers = new ModCommandHandlers(api, types, factions, requirements, creation, removal, invitations,
+                membership, synchronization, groups, currency, parcels, new ParcelAdministratorTransferService(api, parcels, factions),
+                purchaseService, sales);
+            var commands = new ModCommandRegistration(api, commandHandlers, factions);
             var taxLog = new ParcelTaxCreditorLog(api, parcels, factions, currency);
-            taxLog.Register(Economy);
-            new ParcelTaxNotebookService(api, parcels, factions, taxLog, currency.Journal).Register();
+            var notebooks = new ParcelTaxNotebookService(api, parcels, factions, taxLog, currency.Journal);
+            commands.RegisterAll(Economy, ledger, Influence, Authority, boundaries, wilderness, Documents, gifts, sales,
+                new ParcelTaxCommands(api, factions, parcels, currency), new MembershipTaxCommands(api, factions, parcels, currency),
+                taxLog, notebooks, new ParcelTaxPaymentCommands(api, parcels, factions, Economy, currency));
+            commandHandlers.StartSessions();
+            Economy.StartCommands();
+            Economy.StartCoffers();
+            Influence.StartCommandSessions();
+            boundaries.StartCommandSessions();
+            wilderness.StartCommandSessions();
+            gifts.StartCommandSessions();
+            sales.StartCommandSessions();
+            notebooks.RegisterNetwork();
             parcelTaxClock = new ParcelTaxClockCommands(api, parcels);
             try { parcelTaxClock.Install(); }
             catch (System.Exception ex)
@@ -242,14 +208,6 @@ namespace FactionFramework
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, parcelTaxScheduler.Start);
             InfluenceMaintenance = new InfluenceMaintenanceService(api, factions, types);
             InfluenceMaintenance.Start();
-
-            //Loads group debugs commands
-            new FactionGroupDebugCommands(
-                api,
-                groups,
-                factions,
-                invitations,
-                membership).Register();
 
             //Loads guard service to prevent native "group" commands to be run on faction-associated groups.
             nativeGroupCommandGuard.Register();
@@ -301,14 +259,15 @@ namespace FactionFramework
                 serverApi.Event.SaveGameLoaded -= currency.Journal.Load;
                 serverApi.Event.PlayerNowPlaying -= currency.Journal.OnPlayerNowPlaying;
             }
-            currencyCommands?.Dispose(); currencyCommands = null;
+            commandHandlers?.Dispose(); commandHandlers = null;
             if (serverApi != null && Economy != null) serverApi.Event.SaveGameLoaded -= Economy.Initialize;
+            if (serverApi != null && Economy != null) serverApi.Event.PlayerNowPlaying -= Economy.ReconcileTransactionReceipts;
             if (factions != null && Economy != null) factions.Changed -= Economy.Notify;
             Authority?.Dispose(); Authority = null;
             InfluenceMaintenance?.Dispose(); InfluenceMaintenance = null;
             Influence?.Dispose(); Influence = null;
             Economy?.Dispose(); Economy = null;
-            ledger?.Dispose(); ledger = null;
+            ledger = null;
             sales?.Dispose(); sales = null;
             gifts?.Dispose();
             gifts = null;
@@ -322,8 +281,6 @@ namespace FactionFramework
             parcelTaxScheduler = null;
             parcelTaxClock?.Dispose();
             parcelTaxClock = null;
-            parcelCommands?.Dispose();
-            parcelCommands = null;
             if (serverApi != null && parcels != null)
             {
                 serverApi.Event.UnregisterGameTickListener(parcelRetryListener);

@@ -9,7 +9,8 @@ Currency handling is implemented within FactionFramework. Coinage, Vinconomy and
 - `CurrencyInventory.cs`: a virtual inventory shared by item requirements, payment, change, recipient proceeds, founding charter placement, promotion requirements and parcel documents. Includes hotbar and bag-provided storage slots. Excludes bag equipment slots, other equipment and nested container contents. Validates the original inventory and slot layout, writes only changed slots, and restores only attempted writes with known before/after images. Capacity failures make no changes and do not drop items.
 - `CurrencyService.cs`: configuration activation, held-item capture, stack matching/generation, fee and player-payment preparation. Resolved definitions are copies. Costs contain a currency tag and whole-number base-unit amount.
 - `CurrencyJournal.cs`: per-world write-ahead transaction files, before/after inventory snapshots, unique IDs, persistent player receipts, rollback and conservative recovery. Faction founding completion IDs are stored with faction world data and retained after faction deletion.
-- `CurrencyCommands.cs`: administrator configuration, player inspection, online-player payments with expiring previews, and transaction inspection.
+- `ModCommandRegistration.cs` and `ModCommandHandlers.cs`: administrator configuration, player inspection, online-player payment previews, and transaction inspection.
+- `TransactionWalletPayments.cs`: authoritative debit and credit records for carried payments and checks for matching inventory receipts.
 - Founding integration: ordinary and child founding can charge an additional currency cost. Existing item requirements still apply; retained requirements are reserved and cannot also be spent as currency. Fees are consumed; change and charter space are reserved in the same inventory plan. The existing deliberate founding-failure diagnostic also exercises currency rollback.
 
 ## Configuration
@@ -35,7 +36,7 @@ Names and values containing spaces use double quotes. Currency tags are lowercas
 | `/currency info <currencyTag>` | Show a currency summary followed by spaced item records in catalogue order. Labels distinguish Catalogue ID from native Item Code. Missing founding costs show None. Captured attributes appear once; different identity/output selections remain visible. |
 | `/currency balance <currencyTag>` | Count removable carried currency in base units. |
 | `/currency pay <player> <currencyTag> <baseUnits>` | Preview a payment to an online player, including deduction and change. Does not charge. |
-| `/currency confirm <transactionId>` | Revalidate and execute your latest preview within 60 seconds. Disconnecting the payer cancels it; reconnecting requires a fresh preview. Repeated confirmations cannot charge again. |
+| `/currency confirm <transactionId>` | Revalidate and execute your latest preview within 60 seconds. Disconnecting cancels unconfirmed previews. Repeating a completed confirmation returns the recorded result. |
 
 ### Administrator commands (controlserver privilege)
 
@@ -55,8 +56,8 @@ Names and values containing spaces use double quotes. Currency tags are lowercas
 | `/currency reload` | Validate and activate the currency file. |
 | `/currency cost <factionType> <currencyTag> <baseUnits>` | Set an additional consumed founding fee for that type. |
 | `/currency clearcost <factionType>` | Remove that currency fee; ordinary item requirements remain. |
-| `/currency transactions` | Show the latest 20 payment/founding transaction outcomes. |
-| `/currency transaction <transactionId>` | Inspect a full journal record, including before/after item snapshots. |
+| `/currency transactions` | Show the latest 20 carried payment and other visible currency transaction outcomes. |
+| `/currency transaction <transactionId>` | Inspect the authoritative posting for a carried payment, or the journal entry for an older transaction. |
 
 Existing `/faction requirements <type>` now previews currency affordability and change alongside item costs. Existing `/factiontype show <type>` includes its currency fee. `/faction create` and `/faction createchild` use the shared service.
 
@@ -127,7 +128,9 @@ Both payer change and recipient payment must fit. Slots freed by the deduction c
 
 Journals are stored under `FactionFrameworkCurrency/<hash-of-savegame-id>/` in the server data directory. Back up this directory with the world, player data and currency configuration. Each record stores UTC time, payer, destination, cost, state, action ID a frozen catalogue snapshot (including denomination values), and typed before/after item snapshots using stable asset codes. Successful administrator currency commands are also written to the server log.
 
-Payment commit decisions are journaled before native inventory mutation. Persistent entity receipts prevent replay of already-applied transactions. Founding recovery consults a completion marker saved in the same faction-data object as the new faction. Known partial snapshots can be completed or rolled back on player connection.
+`/currency pay` opens a pending transaction in the world register. The inventory journal stores both players' slot snapshots before changing either inventory. The world posting records one debit and one credit under the same transaction ID. On reconnect, the posted outcome guides recovery for each player independently. Persistent entity receipts prevent the changes from being applied twice. The payer can repeat a completed confirmation to retrieve its result, and either participant can inspect it through `/currency ledger <transactionId>`. Missing or contradictory receipts require administrator review.
+
+Founding recovery consults a completion marker saved in the same faction-data object as the new faction. Known partial snapshots can be completed or rolled back on player connection.
 
 Faction and parcel register writes use a shared store/restore contract: a failed write may already have been accepted by the backend, so the previous validated register is restored and read back before treating the operation as an ordinary rejection. An unverified restoration blocks further register mutations; affected payments require review. A founding whose commitment is uncertain keeps its deduction and native group for inspection rather than independently refunding and deleting the group. Known rejected/restored founding retains the normal refund and cleanup path.
 
@@ -137,7 +140,7 @@ The game does not offer one shared disk transaction spanning native inventories,
 
 ## Current boundaries
 
-- Implemented destinations: consumed founding/acquisition/expansion fees, online direct player payments, player-owned parcel sales and durable seller credits with offline collection on reconnect or manual retry. Direct `/currency pay` still requires an online recipient; it does not create a general offline payment. Seller collection currently delivers one whole credit or leaves it pending when space is insufficient. See [the economy guide](ECONOMY.md) for treasuries, Coffers and ledger-funded parcel proceeds, and [the tax guide](TAX_OBLIGATION_SPECIFICATION.md) for billing and collection.
+- Founding, acquisition and expansion fees go to the system. Direct `/currency pay` pays an online player's inventory. Parcel sales credit the seller's player or faction ledger, including while both players are offline. See [the economy guide](ECONOMY.md) for treasuries, Coffers and sale proceeds, and [the tax guide](TAX_OBLIGATION_SPECIFICATION.md) for billing and collection.
 - Currency identity/output attribute handling is generic. Tests use native items and synthetic identity attributes. Actual Coinage design/shape rendering and its external design database have not been exercised in-game; a resolvable item code does not validate every external mod-specific identifier.
 - Equipped-bag storage is supported; special containers such as Coinage coinbags are not searched.
 - Currency tags remain persistent catalogue references; transaction IDs are generated unique identifiers. No automatic currency conversion between distinct currency tags is performed.

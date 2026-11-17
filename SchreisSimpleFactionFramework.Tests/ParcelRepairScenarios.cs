@@ -119,10 +119,25 @@ public sealed class ParcelRepairScenarios : StabilityScenarioBase
     [AtlasScenario(FreshWorld=true,TimeoutMs=120000)]
     public Task ChangedGeometryInvalidatesPreviewWithoutRecreatingOldBoundaries()
     {
-        string id=Register("Repair Geometry");Missing(id);var helper=new ParcelProtectionRepairService(World.Api,Parcels);string token=Token(helper.Handle(Admin,[id]));
-        var changed=Parcels.Snapshot();changed.Parcels.Single().Subplots.Single().MaxX++;World.Api.WorldManager.SaveGame.StoreData(ParcelService.DataKey,JsonSerializer.SerializeToUtf8Bytes(changed));Parcels.Load();
-        var result=helper.Handle(Admin,["confirm",token]);Assert.False(result.Succeeded);Assert.Contains("changed after preview",result.Message);Assert.Empty(World.Api.World.Claims.All);Assert.Empty(Parcels.ProtectionRepairHistory(Admin,id));
-        token=Token(helper.Handle(Admin,[id]));Good(helper.Handle(Admin,["confirm",token]));Assert.Equal(103,Native(id).Areas.Single().MaxX);NoEngineErrors();return Task.CompletedTask;
-    }}
+        string id = Register("Repair Geometry");
+        var original = Native(id);
+        Missing(id);
+        var helper = new ParcelProtectionRepairService(World.Api, Parcels);
+        string token = Token(helper.Handle(Admin, [id]));
 
+        World.Api.World.Claims.Add(original);
+        Good(Parcels.AddSubplot(id, ParcelSubplot.Between(102, 100, 102, 101), "test-admin"));
+        Missing(id);
+        var result = helper.Handle(Admin, ["confirm", token]);
+        Assert.False(result.Succeeded);
+        Assert.Contains("changed after preview", result.Message);
+        Assert.Empty(World.Api.World.Claims.All);
+        Assert.Empty(Parcels.ProtectionRepairHistory(Admin, id));
 
+        token = Token(helper.Handle(Admin, [id]));
+        Good(helper.Handle(Admin, ["confirm", token]));
+        Assert.Equal(103, Native(id).Areas.Max(area => area.MaxX));
+        NoEngineErrors();
+        return Task.CompletedTask;
+    }
+}

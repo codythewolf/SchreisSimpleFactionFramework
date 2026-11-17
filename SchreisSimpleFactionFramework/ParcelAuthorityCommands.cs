@@ -176,16 +176,6 @@ public sealed partial class ParcelAuthorityService
         parcels.CommitAuthority(data.Revision, data);
         return FactionOperationResult.Success("Territorial " + quote.Kind + " committed. Reference: " + quote.Reference);
     }
-    public void RegisterCommands()
-    {
-        var parcel = api.ChatCommands.First(c => c.Key == "parcel").Value;
-        parcel.BeginSubCommand("authority").WithDescription("Inspect/choose governing authority without changing ownership or access.").WithArgs(new FactionQuotedOptionsParser("parcel / choose / confirm"))
-            .HandleWith(args => Native(HandleAuthority(args.Caller, (string[])args[0]))).EndSubCommand();
-        api.ChatCommands.First(c => c.Key == "faction").Value.BeginSubCommand("establishment").WithDescription("Governing policy and directly issued land authorizations.")
-            .WithArgs(new FactionQuotedArgumentParser("faction", last: false), new FactionQuotedOptionsParser("operation"))
-            .HandleWith(args => Native(HandleEstablishment(args.Caller, (string)args[0], (string[])args[1]))).EndSubCommand();
-        api.Event.PlayerDisconnect += ClearQuotes;
-    }
-    private static TextCommandResult Native(FactionOperationResult result) => result.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(result.Message)) : TextCommandResult.Error(NativeChatText.Escape(result.Message));
+
     private void ClearQuotes(IServerPlayer player) => commandQuotes.Remove(player.PlayerUID);
 }

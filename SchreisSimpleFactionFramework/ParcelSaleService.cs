@@ -14,12 +14,16 @@ public sealed class ParcelSaleService : IDisposable
     private readonly ICoreServerAPI api;private readonly ParcelService parcels;private readonly FactionService factions;private readonly CurrencyService currency;private readonly CurrencyLedgerService ledger;private readonly ParcelTransferService transfers;private readonly Func<DateTimeOffset> now;
     private readonly Dictionary<string,Quote> quotes=new();
     private readonly ParcelPaymentService payments;
-    private readonly bool ledgerProceeds;
-    public ParcelSaleService(ICoreServerAPI api,ParcelService parcels,FactionService factions,CurrencyService currency,CurrencyLedgerService ledger,Func<DateTimeOffset>? now=null,ParcelPaymentService? payments=null,bool legacyInventoryCredits=false)
-    {this.api=api;this.parcels=parcels;this.factions=factions;this.currency=currency;this.ledger=ledger;transfers=new(parcels);this.now=now??(()=>DateTimeOffset.UtcNow);this.payments=payments??new(currency,parcels);ledgerProceeds=!legacyInventoryCredits;}
+    public ParcelSaleService(ICoreServerAPI api,ParcelService parcels,FactionService factions,CurrencyService currency,CurrencyLedgerService ledger,Func<DateTimeOffset>? now=null,ParcelPaymentService? payments=null)
+    {this.api=api;this.parcels=parcels;this.factions=factions;this.currency=currency;this.ledger=ledger;transfers=new(parcels);this.now=now??(()=>DateTimeOffset.UtcNow);this.payments=payments??new(currency,parcels,ledger.Economy);}
     public bool HandlesBuy(Caller caller, string[] p)
     {
-        if(p.Length==2&&p[0]=="confirm")return quotes.ContainsKey(p[1]);
+        if(p.Length==2&&p[0]=="confirm")
+        {
+            if (quotes.ContainsKey(p[1])) return true;
+            try { return caller.Player != null && payments.RecordedSale(p[1], caller.Player.PlayerUID) != null; }
+            catch { return false; }
+        }
         try{return p.Length>0&&parcels.Find(caller, p[0]).SaleOffer!=null;}catch{return false;}
     }
     public string Describe(ParcelRecord parcel)
@@ -66,18 +70,22 @@ public sealed class ParcelSaleService : IDisposable
             var buyer=caller.Player??throw new InvalidOperationException("Purchase requires a player inventory.");
             if(p.Length==2&&p[0]=="confirm")
             {
-                if(!quotes.TryGetValue(p[1],out var quote)||quote.Buyer!=buyer.PlayerUID)throw new InvalidOperationException("Sale preview missing or belongs to another buyer.");quotes.Remove(p[1]);
+                if (!quotes.TryGetValue(p[1], out var quote))
+                    return payments.RecordedSale(p[1], buyer.PlayerUID) ?? FactionOperationResult.Error("Sale preview missing or belongs to another buyer.");
+                if (quote.Buyer != buyer.PlayerUID) throw new InvalidOperationException("Sale preview belongs to another buyer.");
+                quotes.Remove(p[1]);
                 var parcel=parcels.Find(quote.Parcel);var target=Recipient(caller,quote.Kind,quote.OwnerId);
                 if(quote.Expires<=now()||ParcelService.Fingerprint(parcel)!=quote.Snapshot||currency.Fingerprint!=quote.Catalogue||target.Access!=quote.Access||parcels.DefaultPolicyFingerprint(target.Kind,target.Id)!=quote.Policy)
                     throw new InvalidOperationException("Sale preview expired or parcel, listing, currency or recipient policy changed.");
                 parcels.RequireTaxTransferDisclosure(parcel.Id,target.Kind,target.Id,quote.TaxStamp);
                 payments.Source(caller,quote.Source,parcel.SaleOffer!.Price);var prepared=Prepare(buyer,parcel,quote.Source!=null);var listing=parcel.SaleOffer!;
-                var credit=new CurrencyCredit{Delivery=ledgerProceeds||listing.SellerKind=="faction"?"ledger":"inventory",Id=quote.Id,ParcelId=parcel.Id,ListingId=listing.Id,BuyerUid=buyer.PlayerUID,RecipientUid=listing.SellerUid,RecipientKind=listing.SellerKind,
+                var credit=new CurrencyCredit{Id=quote.Id,ParcelId=parcel.Id,ListingId=listing.Id,BuyerUid=buyer.PlayerUID,RecipientUid=listing.SellerUid,RecipientKind=listing.SellerKind,
                     CurrencyTag=listing.Price.CurrencyId,BaseUnits=listing.Price.BaseUnits,CurrencySnapshot=JsonSerializer.Serialize(currency.Resolve(listing.Price.CurrencyId)),CreatedUtc=now().ToString("O")};
                 var result=payments.Execute(caller,quote.Source,quote.Id,"parcelsale",parcel.Id,listing.Price,prepared.Plan,
                     ()=>transfers.Execute(parcel.Id,quote.Snapshot,target.Kind,target.Id,target.Access,buyer.PlayerUID,quote.TaxStamp,quote.Id,saleCredit:credit),credit:credit,recipientOwner:target.Kind+":"+target.Id);
                 if(!result.Succeeded)return result;
-                try{if(ledgerProceeds){ledger.ReconcileLedgerCredits();}else{var seller=api.Server.Players.FirstOrDefault(s=>s.PlayerUID==credit.RecipientUid&&s.ConnectionState==EnumClientState.Playing);if(seller!=null){var payout=ledger.Collect(seller,credit.Id);seller.SendMessage(Vintagestory.API.Config.GlobalConstants.GeneralChatGroup,"Sale proceeds credit "+credit.Id+": "+payout.Message,payout.Succeeded?EnumChatType.Notification:EnumChatType.CommandError);}}}catch{/* Sale and seller credit are already committed; collection can be retried. */}
+                try { ledger.ReconcileLedgerCredits(); }
+                catch { /* The committed sale can reconcile on the next retry. */ }
                 return FactionOperationResult.Success(result.Message+"\nPrice: "+currency.FormatAmount(credit.CurrencyTag,credit.BaseUnits)+". Seller credit recorded; ledger delivery is retried if unavailable. Ledger ID: "+credit.Id);
             }
             var options=ParcelPaymentService.Options(p);p=options.Arguments;
@@ -96,11 +104,10 @@ public sealed class ParcelSaleService : IDisposable
     }
     public void Forget(string uid){foreach(var q in quotes.Values.Where(q=>q.Buyer==uid).ToArray())quotes.Remove(q.Id);}
     private void Disconnect(IServerPlayer p)=>Forget(p.PlayerUID);
-    public void RegisterCommands()
+    internal void StartCommandSessions()
     {
-        api.ChatCommands.First(c=>c.Key=="parcel").Value.BeginSubCommand("sale").WithDescription("List or cancel a player or faction parcel sale (owner/Leader).").WithArgs(new FactionQuotedOptionsParser("sale operation"))
-            .HandleWith(a=>{var r=List(a.Caller,(string[])a[0]);return r.Succeeded?TextCommandResult.Success(NativeChatText.Escape(r.Message)):TextCommandResult.Error(NativeChatText.Escape(r.Message));}).EndSubCommand();
         api.Event.PlayerDisconnect+=Disconnect;
     }
+
     public void Dispose(){api.Event.PlayerDisconnect-=Disconnect;quotes.Clear();}
 }

@@ -11,18 +11,6 @@ internal sealed class MembershipTaxCommands(ICoreServerAPI api, FactionService f
 {
     private const string Usage = "Use /faction membertax <faction> info, draft <currency> <default> [<months> <first|last|day>], rank <rank> <amount|default>, enable, or disable.";
 
-    internal void Register()
-    {
-        api.ChatCommands.First(c => c.Key == "faction").Value.BeginSubCommand("membertax")
-            .WithDescription("Configure membership dues for direct full members.")
-            .WithArgs(new FactionQuotedArgumentParser("faction", last: false), new FactionQuotedOptionsParser("operation"))
-            .HandleWith(args =>
-            {
-                var result = Handle(args.Caller, (string)args[0], (string[])args[1]);
-                string message = NativeChatText.Escape(result.Message);
-                return result.Succeeded ? TextCommandResult.Success(message) : TextCommandResult.Error(message);
-            }).EndSubCommand();
-    }
 
     internal FactionOperationResult Handle(Caller caller, string reference, string[] args)
     {

@@ -73,7 +73,29 @@ public sealed class EconomyTransaction
     [System.Text.Json.Serialization.JsonRequired] public string Reason { get; set; } = "";
     [System.Text.Json.Serialization.JsonRequired] public List<string> LedgerIds { get; set; } = new();
     [System.Text.Json.Serialization.JsonRequired] public List<EconomyChange> Changes { get; set; } = new();
+    public TransactionState State { get; set; }
+    public string Outcome { get; set; } = "";
+    public string? InventoryPlayerUid { get; set; }
+    public string? Request { get; set; }
+    public List<TransactionLeg> Legs { get; set; } = new();
+    public CurrencyCredit? ParcelSale { get; set; }
+    public ConditionalFee? Fee { get; set; }
+    public TaxTransactionLink? Tax { get; set; }
+    public List<RecurringChargeTerms>? ChargeHistory { get; set; }
+    public WalletPaymentTerms? WalletPayment { get; set; }
 }
+
+public sealed record WalletPaymentTerms(string RecipientUid, string Currency, long Amount);
+
+public sealed record TaxTransactionLink(string BillId, string? FundingId = null, string? DeliveredUtc = null, bool WasHeld = false);
+public sealed record RecurringChargeTerms(string Kind, long DueDay, string PayerKind, string PayerId, string CreditorId, string Currency, long Amount);
+
+public sealed record ConditionalFee(string Kind, string ReferenceId, List<CurrencyCost> Costs, string? LedgerId, string? FactionId = null);
+
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<TransactionState>))]
+public enum TransactionState { Posted, Pending, Rejected, Review, Held }
+
+public sealed record TransactionLeg(string Endpoint, string Currency, long Delta);
 public sealed class EconomyCoffer
 {
     [System.Text.Json.Serialization.JsonRequired] public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -87,6 +109,7 @@ public sealed class EconomyCoffer
 }
 public sealed class EconomyCatalogueIntent
 {
+    public string TransactionId { get; set; } = Guid.NewGuid().ToString("N");
     public string Before { get; set; } = "";
     public string After { get; set; } = "";
     public string Actor { get; set; } = "server";
@@ -161,9 +184,60 @@ public sealed partial class EconomyWorldData
         foreach (var t in Transactions)
             if (!Guid.TryParseExact(t.Id, "N", out _) || !txids.Add(t.Id) || string.IsNullOrWhiteSpace(t.Actor) || string.IsNullOrWhiteSpace(t.Operation)
                 || t.Reason == null || !DateTimeOffset.TryParse(t.Utc, out _) || t.LedgerIds == null || t.LedgerIds.Any(id => !ids.Contains(id)) || t.Changes == null
+                || !Enum.IsDefined(t.State) || t.Outcome == null || t.Legs == null
+                || (t.ParcelSale == null && t.Fee == null && t.Tax == null && t.State != TransactionState.Posted && (t.Changes.Count != 0 || t.Legs.Count != 0))
+                || t.State == TransactionState.Held && t.ParcelSale == null && t.Tax == null
+                || t.Tax != null && (t.Fee != null || t.ParcelSale != null || !ParcelTaxData.IsId(t.Tax.BillId))
+                || t.ChargeHistory != null && (t.ChargeHistory.Count == 0 || t.ChargeHistory[0]?.Amount < 1
+                    || t.Operation is not ("tax-charge" or "tax-collected") || t.ChargeHistory.Any(c => c == null
+                        || c.Kind is not ("parcel" or "maintenance" or "membership" or "upkeep")
+                        || c.DueDay < 0 || c.PayerKind is not ("player" or "faction") || string.IsNullOrWhiteSpace(c.PayerId)
+                        || !ParcelTaxData.IsPolicyOwner(c.CreditorId) || !CurrencyCatalogue.IsId(c.Currency) || c.Amount is < 0 or > CurrencyMath.MaxValue)
+                    || t.Operation == "tax-charge" && (t.Tax != null || t.State != (t.ChargeHistory[^1].Amount == 0 ? TransactionState.Rejected : TransactionState.Pending)))
+                || t.Legs.Any(leg => leg == null || string.IsNullOrWhiteSpace(leg.Endpoint)
+                    || !CurrencyCatalogue.IsId(leg.Currency) || leg.Delta == 0)
                 || t.Changes.Any(c => c == null || !t.LedgerIds.Contains(c.LedgerId) || !CurrencyCatalogue.IsId(c.Currency) || !Guid.TryParseExact(c.GroupId, "N", out _)
                     || !CurrencyCatalogue.IsItemId(c.EntryId) || string.IsNullOrEmpty(c.Template) || c.Before < 0 || c.After < 0 || c.UnitValue < 1 || c.BeforeUnitValue < 0))
                 throw new InvalidOperationException("Invalid economy transaction history.");
+        foreach (var sale in Transactions.Where(t => t.ParcelSale != null))
+        {
+            var credit = sale.ParcelSale!;
+            credit.Validate();
+            var reservation = ParcelPayments.SingleOrDefault(p => p.Id == sale.Id);
+            var reservationState = sale.State switch
+            {
+                TransactionState.Pending => "pending",
+                TransactionState.Rejected => "cancelled",
+                _ => "complete"
+            };
+            string escrow = "escrow:" + sale.Id;
+            long held = sale.State == TransactionState.Held || sale.State == TransactionState.Pending && reservation != null
+                ? credit.BaseUnits : 0;
+            int expectedLegs = sale.State switch
+            {
+                TransactionState.Posted => 4,
+                TransactionState.Held => 2,
+                TransactionState.Pending when reservation != null => 2,
+                TransactionState.Rejected when reservation != null => 4,
+                _ => 0
+            };
+            if (sale.Operation != "parcelsale" || credit.Id != sale.Id || credit.BuyerUid != sale.Actor
+                || credit.Delivery != "ledger" || credit.PayoutState != "pending" || sale.State == TransactionState.Review
+                || reservation != null && (reservation.Kind != "parcelsale" || reservation.Actor != sale.Actor
+                    || reservation.ParcelId != credit.ParcelId || reservation.State != reservationState
+                    || reservation.Cost.CurrencyId != credit.CurrencyTag || reservation.Cost.BaseUnits != credit.BaseUnits)
+                || sale.Legs.Count != expectedLegs || sale.Legs.Count(l => l.Endpoint == escrow) != expectedLegs / 2
+                || sale.Legs.Any(l => l.Currency != credit.CurrencyTag || l.Delta != credit.BaseUnits && l.Delta != -credit.BaseUnits)
+                || sale.Legs.Sum(l => l.Delta) != 0 || sale.Legs.Where(l => l.Endpoint == escrow).Sum(l => l.Delta) != held)
+                throw new InvalidOperationException("Invalid authoritative parcel sale.");
+        }
+        if (CatalogueIntent is { } intent && !Transactions.Any(t => t.Id == intent.TransactionId
+            && t.Operation == "catalogue-prepared" && t.State == TransactionState.Pending))
+            throw new InvalidOperationException("Catalogue intent is missing its pending transaction.");
+        foreach (var entry in Transactions.Where(t => t.Fee != null))
+            TransactionService.ValidateFee(entry, ParcelPayments);
+        foreach (var entry in Transactions.Where(t => t.WalletPayment != null || t.Operation == "wallet-payment"))
+            TransactionService.ValidateWalletPayment(entry);
         ValidateTaxPayments();
     }
 }

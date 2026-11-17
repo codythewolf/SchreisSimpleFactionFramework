@@ -26,6 +26,7 @@ public sealed class CurrencyTransaction
     public string CatalogueSnapshot { get; set; } = "";
     public string State { get; set; } = "prepared";
     public string CreatedUtc { get; set; } = "";
+    public bool EvidenceOnly { get; set; }
     public string Message { get; set; } = "";
     public Dictionary<string, long> PreviousReceipts { get; set; } = new();
     public List<CurrencySlotRecord> Slots { get; set; } = new();
@@ -40,7 +41,10 @@ public sealed class CurrencyJournal
     internal System.Func<CurrencyTransaction, bool>? InfluenceActionCommitted { get; set; }
     internal System.Func<string, bool>? ParcelActionCommitted { get; set; }
     internal System.Func<string, bool>? EconomyActionCommitted { get; set; }
-    internal System.Func<string,string,string?,bool>? LedgerActionCommitted { get; set; }
+    internal System.Func<CurrencyTransaction, bool>? WalletActionCommitted { get; set; }
+    internal System.Action<string>? RequireWalletReceipts { get; set; }
+    internal System.Func<CurrencyTransaction, bool>? TaxInventoryActionCommitted { get; set; }
+    internal System.Func<string, string?, bool>? SaleActionCommitted { get; set; }
     private readonly ICoreServerAPI api;
     private readonly FactionService factions;
     private readonly System.Func<string> catalogueSnapshot;
@@ -54,14 +58,23 @@ public sealed class CurrencyJournal
     public IReadOnlyList<CurrencyTransaction> Transactions => transactions.AsReadOnly();
     public bool IsAvailable => directory != null && loadError == null;
 
-    private static bool IsParcelAction(string kind) => kind is "parcelpurchase" or "wilderness" or "expansion" or "parcelsale" or "creditpayout";
+    private static bool IsParcelAction(string kind) => kind is "parcelpurchase" or "wilderness" or "expansion" or "parcelsale";
     private static bool HasWorldOutcome(string kind) => kind is "founding" or "economy" or "influence" || IsParcelAction(kind);
-    private bool Completed(string kind,string id,string? reference) => kind == "economy" ? (EconomyActionCommitted ?? throw new InvalidOperationException("Economy recovery unavailable."))(id) : kind == "founding" ? factions.HasCompletedFoundingTransaction(id) : kind is "parcelsale" or "creditpayout"
-        ? (LedgerActionCommitted??throw new InvalidOperationException("Financial ledger recovery unavailable."))(kind,id,reference)
+    private bool Completed(string kind,string id,string? reference) => kind == "economy" ? (EconomyActionCommitted ?? throw new InvalidOperationException("Economy recovery unavailable."))(id) : kind == "founding" ? factions.HasCompletedFoundingTransaction(id) : kind == "parcelsale"
+        ? (SaleActionCommitted ?? throw new InvalidOperationException("Parcel sale recovery unavailable."))(id,reference)
         : (ParcelActionCommitted??throw new InvalidOperationException("Parcel recovery unavailable."))(id);
     private bool Completed(CurrencyTransaction transaction)
     {
-        try{return transaction.Kind == "influence" ? (InfluenceActionCommitted ?? throw new InvalidOperationException("SoI recovery unavailable."))(transaction) : Completed(transaction.Kind,transaction.ActionId,transaction.ReferenceId);}
+        try
+        {
+            if (transaction.Kind == "influence")
+                return (InfluenceActionCommitted ?? throw new InvalidOperationException("SoI recovery unavailable."))(transaction);
+            if (transaction.EvidenceOnly && transaction.Kind == "economy" && transaction.RecipientUid != null)
+                return (WalletActionCommitted ?? throw new InvalidOperationException("Carried payment recovery unavailable."))(transaction);
+            if (transaction.EvidenceOnly && transaction.Kind == "economy" && transaction.ActionId != transaction.Id)
+                return (TaxInventoryActionCommitted ?? throw new InvalidOperationException("Tax inventory recovery unavailable."))(transaction);
+            return Completed(transaction.Kind, transaction.ActionId, transaction.ReferenceId);
+        }
         catch(Exception ex) when(HasWorldOutcome(transaction.Kind))
         {
             transaction.State="review";transaction.Message="Financial world evidence unavailable or inconsistent: "+ex.Message;
@@ -86,23 +99,26 @@ public sealed class CurrencyJournal
                     ?? throw new InvalidOperationException("Empty currency transaction journal.");
                 if (!Guid.TryParseExact(record.Id, "N", out _) || record.Sequence < 1
                     || record.State is not ("prepared" or "committed" or "rolledback" or "review")
+                    || record.EvidenceOnly && (!HasWorldOutcome(record.Kind)
+                        || record.ActionId != record.Id && !(record.Kind == "economy" && record.ActionId == record.ReferenceId
+                            && Guid.TryParseExact(record.ActionId, "N", out _) && record.Cost != null))
                     || record.PreviousReceipts == null || record.Slots == null
                     || record.PaymentLedgerId != null && (!Guid.TryParseExact(record.PaymentLedgerId,"N",out _) || !(IsParcelAction(record.Kind) || record.Kind == "influence") || record.Kind != "influence" && record.Cost == null)
                     || record.Slots.Any(s => !record.PreviousReceipts.ContainsKey(s.PlayerUid))
-                    || (record.Kind is "parcelsale" or "creditpayout" && (record.ActionId!=record.Id||!Guid.TryParseExact(record.ReferenceId,"N",out _)||record.Cost==null||!CurrencyCatalogue.IsId(record.Cost.CurrencyId)||record.Cost.BaseUnits<1||record.Cost.BaseUnits>CurrencyMath.MaxValue)))
+                    || record.Kind == "creditpayout")
                     throw new InvalidOperationException("Invalid currency transaction journal.");
                 if(record.Kind == "influence" && (record.ActionId != record.Id || !Guid.TryParseExact(record.ReferenceId,"N",out _) || record.Cost != null || record.Costs == null
                     || record.Costs.Count > 64 || record.Costs.Any(c => c == null || !CurrencyCatalogue.IsId(c.CurrencyId) || c.BaseUnits < 1 || c.BaseUnits > CurrencyMath.MaxValue)
                     || record.Costs.Select(c => c.CurrencyId).Distinct().Count() != record.Costs.Count)) throw new InvalidOperationException("Invalid SoI payment bundle.");
                 if(record.Kind != "influence" && record.Costs != null) throw new InvalidOperationException("Unexpected multi-currency payment bundle.");
-                if(record.CreditPlan!=null)
-                {
-                    record.CreditPlan.Validate();var credit=record.CreditPlan;
-                    if(record.Cost?.CurrencyId!=credit.CurrencyTag||record.Cost.BaseUnits!=credit.BaseUnits
-                        || (record.Kind=="parcelsale" ? credit.Id!=record.Id||credit.ParcelId!=record.ReferenceId||credit.BuyerUid!=record.PayerUid
-                            :record.Kind!="creditpayout"||credit.Id!=record.ReferenceId||credit.RecipientUid!=record.PayerUid))
-                        throw new InvalidOperationException("Financial credit plan and journal disagree.");
-                }
+                if (record.Kind == "economy" && record.RecipientUid != null
+                    && (!record.EvidenceOnly || record.Id != record.ActionId || record.ReferenceId != null
+                        || record.PayerUid == record.RecipientUid || record.Cost == null || !CurrencyCatalogue.IsId(record.Cost.CurrencyId)
+                        || record.Cost.BaseUnits is < 1 or > CurrencyMath.MaxValue || record.PreviousReceipts.Count != 2
+                        || !record.PreviousReceipts.ContainsKey(record.PayerUid) || !record.PreviousReceipts.ContainsKey(record.RecipientUid)
+                        || !record.Slots.Any(s => s.PlayerUid == record.PayerUid) || !record.Slots.Any(s => s.PlayerUid == record.RecipientUid)))
+                    throw new InvalidOperationException("Invalid carried payment inventory receipt.");
+                ValidateSaleReceipt(record);
                 transactions.Add(record);
             }
             if (transactions.Select(t => t.Id).Distinct().Count() != transactions.Count
@@ -113,14 +129,28 @@ public sealed class CurrencyJournal
         catch (Exception ex) { loadError = ex.Message; api.Logger.Error("[FactionFramework] Currency journal blocked: " + ex); }
     }
 
+    private static void ValidateSaleReceipt(CurrencyTransaction receipt)
+    {
+        if (receipt.Kind != "parcelsale" && receipt.CreditPlan == null) return;
+        var sale = receipt.CreditPlan;
+        if (receipt.Kind != "parcelsale" || !receipt.EvidenceOnly || sale == null || receipt.ActionId != receipt.Id
+            || receipt.RecipientUid != null || sale.Id != receipt.Id || sale.ParcelId != receipt.ReferenceId
+            || sale.BuyerUid != receipt.PayerUid || receipt.Cost?.CurrencyId != sale.CurrencyTag
+            || receipt.Cost.BaseUnits != sale.BaseUnits)
+            throw new InvalidOperationException("Invalid parcel sale inventory receipt.");
+        sale.Validate();
+    }
+
     public void ConfirmWorldCommit(string id)
     {
         if (directory == null || loadError != null) throw new InvalidOperationException(loadError ?? "Currency journal unavailable.");
         var record = transactions.SingleOrDefault(t => t.Id == id) ?? throw new InvalidOperationException("Missing funding journal; administrator review required.");
-        if ((!IsParcelAction(record.Kind) && record.Kind != "economy") || record.State is "review" or "rolledback" || !Completed(record))
+        if (!HasWorldOutcome(record.Kind) || record.State is "review" or "rolledback" || !Completed(record))
             throw new InvalidOperationException("Funding outcome requires administrator review.");
         if (record.State == "prepared") { record.State = "committed"; Save(record); }
     }
+
+    internal bool HasWorldEvidence(CurrencyTransaction receipt) => Completed(receipt);
 
     private void Save(CurrencyTransaction transaction)
     {
@@ -150,7 +180,9 @@ public sealed class CurrencyJournal
         try
         {
             if (!IsAvailable) throw new RecoveryRequiredException("Journal unavailable; inspect storage first.");
-            var t = transactions.SingleOrDefault(t => t.Id == id && t.Kind is "economy" or "influence") ?? throw new InvalidOperationException("Choose an economy or influence inventory transaction.");
+            var t = transactions.SingleOrDefault(t => t.Id == id
+                && (t.Kind is "economy" or "influence" || t.EvidenceOnly && HasWorldOutcome(t.Kind)))
+                ?? throw new InvalidOperationException("Choose a recoverable economy or gameplay transaction.");
             if (t.State != "review") throw new InvalidOperationException("Only review transactions need explicit recovery.");
             bool committed = Completed(t);
             var players = t.PreviousReceipts.Keys.Select(uid => api.Server.Players.FirstOrDefault(p => p.PlayerUID == uid && p.ConnectionState == EnumClientState.Playing)
@@ -180,6 +212,7 @@ public sealed class CurrencyJournal
         if (transactions.Any(t => t.State == "review" && t.PreviousReceipts.ContainsKey(player.PlayerUID)))
             throw new InvalidOperationException("A currency transaction for this player requires administrator review.");
         if (readyPlayers.Contains(player.PlayerUID)) return;
+        RequireWalletReceipts?.Invoke(player.PlayerUID);
         foreach (var transaction in transactions.Where(t => t.PreviousReceipts.ContainsKey(player.PlayerUID)))
         {
             if (transaction.State == "review") throw new InvalidOperationException("Transaction " + transaction.Id + " needs review.");
@@ -197,7 +230,6 @@ public sealed class CurrencyJournal
                     transaction.State = completed ? "committed" : "rolledback";
                 }
                 else transaction.State = "rolledback";
-                // For a two-party payment, journal the commit decision BEFORE either inventory changes.
                 Save(transaction);
             }
             if (HasWorldOutcome(transaction.Kind) && transaction.State == "committed"
@@ -206,7 +238,7 @@ public sealed class CurrencyJournal
                 transaction.State = "review"; transaction.Message = "Financial journal and saved world action disagree. Review world and player backups together.";
                 Save(transaction); throw new InvalidOperationException(transaction.Message + " Transaction: " + transaction.Id);
             }
-            if (transaction.Kind is "founding" or "economy" or "parcelsale" or "creditpayout" or "influence" && transaction.State == "rolledback" && Completed(transaction))
+            if (transaction.Kind is "founding" or "economy" or "parcelsale" or "influence" && transaction.State == "rolledback" && Completed(transaction))
             {
                 transaction.State="review"; transaction.Message="Rolled-back financial journal has committed world evidence. Review backups together."; Save(transaction);
                 throw new InvalidOperationException(transaction.Message);
@@ -274,9 +306,11 @@ public sealed class CurrencyJournal
     }
 
     public FactionOperationResult Execute(string id, string kind, string actionId, IPlayer payer, IPlayer? recipient,
-        CurrencyCost? cost, CurrencyInventoryPlan inventory, Func<FactionOperationResult> action, string? referenceId = null, CurrencyCredit? creditPlan = null, string? paymentLedgerId = null, IReadOnlyList<CurrencyCost>? costs = null)
+        CurrencyCost? cost, CurrencyInventoryPlan inventory, Func<FactionOperationResult> action, string? referenceId = null, CurrencyCredit? creditPlan = null, string? paymentLedgerId = null, IReadOnlyList<CurrencyCost>? costs = null, bool evidenceOnly = false)
     {
         if (!Guid.TryParseExact(id, "N", out _)) return FactionOperationResult.Error("Invalid transaction ID.");
+        if (kind == "payment") return FactionOperationResult.Error("Carried payments require the transaction register.");
+        if (kind == "creditpayout") return FactionOperationResult.Error("Parcel sale proceeds require the transaction register.");
         if (kind == "influence" ? cost != null || costs == null || costs.Count > 64 || actionId != id || !Guid.TryParseExact(referenceId,"N",out _)
             || costs.Any(c => c == null || !CurrencyCatalogue.IsId(c.CurrencyId) || c.BaseUnits < 1 || c.BaseUnits > CurrencyMath.MaxValue)
             || costs.Select(c => c.CurrencyId).Distinct().Count() != costs.Count || paymentLedgerId != null && (!Guid.TryParseExact(paymentLedgerId,"N",out _) || costs.Count == 0)
@@ -293,17 +327,18 @@ public sealed class CurrencyJournal
         {
             foreach (var p in participants) EnsureReady(p);
             inventory.ValidateUnchanged();
-            record = new CurrencyTransaction { Id = id, Kind = kind, ActionId = actionId, ReferenceId = referenceId, PayerUid = payer.PlayerUID,
+            var prepared = new CurrencyTransaction { Id = id, Kind = kind, ActionId = actionId, ReferenceId = referenceId, PayerUid = payer.PlayerUID,
+                EvidenceOnly = evidenceOnly,
                 CreditPlan = creditPlan == null ? null : JsonSerializer.Deserialize<CurrencyCredit>(JsonSerializer.Serialize(creditPlan)),
                 Costs = costs == null ? null : JsonSerializer.Deserialize<List<CurrencyCost>>(JsonSerializer.Serialize(costs)),
                 RecipientUid = recipient?.PlayerUID, PaymentLedgerId = paymentLedgerId, Cost = cost, CatalogueSnapshot = catalogueSnapshot(), Sequence = checked(Math.Max(transactions.Count == 0 ? 0 : transactions.Max(t => t.Sequence),
                     participants.Max(p => p.Entity.Attributes.GetLong(ReceiptKey))) + 1),
                 CreatedUtc = DateTimeOffset.UtcNow.ToString("O"), Slots = inventory.Records(),
                 PreviousReceipts = participants.ToDictionary(p => p.PlayerUID, p => p.Entity.Attributes.GetLong(ReceiptKey)) };
+            ValidateSaleReceipt(prepared);
+            record = prepared;
             transactions.Add(record); Save(record);
             foreach (var p in participants) busyPlayers.Add(p.PlayerUID);
-            // Payment has no external action: its durable commit decision precedes inventory writes.
-            if (kind == "payment") { record.State = "committed"; Save(record); }
             applied = true; inventory.Apply();
             actionStarted = true;
             var result = action();

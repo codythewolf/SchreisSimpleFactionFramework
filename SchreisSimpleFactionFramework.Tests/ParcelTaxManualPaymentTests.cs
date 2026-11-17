@@ -66,13 +66,15 @@ public sealed partial class InfluenceScenarios
         Assert.Equal(newer.Id, inventory.CycleId);
         Assert.True(inventory.Held);
         Assert.Equal(payer.Player.PlayerUID, inventory.InventoryPayerUid);
-        Assert.NotEqual(newer.Id, inventory.FundingId);
+        Assert.Equal(newer.Id, inventory.FundingId);
         await payer.Say(confirmation);
         Assert.Equal(7, payer.Player.InventoryManager.ActiveHotbarSlot.StackSize);
         Assert.Contains("Funded, awaiting delivery", manual.Inspect(As(payer), [id]).Message);
         Mod.Factions!.Load();
         Mod.Currencies!.Journal.Load();
-        Assert.Equal("committed", Mod.Currencies.Journal.Transactions.Single(t => t.Id == inventory.FundingId).State);
+        Mod.Currencies.Journal.EnsureReady(payer.Player);
+        Assert.Equal("rolledback", Mod.Currencies.Journal.Transactions.Single(t => t.Id == rejectedToken).State);
+        Assert.Equal("committed", Mod.Currencies.Journal.Transactions.Single(t => t.Id == inventory.FundingTransactionId).State);
         parcels.Load();
         Assert.Equal(inventory, Assert.Single(economy.InspectRegister(Admin).TaxPayments));
         Good(economy.Freeze(Admin, "faction:" + creditor, false, "Deliver manual tax payment"));

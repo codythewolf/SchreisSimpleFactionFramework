@@ -1,6 +1,6 @@
 # Parcel sales and seller proceeds
 
-Player and faction parcels can be listed for currency. New sales credit the owning player's or faction's stored ledger, even while its players are offline. Previously saved inventory credits keep their original delivery route.
+Player and faction parcels can be listed for currency. Sales credit the owning player's or faction's stored ledger, even while its players are offline.
 
 ## Commands
 
@@ -11,8 +11,8 @@ Player and faction parcels can be listed for currency. New sales credit the owni
 /parcel buy <parcelNameOrId> [faction <recipientFaction>] [inventory | ledger <sourceLedger>]
 /parcel buy confirm <token>
 /currency ledger [transactionId]
-/currency collect [legacyCreditId]
 /ledger history <ledger>
+/ledger transaction <transactionId>
 /ledger reconcilepayments
 ```
 
@@ -26,21 +26,27 @@ The preview identifies recipient ownership, payment source, price, parcel geomet
 
 ## New ledger proceeds
 
-Ownership and a durable credit commit together in the parcel register. The credit records the seller's owner kind and stable identity, sale/listing/parcel IDs, fixed base-unit amount and historical currency definition. It survives later parcel release or assembly. Delivery creates current enabled denominations in the seller's ledger; inventory capacity and seller login are irrelevant. Frozen, unavailable or unresolved ledgers/currencies leave the credit pending for retry. Faction dissolution is blocked while it has pending sale proceeds.
+One shared transaction tracks each new sale under its confirmation ID. The parcel register commits the ownership transfer and its receipt together. The receipt binds the buyer, seller, parcel, listing and agreed price and survives later parcel release or assembly. The inventory journal keeps the slot and recovery evidence under the same ID.
 
-The economy audit uses a deterministic payout ID. If ledger credit succeeds but marking the parcel credit paid fails, retry recognizes the existing payout rather than crediting funds again. Reconciliation runs after purchase and periodically (15 seconds), and administrators can invoke `/ledger reconcilepayments`. `/currency ledger` reports the credit and payment source; `/ledger history` records ledger movements. Ledger access permissions still govern holdings/history inspection.
+Once the ownership receipt is verified, the transaction marks the funds held for the seller. Delivery credits the seller ledger and completes that same transaction in one world save. If the parcel receipt cannot be updated afterward, a retry repairs the receipt without crediting the seller again. Frozen, unavailable or unresolved destinations keep the proceeds held. Delivery works while the seller is offline and uses the current enabled denominations. Faction dissolution waits while sale proceeds are pending.
 
-## Existing inventory credits
+Reconciliation runs after purchase and every 15 seconds. Administrators can invoke `/ledger reconcilepayments` and inspect the full sale with `/ledger transaction <confirmationId>`. The buyer can replay the same confirmation to retrieve its recorded outcome. `/currency ledger` reports seller proceeds, and authorized users can inspect ledger movements with `/ledger history`.
 
-Credits saved without a delivery field default to `inventory`. They remain collectable on login or using `/currency collect [creditId]`, using their original `creditpayout` journal and player receipts. Each credit fits entirely in hotbar/bag storage or remains pending; no items are dropped and no partial credit is paid. Changing denominations preserves the fixed base-unit debt. These credits are not silently migrated or paid into both destinations. New ledger proceeds cannot be collected again as inventory.
+## Development saves
+
+This build requires parcel sale credits to use ledger delivery. Use a fresh development world if a save contains old inventory-delivery credits or payout journals. The loader preserves those records for review.
 
 ## Payment recovery
 
 A ledger-funded payment durably reserves/debits its exact value before the parcel action runs. Its inventory journal covers any carried item requirements and identifies the selected ledger. Saved parcel completion evidence determines whether to finalize the debit or restore the original stored coin groups. The source ledger rejects further fund movement, corrections and dissolution until an unresolved reservation is settled; catalogue changes are also blocked during reservations. Confirmed failure restores reserved funds. Unknown journal/inventory/world outcomes remain reserved for review.
 
-Inventory-funded purchases retain their existing inventory journal and compensation behavior. Ledger reservations, parcel ownership/credits and payout status reside in separate durable records; their reconciliation protocol does not claim atomicity across independently restored backups or process termination. Preserve matching world, player and currency-journal evidence. `/ledger reconcilepayments` resolves known outcomes; it does not force ambiguous evidence into a refund or payment.
+Retain matching world, player and inventory-journal evidence when restoring backups. `/ledger reconcilepayments` resumes known outcomes and leaves ambiguous evidence for review.
 
 ## Current integration verification
+
+The 2026-11-17 cleanup removed inventory payout compatibility. `transaction-parcel-ledger-focused.trx` passed 31/31 sale, payment, command and restart checks. The updated scenarios verify offline ledger delivery, full seller inventories, frozen or disabled destinations, failed ownership transfer rollback, replay and settlement from a saved pending transaction through two server restarts. The complete-suite results are recorded in [FEATURE_STATUS.md](FEATURE_STATUS.md).
+
+### Earlier verification
 
 Ledger-funded parcel integration verification (2026-10-27): **60 distinct targeted checks have passing outcomes**. `parcel-payments-verification.trx` ran 54 checks (53 passed; the administrator reconciliation command was incorrectly registered as a native subcommand beneath the existing options parser). The command now uses the ledger parser's dispatch. `parcel-payments-final.trx` passed **16/16**, covering all new payment/restart/compatibility cases, the corrected actual command/payout-marker failure scenario and three existing register/access recovery regressions. The two reports cover all 60 cases; no failed case remains without a passing rerun. Debug/test and Release production builds are clean. The complete suite was not repeated. Tests cover explicit source selection without fallback, confirmation-time permissions/funds, faction funding of personal ownership, carried requirements with ledger fees, offline player/faction proceeds, exact-once delivery, actual server restarts, legacy inventory credits and injected failures. Human verification of native protection repair remains deferred until further parcel development, as agreed. No live-world data or Git commits were changed by this integration.
 

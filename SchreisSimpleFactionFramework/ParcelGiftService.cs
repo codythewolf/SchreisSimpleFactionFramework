@@ -193,13 +193,10 @@ public sealed class ParcelGiftService : IDisposable
             try { player.SendMessage(GlobalConstants.GeneralChatGroup, $"You have {count} pending parcel gift offer(s). Use /parcel gift list to review them.", EnumChatType.Notification); }
             catch (Exception ex) { api.Logger.Warning("[FactionFramework] Parcel gift reminder unavailable: " + ex.Message); }
     }
-    public void RegisterCommands()
+    internal void StartCommandSessions()
     {
-        var root = api.ChatCommands.First(c => c.Key == "parcel").Value;
-        root.BeginSubCommand("gift").WithDescription("Offer and accept voluntary parcel gifts; quote names containing spaces.")
-            .WithArgs(new FactionQuotedOptionsParser("parcel recipient / gift operation"))
-            .HandleWith(args => { var result = Handle(args.Caller, (string[])args[0]); return result.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(result.Message)) : TextCommandResult.Error(NativeChatText.Escape(result.Message)); }).EndSubCommand();
         api.Event.PlayerNowPlaying += OnPlayerNowPlaying;
     }
+
     public void Dispose() { api.Event.PlayerNowPlaying -= OnPlayerNowPlaying; offers.Clear(); }
 }

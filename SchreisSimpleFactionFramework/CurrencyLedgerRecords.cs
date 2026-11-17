@@ -19,7 +19,7 @@ public sealed class CurrencyCredit
     [JsonRequired] public string CurrencySnapshot { get; set; } = "";
     [JsonRequired] public string CreatedUtc { get; set; } = "";
     [JsonRequired] public string PayoutState { get; set; } = "pending";
-    public string Delivery { get; set; } = "inventory";
+    [JsonRequired] public string Delivery { get; set; } = "ledger";
     public string? PayoutId { get; set; }
     public string? PaidUtc { get; set; }
     public string LastMessage { get; set; } = "";
@@ -27,7 +27,7 @@ public sealed class CurrencyCredit
     {
         if (!Guid.TryParseExact(Id,"N",out _) || !Guid.TryParseExact(ParcelId,"N",out _) || !Guid.TryParseExact(ListingId,"N",out _)
             || string.IsNullOrWhiteSpace(BuyerUid) || string.IsNullOrWhiteSpace(RecipientUid) || BuyerUid==RecipientUid
-            || RecipientKind is not ("player" or "faction") || RecipientKind=="faction" && !Guid.TryParseExact(RecipientUid,"N",out _) || RecipientKind=="faction" && Delivery!="ledger" || Delivery is not ("inventory" or "ledger") || !CurrencyCatalogue.IsId(CurrencyTag) || BaseUnits<1 || BaseUnits>CurrencyMath.MaxValue
+            || RecipientKind is not ("player" or "faction") || RecipientKind=="faction" && !Guid.TryParseExact(RecipientUid,"N",out _) || Delivery!="ledger" || !CurrencyCatalogue.IsId(CurrencyTag) || BaseUnits<1 || BaseUnits>CurrencyMath.MaxValue
             || !DateTimeOffset.TryParse(CreatedUtc,out _) || PayoutState is not ("pending" or "paid") || LastMessage==null
             || (PayoutState=="pending" ? PayoutId!=null || PaidUtc!=null : !Guid.TryParseExact(PayoutId,"N",out _) || !DateTimeOffset.TryParse(PaidUtc,out _) || PayoutId==Id))
             throw new InvalidOperationException("Invalid currency ledger credit.");
@@ -61,23 +61,18 @@ public sealed class ParcelSaleOffer
 }
 public sealed partial class ParcelService
 {
-    public bool HasCompletedLedgerAction(string kind,string id,string? reference)
+    public bool HasCompletedSale(string id, string? parcelId)
     {
         RequireLoaded();
         if(data.CompletedPurchaseTransactionIds.Contains(id))
         {
-            bool found=kind=="parcelsale"?data.CurrencyCredits.Any(c=>c.Id==id&&c.ParcelId==reference)
-                :kind=="creditpayout"&&data.CurrencyCredits.Any(c=>c.Id==reference&&c.PayoutId==id&&c.PayoutState=="paid");
+            bool found = data.CurrencyCredits.Any(c => c.Id == id && c.ParcelId == parcelId);
             if(!found)throw new InvalidOperationException("Financial action marker lacks matching ledger evidence; review world and journal backups together.");
             return true;
         }
         EnsurePurchaseReady();return false;
     }
     public List<CurrencyCredit> Credits() { RequireLoaded(); return Copy(data.CurrencyCredits); }
-    internal void CreditMessage(string id,string message)
-    {
-        EnsurePurchaseReady();var candidate=Copy(data);candidate.CurrencyCredits.Single(c=>c.Id==id).LastMessage=message;CommitLedger(candidate);
-    }
     private void CommitLedger(ParcelWorldData candidate)
     {
         RequireLoaded();
@@ -89,8 +84,8 @@ public sealed partial class ParcelService
         {
             EnsurePurchaseReady();if(!Guid.TryParseExact(payoutId,"N",out _)||HasCompletedPurchaseTransaction(payoutId))throw new InvalidOperationException("Invalid or completed payout ID.");
             var candidate=Copy(data);var credit=candidate.CurrencyCredits.Single(c=>c.Id==id);
-            if(credit.RecipientUid!=recipientUid || credit.PayoutState!="pending")throw new InvalidOperationException("Credit is not pending for this player.");
-            credit.PayoutState="paid";credit.PayoutId=payoutId;credit.PaidUtc=DateTimeOffset.UtcNow.ToString("O");credit.LastMessage=credit.Delivery=="ledger"?"Paid to "+credit.RecipientKind+" ledger.":"Paid to carried inventory.";
+            if(credit.RecipientUid!=recipientUid || credit.PayoutState!="pending")throw new InvalidOperationException("Credit is not pending for this recipient.");
+            credit.PayoutState="paid";credit.PayoutId=payoutId;credit.PaidUtc=DateTimeOffset.UtcNow.ToString("O");credit.LastMessage="Paid to "+credit.RecipientKind+" ledger.";
             candidate.CompletedPurchaseTransactionIds.Add(payoutId);CommitLedger(candidate);
             return FactionOperationResult.Success("Credit paid: "+id);
         }

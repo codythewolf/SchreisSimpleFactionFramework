@@ -209,7 +209,7 @@ public sealed class CurrencyScenarios : StabilityScenarioBase
     }
 
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
-    public async Task PaymentReturnsChangePaysRecipientExactlyAndConfirmationCannotReplay()
+    public async Task PaymentReturnsChangeAndRepeatedConfirmationUsesOnePosting()
     {
         await Configure();
         var alice = await Ordinary("CoinAlice"); var bob = await Ordinary("CoinBob");
@@ -230,9 +230,23 @@ public sealed class CurrencyScenarios : StabilityScenarioBase
         await alice.Say(confirm);
         Assert.Equal(63, Balance(alice)); Assert.Equal(37, Balance(bob));
         var replay = Service.Pay(alice.Player, bob.Player, new() { CurrencyId = "coins", BaseUnits = 37 }, confirm.Split(' ').Last(), Service.Fingerprint);
-        Assert.False(replay.Succeeded);
+        Assert.True(replay.Succeeded, replay.Message);
+        string id = confirm.Split(' ').Last();
+        var altered = Service.Pay(alice.Player, bob.Player, new() { CurrencyId = "coins", BaseUnits = 38 }, id, Service.Fingerprint);
+        Assert.False(altered.Succeeded);
+        await bob.Say(confirm);
+        Assert.Contains(bob.Client.ChatLines(), line => line.Contains("does not match"));
+        await bob.Say("/currency ledger " + id);
+        Assert.Contains(bob.Client.ChatLines(), line => line.Contains(id + ": carried payment"));
         Assert.Equal(63, Balance(alice)); Assert.Equal(37, Balance(bob));
-        Assert.Equal("committed", Assert.Single(Service.Journal.Transactions).State);
+        var receipt = Assert.Single(Service.Journal.Transactions);
+        Assert.Equal("committed", receipt.State); Assert.True(receipt.EvidenceOnly);
+        var posting = Assert.Single(World.Api.ModLoader.GetModSystem<FactionFrameworkModSystem>().Economy!.InspectRegister(new Caller
+            { Type = EnumCallerType.Console, CallerPrivileges = [Vintagestory.API.Server.Privilege.controlserver] }).Transactions, t => t.Id == id);
+        Assert.Equal(TransactionState.Posted, posting.State);
+        Assert.Equal(new WalletPaymentTerms(bob.Player.PlayerUID, "coins", 37), posting.WalletPayment);
+        Assert.Equal([new TransactionLeg("inventory:" + alice.Player.PlayerUID, "coins", -37),
+            new TransactionLeg("inventory:" + bob.Player.PlayerUID, "coins", 37)], posting.Legs);
         await alice.Say($"/currency value coins {EntryId("Gold")} 1000 confirm");
         Assert.Equal(100, Service.Resolve("coins").Items.Single(i => i.DisplayName == "Gold").BaseUnits);
         await Disconnect(alice, bob);
@@ -393,6 +407,71 @@ public sealed class CurrencyScenarios : StabilityScenarioBase
         Assert.Equal(100, Balance(alice)); Assert.Equal("rolledback", Assert.Single(Service.Journal.Transactions).State);
         Service.Journal.Load(); Service.Journal.EnsureReady(alice.Player);
         Assert.Equal(100, Balance(alice));
+        NoEngineErrors();
+    }
+
+    [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
+    public async Task RefusedWalletPostingRestoresBothInventories()
+    {
+        await Configure();
+        var alice = await Ordinary("RollAlice"); var bob = await Ordinary("RollBob");
+        Clear(alice); Clear(bob); await alice.GiveItem("game:gear-temporal", 1);
+        string confirm = await Preview(alice, bob, 37);
+        string id = confirm.Split(' ').Last();
+        bool refused = false;
+        using (new RegisterWriteFault((key, bytes) =>
+        {
+            if (refused || key != "schreissimplefactions:factiondata") return;
+            var data = JsonSerializer.Deserialize<FactionWorldData>(bytes)!;
+            if (!data.Economy.Transactions.Any(t => t.Id == id && t.State == TransactionState.Posted)) return;
+            refused = true;
+            throw new InvalidOperationException("Simulated failure saving the wallet posting.");
+        }, (_, _) => { }))
+        {
+            await alice.Say(confirm);
+        }
+        Assert.True(refused);
+        var posting = Assert.Single(Service.TransactionEconomy!.Data().Transactions, t => t.Id == id);
+        Assert.Equal(TransactionState.Rejected, posting.State);
+        Assert.Empty(posting.Legs);
+        Assert.Equal("rolledback", Assert.Single(Service.Journal.Transactions).State);
+        await alice.Say(confirm);
+        Assert.Equal(100, Balance(alice)); Assert.Equal(0, Balance(bob));
+        Assert.Single(Service.Journal.Transactions);
+    }
+
+    [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
+    public async Task MissingWalletReceiptBlocksBothParticipants()
+    {
+        await Configure();
+        var alice = await Ordinary("MissingAlice"); var bob = await Ordinary("MissingBob");
+        Clear(alice); Clear(bob); await alice.GiveItem("game:gear-temporal", 1);
+        await alice.Say(await Preview(alice, bob, 37));
+        var receipt = Assert.Single(Service.Journal.Transactions);
+        string world = World.Api.WorldManager.SaveGame.SavegameIdentifier;
+        string worldKey = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(world)));
+        string path = Path.Combine(World.Api.GetOrCreateDataPath("FactionFrameworkCurrency/" + worldKey), receipt.Id + ".json");
+        var contents = File.ReadAllBytes(path);
+        try
+        {
+            File.Delete(path);
+            Service.Journal.Load();
+            var economy = Service.TransactionEconomy!;
+            economy.ReconcileTransactionReceipts(alice.Player.PlayerUID);
+            Assert.True(economy.RecordedWalletPayment(receipt.Id, alice.Player.PlayerUID)!.RequiresRecovery);
+            Assert.Throws<RecoveryRequiredException>(() => Service.Journal.EnsureReady(alice.Player));
+            Assert.Throws<RecoveryRequiredException>(() => Service.Journal.EnsureReady(bob.Player));
+            Assert.Equal(63, Balance(alice)); Assert.Equal(37, Balance(bob));
+        }
+        finally
+        {
+            File.WriteAllBytes(path, contents);
+            Service.Journal.Load();
+        }
+        Service.Journal.EnsureReady(alice.Player);
+        Service.Journal.EnsureReady(bob.Player);
+        Service.TransactionEconomy!.ReconcileTransactionReceipts(bob.Player.PlayerUID);
+        Assert.True(Service.TransactionEconomy.RecordedWalletPayment(receipt.Id, alice.Player.PlayerUID)!.Succeeded);
         NoEngineErrors();
     }
 

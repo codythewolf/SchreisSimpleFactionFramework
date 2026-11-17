@@ -9,6 +9,8 @@ public sealed partial class EconomyService
 {
     public bool IsCurrencyReferenced(string tag) => config.CofferCost?.CurrencyId == tag || (initialized && Data().Ledgers.Any(l => l.Currencies.Any(c => c.Tag == tag && c.Coins.Count > 0)))
         || (initialized && Data().Coffers.Any(c => !c.Invalidated && c.Currency == tag))
+        || (initialized && Data().Transactions.Any(t => t.ParcelSale?.CurrencyTag == tag && t.State is TransactionState.Pending or TransactionState.Held))
+        || (initialized && Data().Transactions.Any(t => t.State == TransactionState.Pending && t.Fee?.Costs.Any(c => c.CurrencyId == tag) == true))
         || (initialized && Data().TaxPayments.Any(p => p.HasUndisbursedFunds && p.Currency == tag));
     internal FactionOperationResult ChangeCatalogue(CurrencyCatalogue previous, CurrencyCatalogue next, Action persist)
     {
@@ -26,7 +28,7 @@ public sealed partial class EconomyService
             // Validate all holdings before writing either the intent or the configuration.
             MigrateCatalogue(data, previous, next);
             data.CatalogueIntent = new() { Before = JsonSerializer.Serialize(previous), After = after };
-            Require(Commit(data, "catalogue-prepared", "server", data.Ledgers.Select(l => l.Id), "Durable catalogue/holdings migration intent."));
+            Require(transactions.PrepareCatalogue(data));
             Exception? writeError = null;
             try { persist(); } catch (Exception ex) { writeError = ex; }
             var actual = api.LoadModConfig<CurrencyCatalogue>(CurrencyService.ConfigName) ?? throw new RecoveryRequiredException("Cannot verify catalogue write. Migration intent retained.");
@@ -51,12 +53,12 @@ public sealed partial class EconomyService
         {
             var migrated = MigrateCatalogue(data, JsonSerializer.Deserialize<CurrencyCatalogue>(intent.Before)!, actual);
             migrated.CatalogueIntent = null;
-            Require(Commit(migrated, "catalogue-committed", intent.Actor, migrated.Ledgers.Select(l => l.Id), "Coin identity/value migrations and denomination conversions."));
+            Require(transactions.FinishCatalogue(migrated, intent, accepted: true));
         }
         else if (CurrencyCatalogueMigration.Equal(observed, intent.Before))
         {
             data.CatalogueIntent = null;
-            Require(Commit(data, "catalogue-rolledback", intent.Actor, data.Ledgers.Select(l => l.Id), "Configuration write did not commit; holdings retained."));
+            Require(transactions.FinishCatalogue(data, intent, accepted: false));
         }
         else throw new RecoveryRequiredException("Current catalogue matches neither side of the pending migration; inspect world/configuration backups together.");
     }

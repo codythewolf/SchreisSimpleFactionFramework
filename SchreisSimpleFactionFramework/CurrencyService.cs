@@ -16,6 +16,7 @@ public sealed class CurrencyService
     private readonly FactionTypeService types;
     internal System.Func<string, bool>? IsExternallyReferenced { get; set; }
     internal System.Func<CurrencyCatalogue, CurrencyCatalogue, Action, FactionOperationResult>? CommitCatalogue { get; set; }
+    internal EconomyService? TransactionEconomy { get; set; }
     private CurrencyCatalogue catalogue = new();
     public bool IsLoaded { get; private set; }
     public CurrencyJournal Journal { get; }
@@ -270,12 +271,17 @@ public sealed class CurrencyService
     {
         try
         {
+            var economy = TransactionEconomy ?? throw new RecoveryRequiredException("Transaction register unavailable.");
+            var prior = economy.RecordedWalletPayment(transactionId, payer.PlayerUID,
+                new WalletPaymentTerms(recipient.PlayerUID, cost.CurrencyId, cost.BaseUnits));
+            if (prior != null) return prior;
             if (Fingerprint != catalogueFingerprint) throw new InvalidOperationException("Catalogue changed. Request a new payment preview.");
             var inventory = new CurrencyInventoryPlan(api.World);
             Prepare(inventory, payer, cost, recipient);
-            return Journal.Execute(transactionId, "payment", "", payer, recipient, cost, inventory,
-                () => FactionOperationResult.Success($"Paid {FormatAmount(cost.CurrencyId, cost.BaseUnits)} to {recipient.PlayerName}. Transaction: {transactionId}"));
+            return economy.PayFromInventory(transactionId, payer, recipient, cost, inventory,
+                $"Paid {FormatAmount(cost.CurrencyId, cost.BaseUnits)} to {recipient.PlayerName}. Transaction: {transactionId}");
         }
+        catch (Exception ex) when (RecoveryRequiredException.Contains(ex)) { return FactionOperationResult.RecoveryRequired(ex.Message); }
         catch (Exception ex) { return FactionOperationResult.Error(ex.Message); }
     }
 }

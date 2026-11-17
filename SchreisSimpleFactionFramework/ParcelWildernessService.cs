@@ -77,6 +77,8 @@ public sealed class ParcelWildernessService : IDisposable
         try
         {
             var player = caller.Player ?? throw new InvalidOperationException("Land selection and acquisition require a player.");
+            if (p is ["confirm", var replay] && purchases.Payments.RecordedFee(replay, player.PlayerUID, "wilderness") is { } recorded)
+                return recorded;
             if (p.Length == 1 && p[0] == "cancel") { selections.Remove(player.PlayerUID); return FactionOperationResult.Success("Temporary wilderness selection cancelled. No parcel was registered."); }
             fees.Available();
             if (p.Length > 0 && p[0] == "new")
@@ -168,19 +170,11 @@ public sealed class ParcelWildernessService : IDisposable
         }
         catch (Exception ex) { return RecoveryRequiredException.Contains(ex) ? FactionOperationResult.RecoveryRequired("Wilderness acquisition rejected: " + ex.Message) : FactionOperationResult.Error("Wilderness acquisition rejected: " + ex.Message); }
     }
-    public void RegisterCommands()
+    internal void StartCommandSessions()
     {
-        var root = api.ChatCommands.First(c => c.Key == "parcel").Value;
-        foreach (string operation in new[] { "wilderness", "claim" })
-        {
-            string command = operation;
-            root.BeginSubCommand(command).WithDescription(command == "claim" ? "Select and acquire wilderness." : "Inspect/configure server wilderness acquisition.")
-                .WithArgs(new FactionQuotedOptionsParser("operation"))
-                .HandleWith(args => { var result = command == "claim" ? Claim(args.Caller, (string[])args[0]) : Configure(args.Caller, (string[])args[0]);
-                    return result.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(result.Message)) : TextCommandResult.Error(NativeChatText.Escape(result.Message)); }).EndSubCommand();
-        }
         api.Event.PlayerDisconnect += OnDisconnect;
     }
+
     private void OnDisconnect(IServerPlayer player) => selections.Remove(player.PlayerUID);
     public void Dispose() { api.Event.PlayerDisconnect -= OnDisconnect; selections.Clear(); }
 }

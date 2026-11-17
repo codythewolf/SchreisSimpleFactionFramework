@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Atlas.XUnit;
@@ -14,25 +13,28 @@ public sealed partial class EconomyScenarios
     private const string FactionDataKey="schreissimplefactions:factiondata";
     private sealed class FailStore : IDisposable
     {
-        private readonly Harmony harmony=new("factionframework.economy-test-storage");
+        private readonly RegisterWriteFault fault;
         private static bool restoreFails;
         private static string operation="";
         private static int stage;
-        internal FailStore(EconomyScenarios owner,string op,bool uncertain=false)
+        internal FailStore(string op, bool uncertain = false)
         {
-            operation=op;restoreFails=uncertain;stage=0;
-            harmony.Patch(owner.World.Api.WorldManager.SaveGame.GetType().GetMethod("StoreData",[typeof(string),typeof(byte[])])!,
-                prefix:new HarmonyMethod(typeof(FailStore).GetMethod(nameof(Before))!),postfix:new HarmonyMethod(typeof(FailStore).GetMethod(nameof(After))!));
+            operation = op;
+            restoreFails = uncertain;
+            stage = 0;
+            fault = new RegisterWriteFault((key, _) => Before(key), After);
         }
+
         public static void Before(string __0){if(__0==FactionDataKey&&stage==1&&restoreFails)throw new IOException("Injected restoration failure before write.");}
         public static void After(string __0,byte[] __1)
         {
             if(__0!=FactionDataKey||stage!=0)return;
             var world=JsonSerializer.Deserialize<FactionWorldData>(__1)!;
-            if(world.Economy.Transactions.LastOrDefault()?.Operation!=operation)return;
+            var latest = world.Economy.Transactions.LastOrDefault();
+            if (latest?.Operation != operation || latest.State != TransactionState.Posted) return;
             stage=1;throw new IOException("Injected storage failure after accepting economy write.");
         }
-        public void Dispose(){stage=2;operation="";harmony.UnpatchAll(harmony.Id);}
+        public void Dispose(){stage=2;operation="";fault.Dispose();}
     }
 
     private static Action? nestedWrite;
@@ -102,31 +104,46 @@ public sealed partial class EconomyScenarios
     public async Task KnownDepositFailureRestoresWalletAndRegisterWithoutReplayOnReload()
     {
         Coins();var p=await Ordinary("VaultKnown");Hold(p,"game:gear-rusty",10);Eco.Describe(As(p),"me");
-        using(new FailStore(this,"deposit")){var r=Eco.Deposit(As(p),"me","coins",3);Assert.False(r.Succeeded);Assert.False(r.RequiresRecovery,r.Message);}
+        using(new FailStore("deposit")){var r=Eco.Deposit(As(p),"me","coins",3);Assert.False(r.Succeeded);Assert.False(r.RequiresRecovery,r.Message);}
         Assert.Equal(10,p.Player.InventoryManager.ActiveHotbarSlot.StackSize);Assert.Empty(Ledger("player",p.Player.PlayerUID).Currencies);
         Mod.Factions!.Load();Currency.Journal.Load();Eco.Initialize();Currency.Journal.EnsureReady(p.Player);
-        Assert.Equal("rolledback",Assert.Single(Currency.Journal.Transactions).State);Assert.Equal(10,p.Player.InventoryManager.ActiveHotbarSlot.StackSize); // Expected injected storage diagnostic.
+        var receipt = Assert.Single(Currency.Journal.Transactions);
+        Assert.Equal("rolledback", receipt.State);
+        var transaction = Assert.Single(Data.Transactions, t => t.Id == receipt.Id);
+        Assert.Equal(TransactionState.Rejected, transaction.State);
+        Assert.Empty(transaction.Legs);
+        Assert.Equal(10,p.Player.InventoryManager.ActiveHotbarSlot.StackSize); // Expected injected storage diagnostic.
     }
     [AtlasScenario(FreshWorld=true,TimeoutMs=120000)]
     public async Task UncertainDepositRetainsDeductionAndReviewEvidenceUntilKnownRecovery()
     {
         Coins();var p=await Ordinary("VaultUncertain");Hold(p,"game:gear-rusty",10);Eco.Describe(As(p),"me");
-        using(new FailStore(this,"deposit",true)){var r=Eco.Deposit(As(p),"me","coins",3);Assert.True(r.RequiresRecovery,r.Message);}
+        using(new FailStore("deposit",true)){var r=Eco.Deposit(As(p),"me","coins",3);Assert.True(r.RequiresRecovery,r.Message);}
         Assert.Equal(7,p.Player.InventoryManager.ActiveHotbarSlot.StackSize);var t=Assert.Single(Currency.Journal.Transactions);Assert.Equal("review",t.State);Assert.False(Mod.Factions!.IsLoaded);
         Mod.Factions.Load();Currency.Journal.Load();Eco.Initialize();Assert.Equal(3,Value(p));Assert.Throws<InvalidOperationException>(()=>Currency.Journal.EnsureReady(p.Player));
+        var posted = Assert.Single(Data.Transactions, entry => entry.Id == t.Id);
+        Assert.Equal(TransactionState.Posted, posted.State);
+        Assert.Contains("requires review", posted.Outcome, StringComparison.Ordinal);
         var admin=await World.JoinPlayer("VaultRecovery");await admin.Say("/ledger recover "+t.Id+" \"verified accepted deposit\"");Assert.Equal("committed",Currency.Journal.Transactions.Single().State);Assert.Equal(7,p.Player.InventoryManager.ActiveHotbarSlot.StackSize);Assert.Equal(3,Value(p));
+        Assert.Empty(Assert.Single(Data.Transactions, entry => entry.Id == t.Id).Outcome);
     }
     [AtlasScenario(FreshWorld=true,TimeoutMs=120000)]
     public async Task CatalogueFailureLeavesDurableIntentAndReloadCompletesConversionExactlyOnce()
     {
         Coins();var p=await Ordinary("VaultCatalog");Hold(p,"game:ingot-copper",3);Good(Eco.Deposit(As(p),"me","coins"));
-        using(new FailStore(this,"catalogue-committed"))
+        using(new FailStore("catalogue-committed"))
         {
             var result=Currency.Edit(c=>c.Currencies["coins"].Items.RemoveAll(i=>i.Id=="2"));Assert.True(result.RequiresRecovery,result.Message);
         }
         Assert.NotNull(Data.CatalogueIntent);Assert.Throws<RecoveryRequiredException>(()=>Eco.Describe(As(p),"me"));
+        string transactionId = Data.CatalogueIntent!.TransactionId;
+        Assert.Equal(TransactionState.Pending, Assert.Single(Data.Transactions, t => t.Id == transactionId).State);
         Good(Currency.Load());Assert.Null(Data.CatalogueIntent);Assert.Equal(30,Value(p));Assert.Equal(1,Ledger("player",p.Player.PlayerUID).Currencies.Single().Coins.Single(g=>g.EntryId=="3").Quantity);Assert.Equal(10,Ledger("player",p.Player.PlayerUID).Currencies.Single().Coins.Single(g=>g.EntryId=="1").Quantity);
-        Good(Currency.Load());Assert.Equal(30,Value(p)); // Expected injected storage diagnostic.
+        Good(Currency.Load());Assert.Equal(30,Value(p));
+        var conversion = Assert.Single(Data.Transactions, t => t.Id == transactionId);
+        Assert.Equal(TransactionState.Posted, conversion.State);
+        Assert.Contains(conversion.Changes, c => c.BeforeEntryId == "2" && c.After == 0);
+        Assert.Empty(conversion.Legs); // The conversion preserved total base-unit value.
     }
     [AtlasScenario(FreshWorld=true,TimeoutMs=120000)]
     public async Task EmptyUnrepresentableCatalogueChangeRejectsAndFrozenAdjustmentsAreExplicit()
@@ -147,6 +164,12 @@ public sealed partial class EconomyScenarios
         {
             await Found(row.Player,"town",row.Name);Hold(row.Player,"game:gear-rusty",7);Good(Eco.Deposit(As(row.Player),"faction:"+row.Name,"coins"));var l=Ledger("faction",Find(row.Name)!.Id);
             Good(Eco.ConfigureDisposal(As(row.Player),l.Id,["policy",row.Policy]));int start=row.Player.Client.ChatLines().Count();await row.Player.Say("/ledger dissolve "+l.Id);string confirm=row.Player.Client.ChatLines().Skip(start).SelectMany(s=>s.Split('\n')).Single(s=>s.StartsWith("/ledger dissolve ",StringComparison.Ordinal));await row.Player.Say(confirm);await World.Until(()=>Find(row.Name)==null,timeoutTicks:2400);Assert.True(Data.Ledgers.Single(x=>x.Id==l.Id).Closed);
+            var posting = Assert.Single(Data.Transactions, t => t.Operation == "faction-dissolved" && t.LedgerIds.Contains(l.Id));
+            Assert.Equal(TransactionState.Posted, posting.State);
+            string destination = row.Policy == "Destroy"
+                ? "system:destroyed" : "ledger:" + Data.Ledgers.Single(l => l.OwnerKind == "server").Id;
+            Assert.Equal([new TransactionLeg("ledger:" + l.Id, "coins", -7), new TransactionLeg(destination, "coins", 7)], posting.Legs);
+            Assert.Equal(row.Policy == "Destroy" ? 1 : 2, posting.LedgerIds.Count);
         }
         Assert.Equal(7,Data.Ledgers.Single(l=>l.OwnerKind=="server").Currencies.Single().Value);NoEngineErrors();
     }

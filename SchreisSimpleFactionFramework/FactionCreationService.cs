@@ -443,9 +443,12 @@ namespace FactionFramework
         {
             var player = api.World.PlayerByUid(record.LeaderUid);
             if (player == null) return FactionOperationResult.Error("Founding player is unavailable.");
-            var storageResult = currency.Journal.Execute(record.Id, "founding", record.Id,
-                player, null, currency.FoundingCost(record.TypeId), inventory.Plan,
-                () => factions.AddFaction(record));
+            var economy = currency.TransactionEconomy;
+            if (economy == null) return FactionOperationResult.RecoveryRequired("Founding transaction service unavailable.");
+            var cost = currency.FoundingCost(record.TypeId);
+            var fee = new ConditionalFee("founding", record.Id, cost == null ? [] : [cost], null);
+            var storageResult = economy.ExecuteFee(player, record.Id, fee, $"Found faction {record.Id} of type {record.TypeId}.",
+                inventory.Plan, () => factions.AddFaction(record));
             if (!storageResult.Succeeded) return storageResult;
 
             return factions.WithSynchronization(

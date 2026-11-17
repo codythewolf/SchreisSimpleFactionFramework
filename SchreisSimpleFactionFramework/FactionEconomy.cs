@@ -20,6 +20,21 @@ public sealed partial class FactionService
         return factionData.Economy.TaxPayments.ToArray();
     }
 
+    internal IReadOnlyList<string> PostedWalletPaymentIds(string player)
+    {
+        if (!IsLoaded) throw new RecoveryRequiredException("Faction/economy world data unavailable. " + LoadError);
+        return factionData.Economy.Transactions.Where(t => t.State == TransactionState.Posted
+            && t.WalletPayment != null && (t.Actor == player || t.WalletPayment.RecipientUid == player))
+            .Select(t => t.Id).ToArray();
+    }
+
+    internal EconomyTransaction? TransactionSnapshot(string id)
+    {
+        if (!IsLoaded) throw new RecoveryRequiredException("Faction/economy world data unavailable. " + LoadError);
+        var entry = factionData.Economy.Transactions.FirstOrDefault(t => t.Id == id);
+        return entry == null ? null : EconomyService.Copy(entry);
+    }
+
     internal IReadOnlyDictionary<string, TaxReceivableDisposition> TaxReceivableDispositionSnapshot()
     {
         if (!IsLoaded) throw new RecoveryRequiredException("Faction/economy world data unavailable. " + LoadError);

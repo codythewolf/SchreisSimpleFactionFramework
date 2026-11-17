@@ -23,14 +23,22 @@ public sealed partial class EconomyService : IDisposable
     private readonly ICoreServerAPI api;
     private readonly FactionService factions;
     private readonly CurrencyService currency;
+    private readonly TransactionService transactions;
     private EconomyConfig config = new();
     private string? error;
     private bool initialized;
+    internal bool IsInitialized => initialized;
     private bool initializationAttempted;
     public event Action? Changed;
     internal Func<FactionOperationResult>? ReconcileParcelPayments { get; set; }
     public EconomyService(ICoreServerAPI api, FactionService factions, CurrencyService currency)
-    { this.api = api; this.factions = factions; this.currency = currency; }
+    {
+        this.api = api;
+        this.factions = factions;
+        this.currency = currency;
+        transactions = new TransactionService(api, factions, currency.Journal);
+        currency.TransactionEconomy = this;
+    }
     internal static T Copy<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value))!;
     internal static string Actor(Caller caller) => caller.Player?.PlayerUID ?? (caller.HasPrivilege(Privilege.controlserver) ? "server" : throw new InvalidOperationException("An identified player or administrator is required."));
     internal EconomyWorldData Data() => factions.EconomySnapshot();
@@ -83,6 +91,8 @@ public sealed partial class EconomyService : IDisposable
                 Require(Commit(next, "catalogue-startup", "server", next.Ledgers.Select(l => l.Id), "Validated world catalogue/holdings reconciliation."));
             }
             ValidateLoadedHoldings(Data()); initialized = true;
+            transactions.ReconcileInterrupted();
+            RecoverFees();
             Require(currency.UpgradeCatalogueIds());
         }
         catch (Exception ex) { error = ex.Message; api.Logger.Error("{0}", "[FactionFramework] Economy requires review: " + ex); }
@@ -100,44 +110,24 @@ public sealed partial class EconomyService : IDisposable
         catch (Exception ex) { return RecoveryRequiredException.Contains(ex) ? FactionOperationResult.RecoveryRequired(ex.Message) : FactionOperationResult.Error(ex.Message); }
     }
     internal FactionOperationResult Commit(EconomyWorldData next, string operation, string actor, IEnumerable<string> ledgerIds, string reason = "", string? id = null)
+        => transactions.Post(next, operation, actor, ledgerIds, reason, id);
+
+    public bool HasCommitted(string id) => transactions.HasPosted(id);
+
+    internal void ReconcileTransactionReceipts(IServerPlayer player)
+        => ReconcileTransactionReceipts(player.PlayerUID);
+
+    internal void ReconcileTransactionReceipts(string? player = null)
     {
-        var previous = Data();
-        if (next.Revision != previous.Revision) return FactionOperationResult.Error("Economy changed while this operation was prepared. Retry against current holdings.");
-        next.Revision = checked(previous.Revision + 1);
-        var audit = AppendAudit(previous, next, operation, actor, ledgerIds, reason, id);
-        var saved = factions.CommitEconomy(next);
-        if (saved.Succeeded)
-            try { api.Logger.Notification("{0}", $"[FactionFramework] Economy {operation}: transaction={audit.Id}; actor={actor}; ledgers={string.Join(",", audit.LedgerIds)}; reason={reason}"); }
-            catch { /* The authoritative audit entry already committed with the holdings. */ }
-        return saved;
-    }
-    internal static EconomyTransaction AppendAudit(EconomyWorldData previous, EconomyWorldData next, string operation, string actor, IEnumerable<string> ledgerIds, string reason, string? id)
-    {
-        var audit = new EconomyTransaction { Id = id ?? Guid.NewGuid().ToString("N"), Actor = actor, Operation = operation, Reason = reason, LedgerIds = ledgerIds.Distinct().ToList() };
-        if (previous.Transactions.Any(t => t.Id == audit.Id)) throw new InvalidOperationException("Transaction was already committed; it was not repeated.");
-        foreach (var ledger in next.Ledgers)
-        foreach (var tag in ledger.Currencies.Select(c => c.Tag).Union(previous.Ledgers.FirstOrDefault(l => l.Id == ledger.Id)?.Currencies.Select(c => c.Tag) ?? Array.Empty<string>()))
+        if (!factions.IsLoaded) return;
+        try
         {
-            var before = previous.Ledgers.FirstOrDefault(l => l.Id == ledger.Id)?.Currencies.FirstOrDefault(c => c.Tag == tag)?.Coins ?? new();
-            var after = ledger.Currencies.FirstOrDefault(c => c.Tag == tag)?.Coins ?? new();
-            foreach (string groupId in before.Select(g => g.Id).Union(after.Select(g => g.Id)))
-            {
-                var a = before.FirstOrDefault(g => g.Id == groupId); var b = after.FirstOrDefault(g => g.Id == groupId);
-                if (a?.Quantity == b?.Quantity && a?.Template == b?.Template && a?.UnitValue == b?.UnitValue && a?.EntryId == b?.EntryId) continue;
-                var g = b ?? a!;
-                audit.Changes.Add(new() { LedgerId = ledger.Id, Currency = tag, GroupId = groupId, EntryId = g.EntryId, BeforeEntryId = a?.EntryId, Template = g.Template, Before = a?.Quantity ?? 0, After = b?.Quantity ?? 0, UnitValue = g.UnitValue, BeforeUnitValue = a?.UnitValue ?? 0, BeforeTemplate = a?.Template });
-                if (!audit.LedgerIds.Contains(ledger.Id)) audit.LedgerIds.Add(ledger.Id);
-            }
+            transactions.ReconcileInterrupted(player);
+            if (initialized && error == null) RecoverFees();
         }
-        next.Transactions.Add(audit); next.Validate();
-        return audit;
+        catch (Exception ex) { api.Logger.Warning("[FactionFramework] Transaction reconciliation pending: " + ex.Message); }
     }
-    public bool HasCommitted(string id)
-    {
-        // The validated world register establishes inventory outcomes independently of current fee/UI settings.
-        // An uncertain world write makes Factions unavailable, so Data() still fails closed in that case.
-        return Data().Transactions.Any(t => t.Id == id);
-    }
+
     internal EconomyLedger Resolve(Caller caller, string reference, EconomyRight right, bool movement = true)
     {
         Ready(); var data = Data();
@@ -183,10 +173,15 @@ public sealed partial class EconomyService : IDisposable
         }
         throw new InvalidOperationException("You do not have direct permission for this ledger operation.");
     }
-    internal void Movable(EconomyLedger ledger)
+    internal void Movable(EconomyLedger ledger, bool completingDissolution = false)
     {
-        if (Data().ParcelPayments.Any(p => p.LedgerId == ledger.Id && p.State == "pending")) throw new RecoveryRequiredException("Ledger has a reserved parcel payment awaiting completion or recovery: " + string.Join(", ", Data().ParcelPayments.Where(p => p.LedgerId == ledger.Id && p.State == "pending").Select(p => p.Id)));
-        if (ledger.Closed || ledger.Frozen || ledger.Dissolution != null) throw new InvalidOperationException("Ledger is closed, frozen or reserved for dissolution.");
+        var data = Data();
+        var reservations = data.ParcelPayments.Where(p => p.LedgerId == ledger.Id && p.State == "pending").Select(p => p.Id).ToArray();
+        if (reservations.Length > 0)
+            throw new RecoveryRequiredException("Ledger has a reserved parcel payment awaiting completion or recovery: " + string.Join(", ", reservations));
+        if (ledger.Closed || ledger.Frozen || ledger.Dissolution != null && !completingDissolution)
+            throw new InvalidOperationException("Ledger is closed, frozen or reserved for dissolution.");
+        TransactionService.RequireSettledInventory(data, ledger.Id);
         foreach (var t in currency.Journal.Transactions.Where(t => t.Kind == "economy" && t.ReferenceId == ledger.Id && t.State is "review" or "prepared"))
         {
             if (t.State == "prepared" && HasCommitted(t.ActionId)) currency.Journal.ConfirmWorldCommit(t.Id);
@@ -253,8 +248,7 @@ public sealed partial class EconomyService : IDisposable
             var l = Resolve(caller, reference, EconomyRight.Deposit); var next = Data(); var target = next.Ledgers.Single(x => x.Id == l.Id);
             Add(target, tag, entry, source.Itemstack, count);
             var plan = new CurrencyInventoryPlan(api.World); plan.Include(player); plan.DeductSlot(player, source, count);
-            string id = Guid.NewGuid().ToString("N"); Require(currency.Journal.Execute(id, "economy", id, player, null, null, plan,
-                () => Commit(next, "deposit", Actor(caller), new[] { l.Id }, id: id), referenceId: l.Id));
+            Require(transactions.ExecuteInventory(next, "deposit", Actor(caller), [l.Id], "", player, plan, l.Id));
         });
     }
     public FactionOperationResult Withdraw(Caller caller, string reference, string tag, string groupId, long quantity)
@@ -267,17 +261,27 @@ public sealed partial class EconomyService : IDisposable
             if (group.Quantity < quantity) throw new InvalidOperationException("Insufficient stored coins.");
             var plan = new CurrencyInventoryPlan(api.World); plan.Include(player); plan.Insert(player, Template(group), quantity);
             group.Quantity -= quantity; h.Coins.RemoveAll(g => g.Quantity == 0);
-            string id = Guid.NewGuid().ToString("N"); Require(currency.Journal.Execute(id, "economy", id, player, null, null, plan,
-                () => Commit(next, "withdraw", Actor(caller), new[] { l.Id }, id: id), referenceId: l.Id));
+            Require(transactions.ExecuteInventory(next, "withdraw", Actor(caller), [l.Id], "", player, plan, l.Id));
         });
     }
     public FactionOperationResult Pay(Caller caller, string source, string recipient, string tag, long amount, string? transactionId = null)
     {
         return Attempt(() =>
         {
-            var from = Resolve(caller, source, EconomyRight.Pay); var to = Recipient(recipient); if (from.Id == to.Id) throw new InvalidOperationException("Source and recipient must differ.");
-            var next = Data(); TakeValue(next.Ledgers.Single(l => l.Id == from.Id), tag, amount); GiveValue(next.Ledgers.Single(l => l.Id == to.Id), tag, amount);
-            Require(Commit(next, "payment", Actor(caller), new[] { from.Id, to.Id }, $"{amount} {tag}; exact generated recipient denominations.", transactionId));
+            if (!CurrencyCatalogue.IsId(tag) || amount < 1 || amount > CurrencyMath.MaxValue)
+                throw new InvalidOperationException("Use a currency tag and a positive amount within the technical limit.");
+            var from = Resolve(caller, source, EconomyRight.Pay, false);
+            var to = Recipient(recipient);
+            if (from.Id == to.Id) throw new InvalidOperationException("Source and recipient must differ.");
+            string request = JsonSerializer.Serialize(new { Source = from.Id, Recipient = to.Id, Currency = tag, Amount = amount });
+            Require(transactions.ExecuteLedgerPayment(transactionId ?? Guid.NewGuid().ToString("N"), Actor(caller),
+                [from.Id, to.Id], request, $"{amount} {tag}; exact generated recipient denominations.", next =>
+                {
+                    Movable(from);
+                    Movable(to);
+                    TakeValue(next.Ledgers.Single(l => l.Id == from.Id), tag, amount);
+                    GiveValue(next.Ledgers.Single(l => l.Id == to.Id), tag, amount);
+                }));
         });
     }
     private EconomyLedger Recipient(string reference)
@@ -285,7 +289,7 @@ public sealed partial class EconomyService : IDisposable
         // Sender permission never grants inspection of the recipient; server resolution checks existence only.
         var console = new Caller { Type = EnumCallerType.Console, CallerPrivileges = new[] { Privilege.controlserver } };
         if (reference == "me") throw new InvalidOperationException("Specify the recipient explicitly as player:<name>, faction:<name>, or ledger ID.");
-        var ledger = Resolve(console, reference, EconomyRight.Deposit);
+        var ledger = Resolve(console, reference, EconomyRight.Deposit, false);
         if (ledger.OwnerKind == "player" && api.PlayerData.GetPlayerDataByUid(ledger.OwnerId) == null) throw new InvalidOperationException("Recipient player no longer exists.");
         if (ledger.OwnerKind == "faction" && Faction(ledger.OwnerId).RemovalPending) throw new InvalidOperationException("Recipient faction is dissolving.");
         return ledger;
@@ -308,6 +312,7 @@ public sealed partial class EconomyService : IDisposable
     }
     public void Dispose()
     {
+        if (ReferenceEquals(currency.TransactionEconomy, this)) currency.TransactionEconomy = null;
         api.Event.PlayerDisconnect -= Disconnected;
         if (cofferTick != 0) api.Event.UnregisterGameTickListener(cofferTick);
         foreach (var session in cofferSessions.Values.ToArray()) Close(session);

@@ -151,3 +151,7 @@ Replace `BILL-ID` with the ID from the bill list. Payment, forgiveness, held-pay
 ```
 
 Server administrators configure the world policy. Draft arguments are `<currency> <fixed> <perBlock> [<months> <first|last|day>]`. With the optional arguments omitted, the schedule is monthly on the first day. Run `enable` to apply the draft. Owners use the existing `/parcel taxpay` command to pay a selected maintenance bill. Administrators can forgive a specific maintenance bill with `/faction taxforgive`.
+
+## Command source
+
+`ModCommandRegistration.cs` registers mod chat commands, aliases, argument parsers and API privileges. `ModCommandHandlers.cs` contains the handler class in a single file, with methods alphabetized within sections for each service or feature. Feature services own gameplay operations. Native command guards and network callbacks live with their respective services.

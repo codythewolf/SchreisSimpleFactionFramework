@@ -5,9 +5,13 @@ namespace SchreisSimpleFactionFramework.Tests;
 public sealed class ParcelRepairAuditTests
 {
     [Fact]
-    public void OldRegistersLoadWithEmptyRepairAuditAndDoNotRequireAnArchive()
+    public void MissingOptionalRepairAuditDefaultsToEmptyAndDoesNotRequireAnArchive()
     {
-        var old=JsonSerializer.Deserialize<ParcelWorldData>("{\"SchemaVersion\":1,\"Parcels\":[]}")!;old.Validate(100,100);Assert.Empty(old.ProtectionRepairs);
+        var stored = JsonSerializer.SerializeToNode(new ParcelWorldData())!.AsObject();
+        stored.Remove("ProtectionRepairs");
+        var old = JsonSerializer.Deserialize<ParcelWorldData>(stored.ToJsonString())!;
+        old.Validate(100, 100);
+        Assert.Empty(old.ProtectionRepairs);
         old.ProtectionRepairs.Add(new(){Id=Guid.NewGuid().ToString("N"),ParcelId=Guid.NewGuid().ToString("N"),ActorUid="server",CompletedUtc=DateTimeOffset.UtcNow.ToString("O"),GameTotalDays=1,ParcelFingerprint=new string('A',64)});
         old.Validate(100,100);Assert.Empty(old.Parcels);
     }
