@@ -31,6 +31,12 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
         RegisterFaction();
         RegisterFactionAdmissions();
         api.ChatCommands.Get("faction")
+            .BeginSubCommand("diplomacy")
+                .WithDescription("Inspect inherited diplomacy or manage independent-faction alliances, hostility, peace and hosting approval.")
+                .WithArgs(new FactionQuotedArgumentParser("faction", last: false), new FactionQuotedOptionsParser("diplomacy operation"))
+                .HandleWith(factions.AuditedHandler(handlers.OnDiplomacy, "faction diplomacy"))
+            .EndSubCommand();
+        api.ChatCommands.Get("faction")
             .BeginSubCommand("parcelpolicy")
                 .WithDescription("Manage reusable faction parcel policies. Names containing spaces require quotes.")
                 .WithArgs(new FactionQuotedArgumentParser("faction", last: false), new FactionQuotedOptionsParser("policy operation"))
@@ -397,7 +403,7 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
 
         root
             .BeginSubCommand("secessionpolicy")
-                .WithDescription("Server administrator: inspect policy, reload its file, or set enabled duration-hours block-admission.")
+                .WithDescription("Server administrator: inspect/reload policy or set enabled duration-hours block-admission [secession-hostility] [hosting-hostility].")
                 .WithArgs(new FactionQuotedOptionsParser("options"))
                 .HandleWith(factions.AuditedHandler(handlers.OnSecessionPolicy, "faction secessionpolicy"))
             .EndSubCommand();

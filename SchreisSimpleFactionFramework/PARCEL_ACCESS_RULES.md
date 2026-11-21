@@ -12,9 +12,10 @@ These rules extend reusable faction templates and independent parcel rule copies
 | 3 | Direct ancestor or direct descendant |
 | 4 | Indirect ancestor or indirect descendant |
 | 5 | Direct association affiliation |
+| 6 | Ally/enemy diplomacy |
 | Lowest currently implemented | Individual player UID |
 
-Ally/enemy rules will fit between affiliation and individual references once diplomacy exists. They are not accepted by this implementation.
+Ally/enemy rules use `diplomacy ally` or `diplomacy enemy`. They share a tier between affiliation and individual references. They match full direct members of related factions, including descendants whose faction obligatorily inherits diplomacy from its root. See [FACTION-DIPLOMACY.md](FACTION-DIPLOMACY.md).
 
 Only matching rules participate. At the highest matching interaction tier, the most restrictive scope wins: `none < traverse < use < build`. Ancestors and descendants at the same distance category share a tier. Ownership overrides every rule. An individual `none` cannot override a higher-priority faction grant, just as an individual `build` cannot override a higher-priority faction restriction.
 
@@ -52,6 +53,7 @@ Both template and parcel rules use the same four-part rule declaration:
 | `ancestor` | `direct` or `indirect` |
 | `descendant` | `direct` or `indirect` |
 | `association` | `affiliated` |
+| `diplomacy` | `ally` or `enemy` |
 | `player` | Known player name or UID |
 
 `scope` is `none`, `traverse`, `use` or `build`. `unset` is only useful for a rank rule carrying separate management grants. Scope progression and native door behavior are described in [PARCEL_POLICIES.md](PARCEL_POLICIES.md).

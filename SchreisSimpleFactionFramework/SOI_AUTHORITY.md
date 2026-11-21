@@ -1,6 +1,6 @@
 # Territorial authority and parcel establishment
 
-Implemented 2026-10-29 for Vintage Story 1.22.7. This extends [foundation](SOI_FOUNDATION.md) and [membership maintenance](SOI_MAINTENANCE.md). Billing and collection are covered in the [parcel taxation guide](TAX_OBLIGATION_SPECIFICATION.md). Diplomacy remains deferred.
+Implemented 2026-10-29 for Vintage Story 1.22.7. This extends [foundation](SOI_FOUNDATION.md) and [membership maintenance](SOI_MAINTENANCE.md). Billing and collection are covered in the [parcel taxation guide](TAX_OBLIGATION_SPECIFICATION.md). See [diplomacy](FACTION-DIPLOMACY.md) for alliance eligibility and hostile establishment exceptions.
 
 ## Governing authority
 
@@ -41,7 +41,7 @@ Choice, governing policy, authorization issuance and revocation return caller-bo
 /faction establishment <governor> confirm <token>
 ```
 
-`AllowForeignNeutralFactions` defaults false. A faction acquiring or expanding within another governor's jurisdiction must qualify through ancestry/descendancy, direct affiliation of the acquiring Association to that governor, an explicitly open neutral policy, or a matching authorization. Self-owned jurisdiction and ungoverned land use ordinary server requirements. Otherwise unrelated factions are currently treated as neutral; no alliance qualification is available until diplomacy exists.
+`AllowForeignNeutralFactions` defaults false. A faction acquiring or expanding within another governor's jurisdiction must qualify through ancestry/descendancy, direct affiliation of the acquiring Association to that governor, an alliance, an explicitly open neutral policy, or a matching authorization. Hostility blocks automatic eligibility, including affiliation and the neutral policy; a scoped enemy exception requires the governing root's Leader or an administrator. Self-owned jurisdiction and ungoverned land use ordinary server requirements. Otherwise unrelated factions are neutral.
 
 The separate player policy defaults `Unrestricted`. `FullMember` uses existing full effective-benefit membership, including qualifying descendant sources and excluding Initiate-only membership. A scoped authorization may also satisfy this eligibility restriction.
 
@@ -99,4 +99,4 @@ Counts overlap across reports; the distinct latest-outcome total above avoids do
 
 Coverage includes the approved day-20 land-specific subdivision behavior, unique geometry/holes, current category/hierarchy filtering, valid/invalid choices, native quoted/delegated commands, grant-only admission, exact geometry scope, revocation/expiry, inventory/ledger payment, known/uncertain storage outcomes, original-byte migrations and corruption blocking. Actual server restarts verify retained source replay and grant outcomes, plus existing parcel ownership, gifts, subdivision, assembly and membership-maintenance deadlines.
 
-No live user world or configuration was modified, and no commit/push was made. Real-client/multiplayer beta checks remain deferred under the existing testing agreement. Tax billing is documented in the [tax guide](TAX_OBLIGATION_SPECIFICATION.md). Diplomacy and final boilerplate initialization remain deferred.
+No live user world or configuration was modified, and no commit/push was made. Real-client/multiplayer beta checks remain deferred under the existing testing agreement. Tax billing is documented in the [tax guide](TAX_OBLIGATION_SPECIFICATION.md). Final boilerplate initialization remains deferred. Diplomacy integration is described in FACTION-DIPLOMACY.md.

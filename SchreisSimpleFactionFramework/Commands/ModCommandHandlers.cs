@@ -321,6 +321,13 @@ internal sealed class ModCommandHandlers(
 
     #endregion
 
+    #region Diplomacy
+
+    internal TextCommandResult OnDiplomacy(TextCommandCallingArgs args)
+        => EscapedResponse(factions.DiplomacyCommand(args.Caller, (string)args[0], (string[])args[1]));
+
+    #endregion
+
     #region Faction
 
     private static string CharterPreview(string text) => System.Security.SecurityElement.Escape(text.Length > 240 ? text.Substring(0, 240) + "…" : text) ?? "";

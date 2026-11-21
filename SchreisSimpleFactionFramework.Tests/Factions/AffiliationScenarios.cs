@@ -134,6 +134,7 @@ public sealed class AffiliationScenarios : StabilityScenarioBase
         await bob.Say("/faction nominateleader \"AffDave\" \"Guild\"");
         await dave.Say("/faction acceptleader \"Guild\"");
         Assert.Equal(dave.Player.PlayerUID, Find("Guild")!.LeaderUid);
+        await World.Until(() => Find("Guild")!.OwnershipTransition == null, timeoutTicks: 2400);
         Assert.Empty(Find("Guild")!.AffiliationApprovals);
         Assert.Single(Find("Guild")!.AffiliatedResidenceIds);
         await Reject(dave, "/faction affiliate \"Guild\" \"Other Province\"", "Residence approval is required");
@@ -141,6 +142,7 @@ public sealed class AffiliationScenarios : StabilityScenarioBase
         await eve.Say("/faction nominateleader \"AffFrank\" \"Other Province\"");
         await frank.Say("/faction acceptleader \"Other Province\"");
         Assert.Equal(frank.Player.PlayerUID, Find("Other Province")!.LeaderUid);
+        await World.Until(() => Find("Other Province")!.OwnershipTransition == null, timeoutTicks: 2400);
         Assert.Empty(Find("Guild")!.AffiliationApprovals);
         await Reject(dave, "/faction affiliate \"Guild\" \"Other Province\"", "Residence approval is required");
         await frank.Say("/faction approveaffiliation \"Guild\" \"Other Province\"");

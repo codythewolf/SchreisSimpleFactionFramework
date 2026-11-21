@@ -11,7 +11,7 @@ namespace FactionFramework;
 public enum ParcelInteractionScope { None = 0, Traverse = 1, Use = 2, Build = 3 }
 // Persisted values: append new conditions without renumbering existing ones.
 public enum ParcelRuleCondition { ExactRank = 0, MinimumRank = 1, DirectAncestor = 2, DirectDescendant = 3,
-    IndirectAncestor = 4, IndirectDescendant = 5, Association = 6, Player = 7 }
+    IndirectAncestor = 4, IndirectDescendant = 5, Association = 6, Player = 7, Ally = 8, Enemy = 9 }
 public enum ParcelManagementPermission { ApplyPolicy = 0, EditInteraction = 1, RenameParcel = 2, ExpandParcel = 3, ReleaseLand = 4, ReleaseParcel = 5, SubdivideParcel = 6, AssembleParcel = 7, IssueDocuments = 8, ChooseAuthority = 9 }
 
 public sealed class ParcelPrivilegeRule
@@ -89,6 +89,7 @@ public static class ParcelPolicies
         ParcelRuleCondition.DirectAncestor or ParcelRuleCondition.DirectDescendant => 2,
         ParcelRuleCondition.IndirectAncestor or ParcelRuleCondition.IndirectDescendant => 3,
         ParcelRuleCondition.Association => 4, ParcelRuleCondition.Player => 6,
+        ParcelRuleCondition.Ally or ParcelRuleCondition.Enemy => 5,
         _ => throw new InvalidOperationException("Unknown parcel condition.")
     };
     public static bool Matches(ParcelPrivilegeRule rule, FactionRecord? faction, string uid, ParcelRelationshipContext? context = null)
@@ -122,13 +123,14 @@ public static class ParcelPolicies
         ParcelRuleCondition.DirectAncestor => "ancestor direct", ParcelRuleCondition.IndirectAncestor => "ancestor indirect",
         ParcelRuleCondition.DirectDescendant => "descendant direct", ParcelRuleCondition.IndirectDescendant => "descendant indirect",
         ParcelRuleCondition.Association => "association affiliated", ParcelRuleCondition.Player => "player " + rule.PlayerUid,
+        ParcelRuleCondition.Ally => "diplomacy ally", ParcelRuleCondition.Enemy => "diplomacy enemy",
         _ => "unknown"
     };
     public static string Describe(IEnumerable<ParcelPrivilegeRule> rules) => !rules.Any() ? "No privilege rules configured." : string.Join("\n", rules.Select(r =>
         $"{r.Id}: {Selector(r)} | Interaction: {r.Interaction?.ToString() ?? "unset"} | Management: {(r.Management.Count == 0 ? "none" : string.Join(",", r.Management))}"));
     public static ParcelPrivilegeRule ParseRule(FactionRecord? faction, string[] p, System.Func<string, string>? resolvePlayer = null)
     {
-        if (p.Length is < 4 or > 5) throw new InvalidOperationException("Use set <ruleTag> exactrank|minrank|ancestor|descendant|association|player <selector> <none|traverse|use|build|unset> [management].");
+        if (p.Length is < 4 or > 5) throw new InvalidOperationException("Use set <ruleTag> exactrank|minrank|ancestor|descendant|association|diplomacy|player <selector> <none|traverse|use|build|unset> [management].");
         var rule = new ParcelPrivilegeRule { Id = p[0] };
         if (p[1] == "exactrank")
         {
@@ -149,12 +151,13 @@ public static class ParcelPolicies
         else if (p[1] == "descendant" && p[2] is "direct" or "indirect")
             rule.Condition = p[2] == "direct" ? ParcelRuleCondition.DirectDescendant : ParcelRuleCondition.IndirectDescendant;
         else if (p[1] == "association" && p[2] == "affiliated") rule.Condition = ParcelRuleCondition.Association;
+        else if (p[1] == "diplomacy" && p[2] is "ally" or "enemy") rule.Condition = p[2] == "ally" ? ParcelRuleCondition.Ally : ParcelRuleCondition.Enemy;
         else if (p[1] == "player")
         {
             rule.Condition = ParcelRuleCondition.Player;
             rule.PlayerUid = resolvePlayer?.Invoke(p[2]) ?? throw new InvalidOperationException("Player lookup unavailable.");
         }
-        else throw new InvalidOperationException("Use exactrank <ranks>, minrank <number>, ancestor/descendant direct|indirect, association affiliated, or player <nameOrUid>.");
+        else throw new InvalidOperationException("Use exactrank <ranks>, minrank <number>, ancestor/descendant direct|indirect, association affiliated, diplomacy ally|enemy, or player <nameOrUid>.");
         if (p[3] != "unset") rule.Interaction = Enum.TryParse<ParcelInteractionScope>(p[3], true, out var scope) && Enum.IsDefined(scope)
             ? scope : throw new InvalidOperationException("Unknown interaction scope.");
         if (p.Length == 5 && p[4] != "none")

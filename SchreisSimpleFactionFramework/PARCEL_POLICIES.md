@@ -29,7 +29,7 @@ Selecting `default none` restores owner-only fallback for future acquisitions. C
 - `exactrank member,officer` selects those stable rank IDs. Rank names are also accepted and resolved to IDs when configured. Renaming or reordering those ranks preserves exact assignments.
 - `exactrank allranks=500` selects all current ranks whose precedence equals 500, including peers with different permissions. One such numeric selector may be combined with explicit rank references in a rule.
 - `minrank 500` selects all direct members at precedence 500 or greater. Precedence changes deliberately affect matching.
-- Rank conditions always refer to the parcel-owning faction. Hierarchy, direct affiliation and individual-player conditions are also supported; see [PARCEL_ACCESS_RULES.md](PARCEL_ACCESS_RULES.md). Ally/enemy conditions await a diplomacy system.
+- Rank conditions always refer to the parcel-owning faction. Hierarchy, direct affiliation and individual-player conditions are also supported; see [PARCEL_ACCESS_RULES.md](PARCEL_ACCESS_RULES.md). Ally/enemy interaction conditions use diplomacy ally|enemy; see FACTION-DIPLOMACY.md.
 
 Interaction scopes form a progression: `none`, `traverse`, `use`, `build`. Use includes traversal; build includes use and traversal. Native traversal controls traversal-enabled interactions such as doors, not ordinary walking through land. `unset` means this rule configures management only and does not participate in interaction resolution.
 

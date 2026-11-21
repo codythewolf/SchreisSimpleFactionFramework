@@ -80,12 +80,14 @@ public sealed partial class ParcelAuthorityService
             var governor = Faction(factionReference); var data = Data(); string actor = Actor(caller);
             if (args.Length == 2 && args[0] == "confirm") return ConfirmCommand(caller, args[1], governor.Id);
             if (args.Length == 1 && args[0] == "info")
-                return FactionOperationResult.Success($"Establishment policy: {governor.Name}\nForeign neutral factions allowed: {governor.EstablishmentPolicy.AllowForeignNeutralFactions}\nPlayer eligibility: {governor.EstablishmentPolicy.PlayerEligibility}\nHierarchy/direct association or scoped authorization may qualify. Alliance support and taxation are deferred.");
+                return FactionOperationResult.Success($"Establishment policy: {governor.Name}\nForeign neutral factions allowed: {governor.EstablishmentPolicy.AllowForeignNeutralFactions}\nPlayer eligibility: {governor.EstablishmentPolicy.PlayerEligibility}\nHierarchy, direct association, alliance or scoped authorization may qualify. Hostility requires a top-level establishment exception.");
             if (args.Length == 1 && args[0] == "grants")
             {
-                if (!caller.HasPrivilege(Privilege.controlserver) && !new[] { FactionPermission.ConfigureEstablishmentPolicy, FactionPermission.IssueEstablishmentAuthorization, FactionPermission.RevokeEstablishmentAuthorization }.Any(p => FactionRanks.Has(governor, actor, p)))
+                var root = factions.DiplomaticRoot(governor.Id);
+                bool local = caller.HasPrivilege(Privilege.controlserver) || new[] { FactionPermission.ConfigureEstablishmentPolicy, FactionPermission.IssueEstablishmentAuthorization, FactionPermission.RevokeEstablishmentAuthorization }.Any(p => FactionRanks.Has(governor, actor, p));
+                if (!local && root.LeaderUid != actor)
                     throw new InvalidOperationException("Your direct faction rank cannot inspect establishment authorizations.");
-                return FactionOperationResult.Success("Establishment authorizations:\n" + string.Join("\n", data.Authorizations.Where(g => g.GovernorId == governor.Id).Select(g => $"{g.Id}: {g.State} | {g.OwnerKind}:{g.OwnerId} | {g.Operation} | Expiry UTC: {g.ExpiresUtc?.ToString("O") ?? "none"} | Outcome: {g.OutcomeId ?? "none"}")));
+                return FactionOperationResult.Success("Establishment authorizations:\n" + string.Join("\n", data.Authorizations.Where(g => g.GovernorId == governor.Id && (local || g.EnemyAuthorityRootId == root.Id)).Select(g => $"{g.Id}: {g.State} | {g.OwnerKind}:{g.OwnerId} | {g.Operation} | Expiry UTC: {g.ExpiresUtc?.ToString("O") ?? "none"} | Outcome: {g.OutcomeId ?? "none"}")));
             }
             string token = PreviewConfirmation.NewToken(); commandQuotes.Remove(actor); CommandQuote quote; string description;
             if (args.Length == 2 && args[0] is "neutral" or "player")
@@ -98,15 +100,15 @@ public sealed partial class ParcelAuthorityService
             }
             else if (args.Length == 2 && args[0] == "revoke")
             {
-                Management(caller, governor, FactionPermission.RevokeEstablishmentAuthorization);
                 var grant = data.Authorizations.SingleOrDefault(g => g.Id == args[1] && g.GovernorId == governor.Id && g.State == "unused") ?? throw new InvalidOperationException("Choose an unused authorization issued by this governor.");
+                RequireRevokeGrantAuthority(caller, governor, grant);
                 quote = new(token, actor, "revoke", grant.Id, JsonSerializer.Serialize(grant), data.SourceSequence, now().AddSeconds(60), governor.Id);
                 description = "Revoke authorization: " + grant.Id;
             }
             else if (args.Length >= 5 && args[0] == "grant")
             {
-                Management(caller, governor, FactionPermission.IssueEstablishmentAuthorization);
                 string kind = args[1], owner = Owner(kind, args[2]), operation = args[3]; bool expand = operation == "expand";
+                string? enemyAuthority = RequireGrantAuthority(caller, governor, kind, owner);
                 if (operation is not ("acquire" or "expand") || args.Length < (expand ? 6 : 5) || args.Length > (expand ? 7 : 6)) throw new InvalidOperationException("Use grant <player|faction> <owner> acquire <selection> [expiry], or expand <parcel> <selection> [expiry].");
                 var selected = GrantSelection(caller, operation, expand ? args[4] : null, args[expand ? 5 : 4]);
                 if (selected.OwnerKind != kind || selected.OwnerId != owner) selected.Choice = new(); // A governor cannot choose on another owner's behalf.
@@ -114,12 +116,15 @@ public sealed partial class ParcelAuthorityService
                 var projected = Projection(selected, data, out var shape, out var baseGeometry); var resolution = ParcelAuthorityResolver.Resolve(projected, data.Source);
                 if (resolution.Status != "resolved" || resolution.GovernorId != governor.Id) throw new InvalidOperationException("The issuing faction must be the resolved governor of the proposed result. The rightful owner must resolve a genuine tie first.");
                 var grant = new ParcelEstablishmentAuthorization { Id = NewToken(), OwnerKind = kind, OwnerId = owner, GovernorId = governor.Id, Operation = operation, ParcelId = selected.ParcelId,
-                    BaseGeometry = baseGeometry, Geometry = shape, Issuer = actor, IssuedUtc = now(), ExpiresUtc = args.Length == (expand ? 7 : 6) ? now().Add(InfluenceService.ParseDuration(args[^1])) : null };
+                    BaseGeometry = baseGeometry, Geometry = shape, Issuer = actor, IssuedUtc = now(), EnemyAuthorityRootId = enemyAuthority,
+                    ExpiresUtc = args.Length == (expand ? 7 : 6) ? now().Add(InfluenceService.ParseDuration(args[^1])) : null };
                 quote = new(token, actor, "grant", grant.Id, grant.Scope(), data.SourceSequence, now().AddSeconds(60), governor.Id, grant, Selection: JsonSerializer.Deserialize<TerritoryLandSelection>(JsonSerializer.Serialize(selected)));
                 var spawn = api.World.DefaultSpawnPosition;
                 description = $"Issue establishment authorization: {grant.Id}\nOwner: {kind}:{owner} | Operation: {operation} | Governor: {governor.Name}\nBoundaries (relative to world spawn): "
                     + string.Join("; ", shape.Select(r => $"Start: [X: {r.MinX - (int)spawn.X}, Z: {r.MinZ - (int)spawn.Z}] End: [X: {r.MaxX - (int)spawn.X}, Z: {r.MaxZ - (int)spawn.Z}]"))
-                    + "\nExpiry UTC: " + (grant.ExpiresUtc?.ToString("O") ?? "none") + "\nNo payment is taken. Only successful matching establishment consumes this authorization.";
+                    + "\nExpiry UTC: " + (grant.ExpiresUtc?.ToString("O") ?? "none")
+                    + (enemyAuthority == null ? "" : "\nExplicit enemy establishment exception authorized by governing root: " + Faction(enemyAuthority).Name)
+                    + "\nNo payment is taken. Only successful matching establishment consumes this authorization.";
             }
             else throw new InvalidOperationException("Use info; neutral true|false; player unrestricted|fullmember; grant; grants; revoke <id>; confirm <token>. Authorizations are issued directly; no request command exists.");
             commandQuotes[actor] = quote;
@@ -153,7 +158,9 @@ public sealed partial class ParcelAuthorityService
             }
             if (quote.Kind == "grant")
             {
-                Management(caller, governor, FactionPermission.IssueEstablishmentAuthorization); var grant = quote.Authorization!;
+                var grant = quote.Authorization!;
+                if (RequireGrantAuthority(caller, governor, grant.OwnerKind, grant.OwnerId) != grant.EnemyAuthorityRootId)
+                    throw new InvalidOperationException("Diplomatic authority changed; request a fresh establishment preview.");
                 // Validate exact geometry again independently of the vanished/live selector reference.
                 if (grant.OwnerKind == "faction") Available(Faction(grant.OwnerId));
                 if (grant.ExpiresUtc <= now()) throw new InvalidOperationException("Authorization expiry passed before issuance.");
@@ -162,12 +169,12 @@ public sealed partial class ParcelAuthorityService
                 var projected = Projection(selected, data, out var geometry, out _); var result = ParcelAuthorityResolver.Resolve(projected, data.Source);
                 // A previously owner-selected genuine tie remains conditional on the same final candidates containing this governor.
                 if (!result.Candidates.Contains(grant.GovernorId) || result.Status == "resolved" && result.GovernorId != grant.GovernorId || JsonSerializer.Serialize(geometry) != JsonSerializer.Serialize(grant.Geometry)) throw new InvalidOperationException("Approved jurisdiction/geometry changed.");
-                data.Authorizations.Add(grant); ParcelAuthorityEngine.Audit(data, "authorization-issued", actor, grant.Id, api.World.Calendar.TotalDays, new { Scope = grant.Scope(), grant.ExpiresUtc }, token);
+                data.Authorizations.Add(grant); ParcelAuthorityEngine.Audit(data, "authorization-issued", actor, grant.Id, api.World.Calendar.TotalDays, new { Scope = grant.Scope(), grant.ExpiresUtc, grant.EnemyAuthorityRootId }, token);
             }
             else
             {
-                Management(caller, governor, FactionPermission.RevokeEstablishmentAuthorization);
                 var grant = data.Authorizations.SingleOrDefault(g => g.Id == quote.Reference && g.State == "unused" && g.GovernorId == governor.Id) ?? throw new InvalidOperationException("Authorization no longer unused.");
+                RequireRevokeGrantAuthority(caller, governor, grant);
                 if (JsonSerializer.Serialize(grant) != quote.Basis) throw new InvalidOperationException("Authorization changed.");
                 grant.State = "revoked"; grant.OutcomeId = token; ParcelAuthorityEngine.Audit(data, "authorization-revoked", actor, grant.Id, api.World.Calendar.TotalDays, new { Reason = "explicit-revocation" }, token);
             }

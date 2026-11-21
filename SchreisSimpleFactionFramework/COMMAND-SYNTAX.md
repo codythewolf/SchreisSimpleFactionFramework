@@ -1,5 +1,13 @@
 # Faction command arguments
 
+## Diplomacy
+
+`/faction diplomacy <faction> info [otherFaction]` inspects effective diplomacy and the governing root. Changes address independent factions explicitly: `alliance propose <otherFaction>`, `alliance accept <proposalId>`, `alliance end <otherFaction>`, `hostility <otherFaction>`, `peace propose <otherFaction>`, `peace accept <proposalId>`, `withdraw <proposalId>` and `reject <proposalId>`. `proposals` lists current proposals and hosting approvals. Only the independent Leader/server administrator changes diplomacy.
+
+`hosting approve <joiningFaction> <destinationParent>` and `hosting revoke <approvalId>` record/revoke receiving-root consent for configured traitor-hosting hostility. Existing parent approval and tagged-admission restrictions still apply. Quote each reference containing spaces. See [FACTION-DIPLOMACY.md](FACTION-DIPLOMACY.md) for lifecycle, parcel rules and global switches.
+
+## Quoted arguments
+
 All `/faction` commands now use space-separated arguments. Enclose **each individual value containing spaces** in straight double quotes (`"`). Single-word values may be quoted or unquoted. Apostrophes are ordinary characters, so `"Captain's Guard"` is one name.
 
 ```text

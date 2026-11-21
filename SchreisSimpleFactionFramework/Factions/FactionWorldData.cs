@@ -9,6 +9,8 @@ namespace FactionFramework
         public List<string> CompletedFoundingTransactions { get; set; } = new();
         public EconomyWorldData Economy { get; set; } = new();
         public MembershipTaxData MembershipTaxes { get; set; } = new();
+        public FactionDiplomacyData Diplomacy { get; set; } = new();
+        public int DiplomacyVersion { get; set; } = 1;
         public InfluenceWorldData Influence { get; set; } = new();
         [System.Text.Json.Serialization.JsonRequired] public TerritoryOutboxData Territory { get; set; } = new();
 
@@ -24,6 +26,8 @@ namespace FactionFramework
                 CompletedFoundingTransactions = new(CompletedFoundingTransactions),
                 Economy = Economy.Copy(),
                 MembershipTaxes = MembershipTaxes.Copy(),
+                Diplomacy = Diplomacy.Copy(),
+                DiplomacyVersion = DiplomacyVersion,
                 Influence = Influence.Copy(),
                 Territory = Territory.Copy(),
 

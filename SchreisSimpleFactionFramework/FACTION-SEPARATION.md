@@ -52,7 +52,9 @@ Server-wide settings live in `ModConfig/factionframework-separation.json`:
 {
   "ApplyTraitorTags": false,
   "TraitorDurationHours": 168,
-  "BlockTaggedAdmission": true
+  "BlockTaggedAdmission": true,
+  "HostilityOnSecession": false,
+  "HostilityForHostingTraitors": false
 }
 ```
 
@@ -83,7 +85,7 @@ Clearing an origin removes its inherited effects throughout the current subtree.
 
 Changing to another parent requires separating first, then obtaining fresh admission approval. This prevents direct reparenting from bypassing separation consequences. The former `separate ... leaveparents` command now produces a preview and requires parent approval and confirmation.
 
-Fines and enemy/diplomatic relationships remain deferred.
+Diplomacy supports optional automatic secession/hosting hostility, both disabled by default. Leaving a tagged parent is exempt from automatic secession hostility. Hosting a tagged faction requires additional root consent whenever admission would create hostility, and still obeys admission restrictions. The policy command accepts optional fourth/fifth booleans for secession/hosting hostility; omission preserves the current settings. Tag expiry/clearing does not end established hostility. See [FACTION-DIPLOMACY.md](FACTION-DIPLOMACY.md). Currency fines remain deferred.
 
 ## Save compatibility
 

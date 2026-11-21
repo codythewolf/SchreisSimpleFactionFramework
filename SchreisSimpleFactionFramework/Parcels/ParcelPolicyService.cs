@@ -160,7 +160,7 @@ public sealed partial class ParcelService
                 if (old.Management.Count > 0 && !Supreme(caller, previous)) throw new InvalidOperationException("Only ownership authority can remove management rules.");
                 next.PrivilegeRules.Remove(old);
             }
-            else throw new InvalidOperationException("Use /parcel rules <parcel> list; set <ruleTag> exactrank|minrank|ancestor|descendant|association|player <selector> <scope> [management]; remove <ruleTag>.");
+            else throw new InvalidOperationException("Use /parcel rules <parcel> list; set <ruleTag> exactrank|minrank|ancestor|descendant|association|diplomacy|player <selector> <scope> [management]; remove <ruleTag>.");
             return SavePolicyEdit(previous, next, candidate, caller, "rules edited");
         }
         catch (Exception ex) { return MutationFailure("Parcel rules unchanged", ex); }

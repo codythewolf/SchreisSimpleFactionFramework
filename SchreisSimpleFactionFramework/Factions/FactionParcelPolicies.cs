@@ -20,7 +20,7 @@ public sealed partial class FactionService
         if (!IsLoaded) throw new InvalidOperationException("Faction data unavailable.");
         if (!ReferenceEquals(parcelRelationshipSource, factionData))
         {
-            parcelRelationshipContext = new(factionData.Factions);
+            parcelRelationshipContext = new(factionData.Factions, factionData.Diplomacy);
             parcelRelationshipSource = factionData;
         }
         return parcelRelationshipContext!;
@@ -67,7 +67,7 @@ public sealed partial class FactionService
                     policy.Rules.RemoveAll(r => r.Id == rule.Id); policy.Rules.Add(rule); break;
                 case "remove" when p.Length == 3:
                     if (FindParcelPolicy(changed, p[1]).Rules.RemoveAll(r => r.Id == p[2]) == 0) throw new InvalidOperationException("Unknown rule tag."); break;
-                default: throw new InvalidOperationException("Use /faction parcelpolicy <faction> list; create/info/delete/default <policy> (default none clears it); rename <policy> <name>; set <policy> <ruleTag> exactrank|minrank|ancestor|descendant|association|player <selector> <scope> [management]; remove <policy> <ruleTag>.");
+                default: throw new InvalidOperationException("Use /faction parcelpolicy <faction> list; create/info/delete/default <policy> (default none clears it); rename <policy> <name>; set <policy> <ruleTag> exactrank|minrank|ancestor|descendant|association|diplomacy|player <selector> <scope> [management]; remove <policy> <ruleTag>.");
             }
             ParcelPolicies.ValidateFaction(changed);
             var result = SaveAndActivate(candidate);

@@ -27,6 +27,8 @@ namespace FactionFramework
         public bool ApplyTraitorTags { get; set; }
         public int TraitorDurationHours { get; set; } = 168;
         public bool BlockTaggedAdmission { get; set; } = true;
+        public bool HostilityOnSecession { get; set; }
+        public bool HostilityForHostingTraitors { get; set; }
         public void Validate()
         {
             if (TraitorDurationHours < 1 || TraitorDurationHours > 87600)

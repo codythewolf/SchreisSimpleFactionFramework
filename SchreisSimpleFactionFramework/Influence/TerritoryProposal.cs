@@ -47,6 +47,22 @@ public sealed partial class ParcelAuthorityService
     {
         FactionAuthorization.RequirePermission(faction, caller, right);
     }
+    private string? RequireGrantAuthority(Caller caller, FactionRecord governor, string kind, string owner)
+    {
+        if (kind != "faction" || factions.DiplomacyBetween(owner, governor.Id) != DiplomaticStatus.Hostile)
+        { Management(caller, governor, FactionPermission.IssueEstablishmentAuthorization); return null; }
+        Available(governor); var root = factions.DiplomaticRoot(governor.Id); Available(root);
+        if (!FactionAuthorization.CanLead(root, caller.Player?.PlayerUID ?? "", caller.HasPrivilege(Privilege.controlserver)))
+            throw new InvalidOperationException("Hostile establishment exceptions require the governing hierarchy's topmost Leader or a server administrator.");
+        return root.Id;
+    }
+    private void RequireRevokeGrantAuthority(Caller caller, FactionRecord governor, ParcelEstablishmentAuthorization grant)
+    {
+        var root = factions.DiplomaticRoot(governor.Id);
+        if (grant.EnemyAuthorityRootId == root.Id && FactionAuthorization.CanLead(root, caller.Player?.PlayerUID ?? "", caller.HasPrivilege(Privilege.controlserver)))
+        { Available(governor); Available(root); return; }
+        Management(caller, governor, FactionPermission.RevokeEstablishmentAuthorization);
+    }
     private ParcelTerritorialState Projection(TerritoryLandSelection selection, ParcelAuthorityWorldData data, out List<TerritoryRectangle> shape, out string? baseGeometry)
     {
         if (selection.Dimension != 0 || selection.Plots.Count == 0) throw new InvalidOperationException("Complete a main-world land selection first.");
@@ -81,7 +97,10 @@ public sealed partial class ParcelAuthorityService
         bool eligible = eligibility.Allowed; ticket.Eligibility = eligibility.Reason;
         if (!eligible)
         {
-            var valid = data.Authorizations.Where(g => g.State == "unused" && g.Scope() == scope.Scope() && (g.ExpiresUtc == null || g.ExpiresUtc > now()));
+            bool hostile = selection.OwnerKind == "faction" && factions.DiplomacyBetween(selection.OwnerId, governor.Id) == DiplomaticStatus.Hostile;
+            string? enemyAuthority = hostile ? factions.DiplomaticRoot(governor.Id).Id : null;
+            var valid = data.Authorizations.Where(g => g.State == "unused" && g.Scope() == scope.Scope() && (g.ExpiresUtc == null || g.ExpiresUtc > now())
+                && (!hostile || g.EnemyAuthorityRootId == enemyAuthority));
             var grant = lockAuthorization ? valid.SingleOrDefault(g => g.Id == expectedAuthorization)
                 : valid.OrderBy(g => g.ExpiresUtc ?? DateTimeOffset.MaxValue).ThenBy(g => g.IssuedUtc).ThenBy(g => g.Id, StringComparer.Ordinal).FirstOrDefault();
             if (grant == null) { if (requireEligibility) throw new InvalidOperationException(ticket.Eligibility); return ticket; }
@@ -97,8 +116,11 @@ public sealed partial class ParcelAuthorityService
             var owner = Faction(ownerId); Available(owner);
             bool related = owner.Id == governor.Id || ParcelAuthorityResolver.Ancestors(source, owner.Id).Contains(governor.Id) || ParcelAuthorityResolver.Ancestors(source, governor.Id).Contains(owner.Id);
             bool affiliation = source.Factions[owner.Id].Category == FactionCategory.Association && owner.AffiliatedResidenceIds.Contains(governor.Id);
-            bool eligible = related || affiliation || governor.EstablishmentPolicy.AllowForeignNeutralFactions;
-            return (eligible, related ? "Self/ancestor/descendant eligibility." : affiliation ? "Direct association affiliation eligibility." : eligible ? "Foreign-neutral policy eligibility." : "Foreign faction requires explicit establishment authorization. Alliance support is not active.");
+            var diplomacy = factions.DiplomacyBetween(owner.Id, governor.Id);
+            if (diplomacy == DiplomaticStatus.Hostile) return (false, "Hostile faction requires an explicit authorization from the governing hierarchy's topmost Leader or a server administrator.");
+            bool allied = diplomacy == DiplomaticStatus.Allied;
+            bool eligible = related || affiliation || allied || governor.EstablishmentPolicy.AllowForeignNeutralFactions;
+            return (eligible, related ? "Self/ancestor/descendant eligibility." : affiliation ? "Direct association affiliation eligibility." : allied ? "Alliance eligibility." : eligible ? "Foreign-neutral policy eligibility." : "Foreign faction requires explicit establishment authorization.");
         }
         if (ownerKind == "player")
         {

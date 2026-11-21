@@ -16,7 +16,7 @@ public sealed class CommandRegistrationScenarios : StabilityScenarioBase
             Assert.Contains(World.Api.ChatCommands, command => command.Key == root);
 
         CheckChildren("faction", "create", "rank", "secede", "parcelpolicy", "soi", "establishment", "tax", "taxlog", "taxforgive",
-            "taxnotebook", "membertax", "membertaxbills", "membertaxpay", "admission", "application", "apply", "block", "blocks", "join", "unblock");
+            "taxnotebook", "membertax", "membertaxbills", "membertaxpay", "diplomacy", "admission", "application", "apply", "block", "blocks", "join", "unblock");
         CheckChildren("parcel", "addsubplot", "wilderness", "claim", "document", "sale", "gift", "authority", "expand", "release",
             "subdivide", "assemble", "taxnotice", "maintenance", "taxbills", "taxpay", "taxnotebook");
         CheckChildren("currency", "info", "capture", "ledger");

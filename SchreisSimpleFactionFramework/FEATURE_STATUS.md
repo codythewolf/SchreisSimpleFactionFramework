@@ -20,6 +20,14 @@ This is the central scope index for the current development milestone. Detailed 
 
 Reorganization verification compared SHA-256 hashes for all 250 source files. The complete Release solution built with zero warnings and errors. All 521 existing test cases remained discoverable. `source-reorganization-smoke.trx` passed the command-registration scenario and all three currency-restart stages, 4/4.
 
+## Diplomacy, 2026-11-20
+
+Independent-faction Leaders/server administrators manage symmetric alliances, hostility and peace. Settlements inherit the topmost faction's diplomacy obligatorily across both trees; affiliations do not transmit diplomacy to Associations. Seven-real-day proposals revalidate consent and expire or cancel on relevant changes. Joining cannot erase hostility without mutual peace. Optional automatic secession and traitor-hosting hostility default off; tagged-parent departures are exempt, and hosting that creates hostility requires current receiving-root approval. All diplomatic changes share the faction save and existing audit.
+
+Ally/enemy parcel interaction rules occupy the agreed tier between affiliation and individual references. Alliances qualify foreign establishment; enemies require scoped top-level exceptions, and old ordinary grants cannot bypass that restriction. Existing parcel ownership and player establishment policy remain unchanged. Commands, global switches, persistence rules and coverage are in [FACTION-DIPLOMACY.md](FACTION-DIPLOMACY.md).
+
+Verification covers 54 distinct targeted checks with passing latest outcomes. `diplomacy-final-2.trx` passed 22/22: all 20 new diplomacy cases, existing command registration and the corrected affiliation leadership-change scenario. New coverage comprises nine pure rule/validation cases, seven fresh-world diplomacy/recovery scenarios, two territorial integration scenarios and two genuine server-restart stages. `diplomacy-regression-1.trx` passed the other 32 existing cases plus registration; its affiliation timing failure passed on the final rerun after waiting for native ownership recovery. Existing coverage includes admission, separation, affiliations, shared authorization, parcel relationship access and establishment grants. Initial new-fixture failures were corrected for minimum faction-name length and configured parent-type compatibility. No gameplay restriction was relaxed to satisfy a fixture. The full suite was not repeated. Final Release solution build completed with zero warnings/errors, and whitespace checks passed. Graphical-client and wider multiplayer beta checks remain deferred; no live user save/configuration or Git commit was changed.
+
 ## Admission policies, 2026-11-19
 
 Faction records support invitation-only, open and application-based direct player admission, using one membership commit path. Only Leaders/server administrators configure policy. Faction types supply founding defaults. Separate permissions govern application viewing/approval/rejection and admission blocking/unblocking; new `manageApplications` and `manageAdmissionBlocks` aliases expand to those explicit grants. Existing bundles retain their original membership.
@@ -102,7 +110,7 @@ Membership taxation verification: all **51 distinct tax checks** have passing ou
 Temporary functional defaults are in use. Final boilerplate, balancing and the shared configuration initializer remain deferred to housekeeping.
 
 - Coffer crafting and final artwork, penalties and interest remain deferred. Automatic tax and upkeep collection uses only the liable owner's ledger, with no negative balances or partial collection.
-- Diplomacy/ally/enemy conditions, secession fines and annexation remain separate future features. Existing hierarchy and direct affiliations are implemented.
+- Diplomacy/ally/enemy conditions are implemented; secession fines and annexation remain future features. Existing hierarchy and direct affiliations are implemented.
 - Parcel sale proceeds settle in full to stored ledgers. Manual verification of the missing-protection repair service is deferred until further parcel development, by agreement.
 - Additional dimensions, polygon selection and selective-area release are deferred. Current land is in dimension 0, built from connected rectangular subplots; release uses whole subplots or the whole parcel.
 - Automatic native force repair and arbitrary journal reconciliation are not implemented. Administrators inspect uncertainty and reconcile consistent backups/evidence; a restart is not a blanket instruction to clear a review.

@@ -105,6 +105,10 @@ namespace FactionFramework
                 else
                 {
                     string json = Encoding.UTF8.GetString(stored);
+                    using (var diplomacyDocument = JsonDocument.Parse(json))
+                        if (diplomacyDocument.RootElement.TryGetProperty("DiplomacyVersion", out var diplomacyVersion)
+                            && (diplomacyVersion.GetInt32() != 1 || !diplomacyDocument.RootElement.TryGetProperty("Diplomacy", out _)))
+                            throw new InvalidOperationException("Diplomacy register is missing or unsupported; saved bytes preserved.");
                     using (var document = JsonDocument.Parse(json))
                     {
                         if (document.RootElement.TryGetProperty("SchemaVersion", out var version) && version.GetInt32() >= 7
@@ -240,6 +244,8 @@ namespace FactionFramework
                     "Faction world data is unavailable.");
             }
 
+            try { PrepareDiplomaticChanges(candidate); }
+            catch (InvalidOperationException ex) { return FactionOperationResult.Error("Diplomacy unchanged: " + ex.Message); }
             var admissionCheck = CheckAdmissionChanges(candidate, mutinyAdmissions);
             if (!admissionCheck.Succeeded) return admissionCheck;
             var recoveryCheck = CheckRecoveryChanges(candidate, recoveryFactionId);
@@ -296,7 +302,8 @@ namespace FactionFramework
                 if (influenceWrite) candidate.Influence.Upkeep.ObserveRecords(candidate.Influence, candidate.Economy, effectiveDay ?? api.World.Calendar.TotalDays);
                 var beforeTerritory = TerritorySourceState.Capture(previousData, types);
                 var nextTerritory = TerritorySourceState.Capture(candidate, types);
-                TerritoryGate.CheckSource(beforeTerritory.Fingerprint() != nextTerritory.Fingerprint() || JsonSerializer.Serialize(previousData.Factions) != JsonSerializer.Serialize(candidate.Factions));
+                TerritoryGate.CheckSource(beforeTerritory.Fingerprint() != nextTerritory.Fingerprint() || JsonSerializer.Serialize(previousData.Factions) != JsonSerializer.Serialize(candidate.Factions)
+                    || JsonSerializer.Serialize(previousData.Diplomacy) != JsonSerializer.Serialize(candidate.Diplomacy));
                 candidate.Territory.Capture(beforeTerritory, nextTerritory, effectiveDay ?? api.World.Calendar.TotalDays, auditActor?.PlayerUID ?? "system", auditAction);
                 ValidateFactionData(candidate);
                 var external = CheckExternalChanges?.Invoke(candidate);
@@ -1101,6 +1108,8 @@ namespace FactionFramework
         //Validation Services
         private void ValidateFactionData(FactionWorldData candidate, bool previewTerritorialChange = false)
         {
+            if (candidate.Diplomacy == null || candidate.DiplomacyVersion != 1) throw new InvalidOperationException("Missing or unsupported diplomacy register.");
+            candidate.Diplomacy.Validate(candidate.Factions);
             if (candidate.Economy == null) throw new InvalidOperationException("Missing economy register. Data preserved.");
             candidate.Economy.Validate();
             ValidateEconomyOwners(candidate);

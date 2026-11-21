@@ -32,6 +32,7 @@ namespace FactionFramework
         public string Action { get; set; } = "state change";
         public List<string> AffectedFactionIds { get; set; } = new();
         public List<FactionAuditChange> Changes { get; set; } = new();
+        public List<DiplomacyAuditChange> DiplomacyChanges { get; set; } = new();
         public FactionSeparationSettings? SeparationPolicyBefore { get; set; }
         public FactionSeparationSettings? SeparationPolicyAfter { get; set; }
         public int? SchemaVersionBefore { get; set; }
@@ -83,13 +84,19 @@ namespace FactionFramework
                 if (JsonSerializer.Serialize(old) != JsonSerializer.Serialize(next))
                     changes.Add(new() { FactionId = id, Before = old, After = next });
             }
-            if (changes.Count == 0 && before.SchemaVersion == after.SchemaVersion) return;
+            var diplomacyChanges = DiplomacyAuditChange.Between(before.Diplomacy, after.Diplomacy);
+            if (changes.Count == 0 && diplomacyChanges.Count == 0 && before.SchemaVersion == after.SchemaVersion) return;
             var entry = new FactionAuditEntry { ActorUid = auditActor?.PlayerUID ?? "system",
                 ActorName = auditActor?.PlayerName ?? "System", Administrator = auditActor?.HasPrivilege(Privilege.controlserver) == true,
-                Action = auditAction, Changes = changes,
+                Action = auditAction, Changes = changes, DiplomacyChanges = diplomacyChanges,
                 SchemaVersionBefore = before.SchemaVersion == after.SchemaVersion ? null : before.SchemaVersion,
                 SchemaVersionAfter = before.SchemaVersion == after.SchemaVersion ? null : after.SchemaVersion };
             var affected = changes.Select(c => c.FactionId).ToHashSet(StringComparer.Ordinal);
+            foreach (var change in diplomacyChanges) affected.UnionWith(change.FactionIds);
+            foreach (var f in before.Factions)
+                if (affected.Contains(FactionDiplomacyData.Root(before.Factions, f.Id))) affected.Add(f.Id);
+            foreach (var f in after.Factions)
+                if (affected.Contains(FactionDiplomacyData.Root(after.Factions, f.Id))) affected.Add(f.Id);
             foreach (var change in changes)
             {
                 var old = change.Before;
@@ -206,6 +213,15 @@ namespace FactionFramework
                         lines.Add($"World schema: {entry.SchemaVersionBefore} → {entry.SchemaVersionAfter}");
                     if (faction == null && entry.SeparationPolicyAfter != null)
                         lines.Add("Secession policy: " + JsonSerializer.Serialize(entry.SeparationPolicyBefore) + " → " + JsonSerializer.Serialize(entry.SeparationPolicyAfter));
+                    foreach (var change in entry.DiplomacyChanges.Where(c => faction == null || c.FactionIds.Contains(faction.Id)
+                        || c.FactionIds.Contains(FactionDiplomacyData.Root(factionData.Factions, faction.Id))))
+                    {
+                        string State(JsonElement? element) => element is not { } e ? "none"
+                            : e.TryGetProperty("State", out var state) ? state.GetString() ?? "unknown"
+                            : e.TryGetProperty("EndedUtc", out var ended) && ended.ValueKind != JsonValueKind.Null ? "ended"
+                            : e.TryGetProperty("Status", out var status) ? ((DiplomaticStatus)status.GetInt32()).ToString() : "changed";
+                        lines.Add($"Diplomacy {change.Kind} {change.RecordId}: {State(change.Before)} → {State(change.After)}");
+                    }
                     // Never expose the other endpoint's record through a faction-filtered view.
                     foreach (var change in entry.Changes.Where(c => faction == null || c.FactionId == faction.Id))
                         lines.Add($"Faction {change.FactionId}: {change.Before?.Name ?? "(created)"} → {change.After?.Name ?? "(deleted)"}; "

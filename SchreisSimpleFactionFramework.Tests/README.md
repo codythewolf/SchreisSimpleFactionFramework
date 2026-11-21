@@ -376,3 +376,17 @@ The scoped reports `billing-calendar-regression-1.trx` through `billing-calendar
 ```
 
 Existing kick/rejoin fixtures explicitly clear temporary restrictions before readmission. Ordinary post-transfer commands wait for native ownership recovery, preserving the shared authorization rules.
+
+## Diplomacy verification
+
+The diplomacy scenarios target Vintage Story 1.22.7 with the installed Atlas runner. Production code has no Atlas dependency.
+
+```powershell
+./Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~Diplomacy'
+```
+
+The new selection contains 20 cases: nine pure rule/validation cases, seven fresh-world command/recovery scenarios, two territory integration scenarios, and two genuine server-restart stages. Run the entire `DiplomacyRestartScenarios` class together; its ordered stages preserve one isolated world and staged native/configuration files.
+
+Coverage includes mutual alliance/peace consent, unilateral hostility/alliance withdrawal, root-only authority, mandatory inheritance across both settlement trees, affiliation independence, expiry and leadership invalidation, hostility-preserving parent admission, secession exemptions, root hosting approval/revocation and atomic rejected saves. Territory scenarios check alliance eligibility, stale acquisition confirmation, ordinary-grant rejection after hostility, root-only enemy exceptions, and live native parcel grants after diplomacy changes. Corruption checks preserve world bytes when a marked diplomacy register is missing. Relationship history retains creation and ending reasons separately.
+
+The existing affiliation leadership-change scenario now waits for native ownership recovery before checking the subsequent approval rejection. Command-registration coverage includes diplomacy. Final report names and distinct latest outcomes are recorded in the production FEATURE_STATUS.md. Real graphical-client interaction and broader multiplayer beta checks remain deferred.

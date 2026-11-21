@@ -9,9 +9,17 @@ public sealed class ParcelRelationshipContext
 {
     private readonly Dictionary<string, FactionRecord> records;
     private readonly Dictionary<string, List<FactionRecord>> sources;
-    public ParcelRelationshipContext(IEnumerable<FactionRecord> factions)
+    private readonly Dictionary<string, string> roots;
+    private readonly Dictionary<(string, string), DiplomaticStatus> diplomacy = new();
+    public ParcelRelationshipContext(IEnumerable<FactionRecord> factions, FactionDiplomacyData? diplomacy = null)
     {
         records = factions.ToDictionary(f => f.Id);
+        roots = records.Keys.ToDictionary(id => id, id => FactionDiplomacyData.Root(records.Values, id));
+        foreach (var r in diplomacy?.Relationships.Where(r => r.EndedUtc == null) ?? Enumerable.Empty<DiplomaticRelationship>())
+        {
+            this.diplomacy.Add((r.FirstId, r.SecondId), r.Status);
+            this.diplomacy.Add((r.SecondId, r.FirstId), r.Status);
+        }
         sources = records.Values.SelectMany(f => f.MemberUids.Select(uid => (Uid: uid, Faction: f)))
             .GroupBy(pair => pair.Uid, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Select(pair => pair.Faction).ToList(), StringComparer.Ordinal);
     }
@@ -40,6 +48,8 @@ public sealed class ParcelRelationshipContext
             ParcelRuleCondition.DirectDescendant => Distance(source, owner.Id) == 1,
             ParcelRuleCondition.IndirectDescendant => Distance(source, owner.Id) >= 2,
             ParcelRuleCondition.Association => owner.AffiliatedResidenceIds.Contains(source.Id) || source.AffiliatedResidenceIds.Contains(owner.Id),
+            ParcelRuleCondition.Ally => diplomacy.GetValueOrDefault((roots[owner.Id], roots[source.Id])) == DiplomaticStatus.Allied,
+            ParcelRuleCondition.Enemy => diplomacy.GetValueOrDefault((roots[owner.Id], roots[source.Id])) == DiplomaticStatus.Hostile,
             _ => false
         };
     }

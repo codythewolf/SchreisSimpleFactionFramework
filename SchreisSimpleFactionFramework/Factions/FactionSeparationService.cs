@@ -190,6 +190,14 @@ namespace FactionFramework
                         notes.Add($"Remove {InspectionPlayerName(conflict.PlayerUid)} from '{remove.Name}'; {(keepBranch ? "departing ownership" : "ancestor membership")} takes precedence.");
                     }
                     bool taggedParent = ActiveTagSources(factionData, parent, now).Count != 0;
+                    if (separationSettings.HostilityOnSecession && !taggedParent)
+                    {
+                        string formerRoot = FactionDiplomacyData.Root(candidate.Factions, parent.Id);
+                        candidate.Diplomacy.Set(departing.Id, formerRoot, DiplomaticStatus.Hostile, now, "Automatic unilateral secession hostility.");
+                        notes.Add("Automatic hostility with the former governing hierarchy: " + candidate.Factions.Single(f => f.Id == formerRoot).Name + ".");
+                    }
+                    else if (separationSettings.HostilityOnSecession && taggedParent)
+                        notes.Add("Leaving a tagged parent: exempt from automatic secession hostility.");
                     if (separationSettings.ApplyTraitorTags && !taggedParent)
                     {
                         // Preserve the existing originating penalty and its original expiry.
@@ -271,17 +279,21 @@ namespace FactionFramework
             if (!IsLoaded) return FactionOperationResult.Error("Faction data is unavailable.");
             if (!actor.HasPrivilege(Privilege.controlserver)) return FactionOperationResult.Error("Only a server administrator may configure secession penalties.");
             if (options.Length == 0) return FactionOperationResult.Success(JsonSerializer.Serialize(separationSettings)
-                + "\nUse /faction secessionpolicy enabled duration-hours block-admission; or /faction secessionpolicy reload.");
+                + "\nUse /faction secessionpolicy enabled duration-hours block-admission [secession-hostility] [hosting-hostility]; or /faction secessionpolicy reload.");
             var previous = separationSettings;
             try
             {
                 if (options.Length == 1 && options[0].Equals("reload", StringComparison.OrdinalIgnoreCase)) LoadSeparationSettings();
                 else
                 {
-                    if (options.Length != 3 || !bool.TryParse(options[0], out bool enabled)
+                    if (options.Length is < 3 or > 5 || !bool.TryParse(options[0], out bool enabled)
                         || !int.TryParse(options[1], out int hours) || !bool.TryParse(options[2], out bool block))
-                        return FactionOperationResult.Error("Use /faction secessionpolicy true|false duration-hours true|false.");
-                    var next = new FactionSeparationSettings { ApplyTraitorTags = enabled, TraitorDurationHours = hours, BlockTaggedAdmission = block };
+                        return FactionOperationResult.Error("Use /faction secessionpolicy true|false duration-hours true|false [secession-hostility] [hosting-hostility].");
+                    bool secession = previous.HostilityOnSecession, hosting = previous.HostilityForHostingTraitors;
+                    if (options.Length >= 4 && !bool.TryParse(options[3], out secession) || options.Length == 5 && !bool.TryParse(options[4], out hosting))
+                        return FactionOperationResult.Error("Hostility options must be true or false.");
+                    var next = new FactionSeparationSettings { ApplyTraitorTags = enabled, TraitorDurationHours = hours, BlockTaggedAdmission = block,
+                        HostilityOnSecession = secession, HostilityForHostingTraitors = hosting };
                     next.Validate();
                     api.StoreModConfig(next, SeparationSettingsFile);
                     separationSettings = next;

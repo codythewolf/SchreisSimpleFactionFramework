@@ -47,6 +47,7 @@ public sealed class ParcelEstablishmentAuthorization
     public DateTimeOffset? ExpiresUtc { get; set; }
     [JsonRequired] public string State { get; set; } = "unused";
     public string? OutcomeId { get; set; }
+    public string? EnemyAuthorityRootId { get; set; }
     public string Scope() => JsonSerializer.Serialize(new { OwnerKind, OwnerId, GovernorId, Operation, ParcelId, BaseGeometry, Geometry });
 }
 public sealed class ParcelAuthorityEvent
@@ -140,6 +141,7 @@ public sealed class ParcelAuthorityWorldData
                 || !Guid.TryParseExact(g.GovernorId, "N", out _) || g.Operation is not ("acquire" or "expand") || g.Geometry == null || g.Geometry.Count == 0
                 || g.Operation == "expand" && (!Guid.TryParseExact(g.ParcelId, "N", out _) || g.BaseGeometry == null)
                 || g.Operation == "acquire" && (g.ParcelId != null || g.BaseGeometry != null) || g.IssuedUtc == default || g.ExpiresUtc <= g.IssuedUtc || string.IsNullOrWhiteSpace(g.Issuer)
+                || g.EnemyAuthorityRootId != null && (g.OwnerKind != "faction" || !Guid.TryParseExact(g.EnemyAuthorityRootId, "N", out _))
                 || g.State is not ("unused" or "revoked" or "consumed") || (g.State == "unused" ? g.OutcomeId != null || !Source.Factions.ContainsKey(g.GovernorId) : !Guid.TryParseExact(g.OutcomeId, "N", out _)))
                 throw new InvalidOperationException("Invalid establishment authorization.");
             if (JsonSerializer.Serialize(g.Geometry) != TerritoryGeometry.Fingerprint(g.Geometry)) throw new InvalidOperationException("Authorization boundaries are not canonical.");
