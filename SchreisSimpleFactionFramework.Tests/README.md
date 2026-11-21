@@ -2,6 +2,8 @@
 
 This project runs the faction mod inside an isolated, headless Vintage Story server. It is a sibling of the production project and is included in both solution files. Atlas is installed only here, as a pinned NuGet dependency (`Pixnop.Atlas.XUnit` 0.16.1).
 
+Source files are grouped under Commands, Factions, Economy, Parcels, Influence, Taxation, Client and Shared. Assembly attributes live in Properties. Shared contains the common scenario helpers and fault injectors. Fixtures and Run-AtlasTests.ps1 remain at their existing project locations.
+
 ## Visual Studio
 
 1. Open or reload `SchreisSimpleFactionFramework.sln` or `.slnx` from the parent directory. Accept the reload if Visual Studio notices external solution changes.
@@ -97,11 +99,11 @@ All gameplay actors below are ordinary players with server-control privileges ex
 7. **Dissolution with multiple members** — an ordinary member cannot dissolve the faction; a parent with a child cannot be removed; that rejection leaves commands usable; dissolving the child cleans both players' native memberships and inherited access while preserving the parent's direct member, after which the parent can be removed.
 8. **Capacity at acceptance** — two invitations may compete for one remaining slot; accepting the first blocks the second without consuming its invitation; departure frees the slot; inherited province members do not consume its direct-member capacity.
 
-The source is `DeferredMultiplayerScenarios.cs`. Each scenario has its own fresh world and uses real chat commands, serialized faction data, and native group state. Assertions on rejection replies examine only messages received after that command.
+The source is `Factions/DeferredMultiplayerScenarios.cs`. Each scenario has its own fresh world and uses real chat commands, serialized faction data, and native group state. Assertions on rejection replies examine only messages received after that command.
 
 ## Member removal scenarios
 
-`KickScenarios.cs` adds six scenarios through the real command path:
+`Factions/KickScenarios.cs` adds six scenarios through the real command path:
 
 1. **Direct removal and inherited access:** ordinary members cannot remove others; kicking a direct province member preserves their town membership and inherited province access, clears their pending nomination, and notifies them. Names containing spaces are exercised.
 2. **Parent authority:** a province leader can remove an ordinary member from both province and town even when another player leads the town. Other members and the town leader remain.
@@ -115,7 +117,7 @@ Run only these scenarios with `./Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~
 
 ## Restart, reconnect, and synchronization stability
 
-`StabilityScenarios.cs` adds seven scenarios:
+`Shared/StabilityScenarios.cs` adds seven scenarios:
 
 - `RestartPersistenceScenarios.S01`: found a province and town, transfer town leadership, remove a disconnected member, and issue an offline invitation. Disconnect everyone and wait for the engine's native player/group writers before preparing the restart.
 - `RestartPersistenceScenarios.S02`: restart the engine against the saved world and the engine-written native player/group files; verify owner/member ranks, inherited access, removed access, and invitation reminders in real client packets. Accept the invitation, transfer leadership again, and record a departure.
@@ -131,7 +133,7 @@ Atlas's restart carries the world database into a new scratch directory. The res
 
 ## Additional governance boundaries
 
-`GovernanceBoundaryScenarios.cs` adds five fresh-world scenarios:
+`Factions/GovernanceBoundaryScenarios.cs` adds five fresh-world scenarios:
 
 - **Real expiry:** configure one-minute lifetimes, wait for real time to expire, and reject invitation acceptance, leadership acceptance, parent admission, and child founding without changing membership.
 - **Moving between parents:** require the destination leader's approval while verifying that the former parent cannot veto the move; migrate both players' inherited access.
@@ -143,7 +145,7 @@ The expiry scenario intentionally waits about one minute. The retry scenarios in
 
 ## Hierarchy and effective-member inspection
 
-`InspectionScenarios.cs` contains six fresh-world scenarios:
+`Factions/InspectionScenarios.cs` contains six fresh-world scenarios:
 
 - **Client text parsing:** reproduce `testProv` with child `testTown2` and pass its font-wrapped tree reply through the game's actual VTML parser. Assert the parent-to-child path survives as text and no formatting errors are logged. This test failed against the original literal `>` separator; the fixed tree uses `→`. Every tree reply in the other inspection scenarios also passes through the parser, including paginated and multi-level results.
 
@@ -157,7 +159,7 @@ The inspection scenarios also compare saved faction data before and after querie
 
 ## Association affiliations
 
-`AffiliationScenarios.cs` adds six fresh-world scenarios:
+`Factions/AffiliationScenarios.cs` adds six fresh-world scenarios:
 
 - **Two-leader consent and isolation:** require residence approval and association acceptance, consume the matching approval, show both directions in info, and verify memberships, native groups, chat access, roster permissions, and residential trees remain independent.
 - **Scoped multi-residence consent:** prevent one pair's approval being used for another, allow revocation and several independent links, reject duplicates and unauthorized removal, and let either leader end links even when the type is disabled.
@@ -350,3 +352,27 @@ The authority cases in `InfluenceScenarios` exercise native quoted commands, own
 `TerritoryRestartScenarios` restarts an actual server twice to replay a durable source event saved ahead of its parcel cursor, retain consumed/unused approvals, reconstruct an approved selection after disconnect and verify exactly-once completion evidence. Existing parcel and maintenance restart cases remain separate regressions. Run `./Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~Territory|FullyQualifiedName~InfluenceScenarios.Authority'`. See the production project's `SOI_AUTHORITY.md` for scope and recorded verification results.
 
 Authority verification 2026-10-29: 140 distinct cases have passing latest outcomes across `authority-core`, `authority-and-influence`, `authority-faults-and-parcels`, `authority-final` and `authority-followup` TRX reports. Intermediate failures and their passing reruns are recorded in `SOI_AUTHORITY.md`; totals overlap and are not a full-suite result. Debug/test and Release builds reported zero warnings/errors.
+
+## Shared billing calendar
+
+`BillingScheduleTests` covers monthly cutoffs, shorter months, exact boundary times, replacement schedules, cadence-preserving skips, invalid calendars, overflow and unchanged JSON for parcel, membership and SoI policy records. `SharedBillingCalendarAlignsAllThreeFeaturesAndPreservesRunningRatesAfterReload` runs inside `InfluenceScenarios` and checks the three live billing paths together on a two-month, month-end cadence. Rate edits and register reloads preserve running cycles; subsequent cycles use the edited rates.
+
+Run the new checks with:
+
+```powershell
+.\Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~BillingScheduleTests|FullyQualifiedName~SharedBillingCalendar'
+```
+
+The scoped reports `billing-calendar-regression-1.trx` through `billing-calendar-regression-3.trx` pass 32/32, 15/15 and 4/4 checks. The third report runs the complete `ParcelTaxRestartScenarios` and `InfluenceRestartScenarios` classes. These are real server restarts; the new integrated calendar scenario performs register reloads.
+
+## Admission policies
+
+`AdmissionRulesTests` checks policy defaults and bounds, zero-duration kick settings, UTC expiry, independent manual/kick restrictions, non-shortening repeated kicks, immutable application deadlines, deep copies, JSON round-trips and explicit permission bundles. `AdmissionScenarios` exercises all three admission modes through real commands, separate reviewer/block rights, application outcomes, capacity revalidation, inherited standing, hierarchy blocks, recovery restrictions, forged historical-Mutiny evidence and verified failed-save rollback.
+
+`AdmissionRestartScenarios` must run as a complete two-stage class. It saves a pending application, explicit block, kick restriction, rank grants and faction-type defaults, then restarts the server and checks exact deadlines, offline approval and defaults on a newly founded faction. The existing Mutiny scenario now includes blocked compulsory ownership transfers and a blocked required parent-membership grant, retaining the restrictions and their exception evidence.
+
+```powershell
+.\Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~AdmissionRulesTests|FullyQualifiedName~AdmissionScenarios|FullyQualifiedName~AdmissionRestartScenarios'
+```
+
+Existing kick/rejoin fixtures explicitly clear temporary restrictions before readmission. Ordinary post-transfer commands wait for native ownership recovery, preserving the shared authorization rules.

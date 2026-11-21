@@ -52,6 +52,8 @@ The pipe character is now ordinary text **inside quotes**. An unquoted pipe is r
 
 ## Rank and policy options
 
+Player admission uses `/faction admission <faction> info|mode|applicationlifetime|kickblock`, `/faction join <faction>`, `/faction apply <faction>` and `/faction application <faction> status|withdraw|list|approve|reject`. Explicit restrictions use `/faction block <faction> <player> [reason]`, `/faction unblock <faction> <player> [all|manual|kick]` and `/faction blocks <faction> [page]`. See [admission policies](FACTION-ADMISSION.md) for complete argument forms, permissions, real-time expiry and the narrow Mutiny exception. Existing `invite`, `accept`, `kick` and `kickdown` keep their original argument order.
+
 ```text
 /faction ranks "New Town"
 /faction rank "New Town" rename "Guard Captain" "Watch Commander"
@@ -154,4 +156,6 @@ Server administrators configure the world policy. Draft arguments are `<currency
 
 ## Command source
 
-`ModCommandRegistration.cs` registers mod chat commands, aliases, argument parsers and API privileges. `ModCommandHandlers.cs` contains the handler class in a single file, with methods alphabetized within sections for each service or feature. Feature services own gameplay operations. Native command guards and network callbacks live with their respective services.
+`Commands/ModCommandRegistration.cs` registers mod chat commands, aliases, argument parsers and API privileges. `Commands/ModCommandHandlers.cs` contains the handler class in a single file, with methods alphabetized within sections for each service or feature. Feature services own gameplay operations. Native command guards and network callbacks live with their respective services.
+
+`Shared/PreviewStore.cs` supplies transient preview storage, token generation, caller matching, expiration checks and cleanup. Each operation retains its preview scope, lifetime, world-state revalidation and consumption timing. Separation retains its five-minute confirmation after a rejected save. Other previews use their existing durations and cancellation rules. Confirmations for completed payments consult their authoritative transaction records.

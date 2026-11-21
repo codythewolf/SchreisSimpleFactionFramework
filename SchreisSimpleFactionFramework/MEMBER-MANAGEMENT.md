@@ -17,6 +17,8 @@ A leader of an immediate child must also retain direct parent membership at the 
 
 All affected memberships are validated and saved together. Pending leadership nominations for the removed member are cleared in those factions. Native groups synchronize after the save, using the existing retry mechanism if synchronization cannot finish immediately. Successful command replies distinguish synchronized groups from synchronization that remains pending.
 
+A successful kick also saves a temporary admission restriction with the membership removal. Each affected faction supplies its own `KickBlockMinutes` setting, defaulting to 1440 real minutes (24 hours). Zero disables new kick restrictions. Existing restriction deadlines are retained when the policy changes. The restriction prevents direct admission through invitations, open joining, applications and ordinary required parent-membership grants until expiry or authorized clearing. It preserves any remaining memberships and inherited benefits. Explicit admission blocks are independent and remain effective until cleared. See [admission policies and commands](FACTION-ADMISSION.md).
+
 The reply lists the affected factions and any remaining inherited access. An online target also receives a notification. These commands remove faction memberships; they do not disconnect the player from the game server. Offline players are supported through their saved player records.
 
-Atlas coverage lives in the sibling test project's `KickScenarios.cs`: direct removal with inherited access, parent authority over descendants, subtree boundaries, all-or-nothing leadership protection, and administrator removal of an offline member.
+Atlas coverage lives in the sibling test project's `../SchreisSimpleFactionFramework.Tests/Factions/KickScenarios.cs`: direct removal with inherited access, parent authority over descendants, subtree boundaries, all-or-nothing leadership protection, and administrator removal of an offline member.

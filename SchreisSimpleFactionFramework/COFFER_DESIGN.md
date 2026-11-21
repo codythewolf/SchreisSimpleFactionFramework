@@ -8,9 +8,9 @@ Paths below are relative to the production project directory. Edit these sources
 
 | File | Purpose |
 |---|---|
-| `CofferDialogLayout.cs` | Window size, padding, content positions, grid dimensions and footer bounds. |
-| `GuiDialogCoffer.cs` | UI composition, fonts, buttons, centred page text and click requests. |
-| `EconomyCoffers.cs` | Server-provided title and balance summary; currently the title is the currency tag followed by ` Coffer`. |
+| `Client/Coffers/CofferDialogLayout.cs` | Window size, padding, content positions, grid dimensions and footer bounds. |
+| `Client/Coffers/GuiDialogCoffer.cs` | UI composition, fonts, buttons, centred page text and click requests. |
+| `Economy/Coffers/EconomyCoffers.cs` | Server-provided title and balance summary; currently the title is the currency tag followed by ` Coffer`. |
 | `assets/schreissimplefactionframework/blocktypes/coffer.json` | Block class, model/texture references, physical properties, collision and selection boxes. |
 | `assets/schreissimplefactionframework/shapes/block/coffer.json` | The body's and lid's cuboids, faces and texture coordinates. |
 | `assets/schreissimplefactionframework/lang/en.json` | The block's displayed item name. |
@@ -37,7 +37,7 @@ The earlier version used the content area's bounds for the background while the 
 
 ## First layout edits
 
-The presentation constants are grouped near the top of `CofferDialogLayout.cs`:
+The presentation constants are grouped near the top of `Client/Coffers/CofferDialogLayout.cs`:
 
 | Setting | Current value | Effect |
 |---|---|---|
@@ -54,7 +54,7 @@ The page label is centred in two ways: its rectangle is positioned at the centre
 
 The grid currently represents 54 server-defined display slots. Keep `Columns * Rows` equal to 54 for a presentation-only rearrangement, and leave enough footer width for two buttons plus the page label. The layout test checks containment, alignment and footer overlap. Start with padding and gaps before changing the grid arrangement.
 
-Fonts are chosen in `GuiDialogCoffer.cs` using `CairoFont.WhiteSmallText()`. Colours, font size and text orientation belong to that font configuration. The balance and page label are dynamic text elements: updates change their text without rebuilding the whole dialog.
+Fonts are chosen in `Client/Coffers/GuiDialogCoffer.cs` using `CairoFont.WhiteSmallText()`. Colours, font size and text orientation belong to that font configuration. The balance and page label are dynamic text elements: updates change their text without rebuilding the whole dialog.
 
 ## How the block model works
 

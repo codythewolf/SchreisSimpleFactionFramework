@@ -19,4 +19,4 @@ Omitting the faction name selects the player's only direct faction. Multiple dir
 
 Inspection does not change membership, leadership, native groups, or saved faction data. Membership changes continue to use their existing authorization rules; access through inheritance does not grant authority to invite, kick, or otherwise manage an ancestor.
 
-No faction configuration or save-schema changes are needed. Atlas coverage is in the sibling test project's `InspectionScenarios.cs`.
+No faction configuration or save-schema changes are needed. Atlas coverage is in the sibling test project's `../SchreisSimpleFactionFramework.Tests/Factions/InspectionScenarios.cs`.

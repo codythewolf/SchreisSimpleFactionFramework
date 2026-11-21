@@ -17,7 +17,7 @@ Delegable faction settings in stage one: name, description, faction-specific cha
 3. Parent-record minimum rank for immediate child leaders: reference exact parent rank ID, Member default, never Leader. Equal/higher precedence satisfies standing; initial grants are exact and parent-approved. Child leadership transfer needs parent consent if successor lacks standing. Prevent demotion below floor. Review promotions when raising floor. Former child leadership retains parent standing. Separation may remove conflicting memberships through explicit friendly departure or the unilateral loyalty rules; retained memberships keep their ranks.
 4. Claims: distinguish ordinary member benefits, Initiate restrictions and per-claim individual exceptions; verify native claim behavior before enforcement. Native ranks alone do not implement these policies. Future tax configuration separates policy, collection, financial inspection and spending.
 
-Open joining is deferred; entry policy initially applies to invitation acceptance. Automatic promotion and child-leader minimum ranks are implemented below.
+Invitation-only, open and application-based player admission use the configured entry policy and shared membership commit path. Application review and admission-block permissions are independently assignable; only Leaders/server administrators configure admission policy. See [admission policies](FACTION-ADMISSION.md). Automatic promotion and child-leader minimum ranks are implemented below.
 
 Audit: one server-wide, world-separated rotating JSON-lines history outside faction save records. Record successful state changes (not read-only commands), event ID, UTC, actor UID/name, administrator use, affected faction IDs and before/after data. Leaders and delegated audit readers see only their own faction's portion; administrators see all. Retention is server-configured. Audit-write failure must not reverse or misreport committed gameplay state.
 
@@ -58,6 +58,37 @@ Permission names:
 | ReadAudit | Read this faction's administrative history |
 
 Both Promote and Demote are needed to move a member between peer ranks. Delegated assignment requires the destination in the actor's assignable list; both the current and destination rank must be strictly below the actor. `assignable "rank" none` clears that list. Permission counts never determine precedence. Rank changes do not grant native Op status.
+
+### Permission aliases
+
+The Leader or a server administrator can use a bundle name wherever the rank `permission` command accepts an individual permission.
+
+| Alias | Explicit permissions |
+|---|---|
+| `manageMembers` | Invite, RevokeInvitations, Kick |
+| `manageRankAssignments` | Promote, Demote |
+| `manageFactionDetails` | RenameFaction, EditDescription, EditCharter, ConfigureInvitationLifetime |
+| `manageLedger` | LedgerView, LedgerDeposit, LedgerWithdraw, LedgerPay, ManageCoffers |
+| `manageSOI` | FoundSoI, RelocateSoI, DeleteSoI, DisableSoI, ReactivateSoI |
+| `manageEstablishment` | ConfigureEstablishmentPolicy, IssueEstablishmentAuthorization, RevokeEstablishmentAuthorization |
+| `manageTaxes` | ConfigureParcelTaxes, ViewParcelTaxBills, PayParcelTaxes, ViewParcelTaxReceivables, IssueParcelTaxNotebooks, ForgiveParcelTaxes |
+| `manageApplications` | ViewApplications, ApproveApplications, RejectApplications |
+| `manageAdmissionBlocks` | BlockAdmissions, UnblockAdmissions |
+
+```text
+/faction rank "Test Town" permission officer manageLedger true
+/faction rank "Test Town" permission officer manageMembers false
+```
+
+Names ignore case. The command expands an alias immediately and saves individual permissions. Enabling is idempotent. Disabling removes every permission in that bundle, including permissions granted individually earlier. There is no persistent bundle assignment or grant-source tracking. Future permissions require explicit assignment. `/faction ranks` shows the resulting individual grants. The existing `configureTaxes`, `viewTaxReceivables`, `issueTaxNotebooks` and `forgiveTaxes` shortcuts remain supported.
+
+`ReadAudit` remains individually assigned. Bundles do not grant structural powers, rank-definition editing, ownership, or assignable-rank lists. Existing entry-rank safety and delegated assignment limits still apply. `manageTaxes` covers both parcel and membership tax administration.
+
+### Authorization during recovery
+
+Pending removal, native ownership recovery and membership recovery block ordinary faction changes, including cosmetic edits and administrator-issued changes. The faction register checks locked records again before committing. Explicit recovery completion may update only the recovering faction's locked record. Invitation, hierarchy, ledger/Coffer management, parcel management, influence and tax-configuration entry points share the faction availability check.
+
+Authorized inspection remains available under its existing permission rules. Native synchronization, membership-recovery completion and removal completion remain available. Background financial settlement retains its own transaction and ledger safeguards.
 
 Entry ranks must be Initiate, Member or a custom rank without permissions or assignment privileges. Changing permissions on the configured entry rank must preserve that rule. Entry-policy changes affect future admissions. Existing members are not reassigned.
 
@@ -178,7 +209,7 @@ Run `/faction approveseparation "Test Town"` as the immediate parent Leader firs
 
 ## SoI management
 
-Direct rank permissions `FoundSoI`, `RelocateSoI`, `DeleteSoI`, `DisableSoI` and `ReactivateSoI` are independently assignable. `manageSOI` expands to those five explicit stored grants in `/faction rank <faction> permission <rank> manageSOI true|false`; it grants no `LedgerPay` or future permissions. Existing entry-rank safety checks apply. See [SOI_FOUNDATION.md](SOI_FOUNDATION.md) for commands, inspection visibility and administration. Broader related-permission alias review remains deferred to the next refactor.
+Direct rank permissions `FoundSoI`, `RelocateSoI`, `DeleteSoI`, `DisableSoI` and `ReactivateSoI` are independently assignable. `manageSOI` expands to those five explicit stored grants in `/faction rank <faction> permission <rank> manageSOI true|false`; it grants no `LedgerPay` or future permissions. Existing entry-rank safety checks apply. See [SOI_FOUNDATION.md](SOI_FOUNDATION.md) for commands, inspection visibility and administration. Related permission aliases are listed above, including application and admission-block management.
 
 SoI shortage notifications and maintenance inspection use direct SoI management permissions; inherited membership affects capacity but does not inherit administrative rights. Episode start/recovery/disabling history remains behind `ReadAudit`. See [SOI_MAINTENANCE.md](SOI_MAINTENANCE.md).
 

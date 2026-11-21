@@ -26,6 +26,8 @@ Administrators can inspect undelivered payments with `/ledger taxresolve list` o
 
 ## 1. Obligations are distinct from payment attempts
 
+Implementation uses `Shared/BillingSchedule.cs` for calendar arithmetic across parcel taxes/general parcel maintenance, membership dues and SoI upkeep. Schedule fields remain `Months` and `Day`. Each feature owns its eligibility and cycle records, including the snapshotted rate and due date. `ParcelTaxScheduler` coordinates the earliest cutoff across these features and completes its collection and influence changes before proceeding to the next cutoff. The transaction system handles currency movements. See [current implementation and verification](FEATURE_STATUS.md#shared-billing-calendar-2026-11-17).
+
 Parcel obligations retain the assessed amount and issuance order. Their cycle records the parcel, original creditor, currency, assessed terms and due date. The parcel and economy registers retain subsequent changes, including liability transfer, reduction, forgiveness and funding.
 
 - An obligation is not deleted because an attempted payment fails.
