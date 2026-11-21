@@ -188,5 +188,7 @@ public sealed class ParcelWorldData
                     throw new InvalidOperationException($"Parcel overlaps registered parcel '{other.Name}' ({other.Id}).");
             earlier.Add(parcel);
         }
+        if (Parcels.Any(p => names.Contains(p.Id) && !p.Name.Equals(p.Id, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("A parcel name cannot match another parcel's stable ID.");
     }
 }

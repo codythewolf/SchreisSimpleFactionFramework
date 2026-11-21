@@ -109,7 +109,7 @@ public sealed class InfluenceSettings
     public List<InfluenceRule> Relocation { get; set; } = new();
     [Newtonsoft.Json.JsonProperty(ObjectCreationHandling = Newtonsoft.Json.ObjectCreationHandling.Replace)]
     public List<InfluenceRule> Maintenance { get; set; } = new() { new() { Type = new() { Kind = InfluenceRuleKind.EffectiveMembers }, BaseValue = 1, MinimumActiveCount = 1 } };
-    public static InfluenceSettings Defaults(string typeId) => new() { Reach = typeId == "province" ? 64 : 32 };
+    public static InfluenceSettings Defaults(string typeId) => new();
     public InfluenceSettings Copy() => JsonSerializer.Deserialize<InfluenceSettings>(JsonSerializer.Serialize(this))!;
     public void Validate()
     {

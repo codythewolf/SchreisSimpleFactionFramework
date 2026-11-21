@@ -15,6 +15,11 @@ namespace FactionFramework
     {
         public int RetentionDays { get; set; } = 90;
         public int MaxFileBytes { get; set; } = 5 * 1024 * 1024;
+        public void Validate()
+        {
+            if (RetentionDays < 1 || RetentionDays > 3650 || MaxFileBytes < 65536)
+                throw new InvalidOperationException("Audit retention must be 1–3650 days and file size at least 65536 bytes.");
+        }
     }
     public sealed class FactionAuditChange
     {
@@ -158,10 +163,8 @@ namespace FactionFramework
             {
                 if (auditSettings == null)
                 {
-                    auditSettings = api.LoadModConfig<FactionAuditSettings>("factionframework-audit.json") ?? new();
-                    if (auditSettings.RetentionDays < 1 || auditSettings.RetentionDays > 3650 || auditSettings.MaxFileBytes < 65536)
-                        throw new InvalidOperationException("Audit retention must be 1–3650 days and file size at least 65536 bytes.");
-                    api.StoreModConfig(auditSettings, "factionframework-audit.json");
+                    var loadedSettings = ConfigurationInitialization.Read<FactionAuditSettings>(api, ConfigurationDefaults.Audit, allowInitialize: true);
+                    loadedSettings.Validate(); auditSettings = loadedSettings;
                 }
                 string directory = AuditDirectory;
                 Directory.CreateDirectory(directory);

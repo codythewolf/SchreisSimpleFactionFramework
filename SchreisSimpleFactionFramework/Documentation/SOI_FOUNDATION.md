@@ -58,7 +58,7 @@ Faction removal previews owned active/disabled SoIs and unused grant cleanup. Ex
 
 ## Configuration
 
-An optional `Influence` object belongs inside each faction type in `ModConfig/factionframework.json`. Existing files are not rewritten. Omission selects explicit **temporary development defaults**: Town/other reach 32, Province reach 64; maximum four owned SoIs; one rusty gear plus one per already-owned SoI; free relocation; one effective full member for any positive active count. Automatic membership maintenance uses a seven-real-day default grace; see [maintenance behavior](SOI_MAINTENANCE.md). Final balancing, boilerplate and shared first-run configuration initialization remain deferred.
+An optional `Influence` object belongs inside each faction type in `ModConfig/factionframework.json`. Existing files are not rewritten during initialization. Omission selects uniform reach 32 for every type, maximum four owned SoIs, one rusty gear plus one per already-owned SoI, free relocation, and one effective full member for any positive active count. The starter region example explicitly configures reach 64; runtime fallback no longer depends on the name `province`. Existing founded boundaries remain stored on each SoI. Automatic membership maintenance uses a seven-real-day default grace; see [maintenance behavior](SOI_MAINTENANCE.md). See [configuration initialization and boilerplates](CONFIGURATION.md); final gameplay balancing remains a separate review.
 
 Example settings:
 

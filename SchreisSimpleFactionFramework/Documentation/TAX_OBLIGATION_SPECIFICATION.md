@@ -16,13 +16,13 @@ Server administrators can run `/parcel taxnotice` to view the global reminder le
 
 `/parcel taxbills <parcel>` lists issued bills and their payment status. `/parcel taxpay <parcel> <billId> [inventory | ledger <ledger>]` previews full payment of a selected bill. `/parcel taxpay confirm <token>` commits the preview. Carried currency is the default. Faction ranks can separately hold `ViewParcelTaxBills` and `PayParcelTaxes`. A faction ledger source also requires `LedgerPay` on that ledger.
 
-`/faction taxlog <faction> [full|incoming] [page]` opens the creditor's log. The full view groups activity by billing period and includes bills, cycle closures, release adjustments, waivers, held funds and retry summaries. The incoming view lists delivered payments in delivery order. Faction Leaders, direct ranks with `ViewParcelTaxReceivables` and server administrators can read the log.
+`/faction taxlog <faction> [parcel|membership|both] [full|incoming] [page]` opens the creditor's log. The full view groups activity by billing period and includes bills, cycle closures, release adjustments, waivers, held funds and retry summaries. The incoming view lists delivered payments in delivery order. Faction Leaders, direct ranks with `ViewParcelTaxReceivables` and server administrators can read the log.
 
 `/faction taxforgive <billId> "<reason>"` previews forgiveness of one unpaid bill. Use `/faction taxforgive confirm <token>` within 60 seconds. Server administrators, the creditor faction's Leader and its direct ranks with `ForgiveParcelTaxes` can use this command. Confirmation rechecks the payer, outstanding amount and permission. The payer's bill list shows the bill as forgiven and the full creditor log records the amount, actor, reason and date.
 
 Administrators can inspect undelivered payments with `/ledger taxresolve list` or `/ledger taxresolve info <billId>`. Use `/ledger taxresolve <billId> treasury|refund <reason>` to preview a disposition, then `/ledger taxresolve confirm <token>` within 60 seconds. Treasury resolutions credit the server ledger. Ledger refunds credit the original ledger. Inventory refunds reserve the full value for the original payer to claim with `/ledger taxrefund <billId>`. The bill stays settled and the full creditor log retains the outcome.
 
-`/faction taxnotebook <faction> <full|incoming>` issues a physical notebook with the chosen scope. Faction Leaders, direct ranks with `IssueParcelTaxNotebooks` and server administrators can issue it. Anyone holding the notebook in their hotbar can use it to open the current first log page in the native book dialog. `/parcel taxnotebook [page]` reads a selected page in chat. The server stores the notebook's scope, and the item links to that scope in the issuing world.
+`/faction taxnotebook <faction> [parcel|membership|both] <full|incoming>` issues a physical notebook with the chosen scope. Faction Leaders, direct ranks with `IssueParcelTaxNotebooks` and server administrators can issue it. Anyone holding the notebook in their hotbar can use it to open the current first log page in the native book dialog. `/parcel taxnotebook [page]` reads a selected page in chat. The server stores the notebook's scope, and the item links to that scope in the issuing world.
 
 ## 1. Obligations are distinct from payment attempts
 
@@ -35,7 +35,7 @@ Parcel obligations retain the assessed amount and issuance order. Their cycle re
 - Issued amounts/due dates do not silently change when a policy, calendar configuration, owner or currency denomination changes.
 - Reviewed 2026-11-10 exception: explicit release/abandonment may waive or recalculate unpaid parcel taxes under section 6. Retain the original assessment and an audited adjustment/waiver rather than silently rewriting historical financial evidence. Completed payments are unaffected: no recalculation or refund of past-paid obligations.
 - Completed, cancelled, forgiven and reassigned records retain audit history.
-- Parcel tax is the first planned recurring producer. Broader taxation and maintenance charges remain later producers, not automatically part of the first milestone.
+- Parcel taxes, membership dues, general parcel maintenance and SoI upkeep are implemented recurring producers. Each retains its own eligibility and assessment rules while using the shared scheduling/transaction infrastructure. See the current feature index and the maintenance guide for verification scope.
 
 ## 2. Basis and ownership
 

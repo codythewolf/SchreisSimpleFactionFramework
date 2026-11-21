@@ -16,7 +16,7 @@ public sealed class InfluenceMaintenanceRestartSeed : IDisposable
     public InfluenceMaintenanceRestartSeed()
     {
         Directory.CreateDirectory(SeedPath);Clear();Directory.CreateDirectory(Path.Combine(SeedPath,"ModConfig"));
-        File.Copy(Path.Combine(Path.GetDirectoryName(typeof(InfluenceMaintenanceRestartSeed).Assembly.Location)!,"Fixtures","ModConfig","factionframework.json"),Path.Combine(SeedPath,"ModConfig","factionframework.json"));
+        FixtureConfiguration.CopyDefaults(Path.Combine(Path.GetDirectoryName(typeof(InfluenceMaintenanceRestartSeed).Assembly.Location)!,"Fixtures","ModConfig","factionframework.json"),Path.Combine(SeedPath,"ModConfig","factionframework.json"));
     }
     public void Dispose()=>Clear();
     private static void Clear()

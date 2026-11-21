@@ -20,7 +20,7 @@ public sealed class ParcelTaxRestartSeed : IDisposable
         Clear();
         string config = Path.Combine(PathName, "ModConfig");
         Directory.CreateDirectory(config);
-        File.Copy(Path.Combine(AssemblyDirectory, "Fixtures", "ModConfig", "factionframework.json"),
+        FixtureConfiguration.CopyDefaults(Path.Combine(AssemblyDirectory, "Fixtures", "ModConfig", "factionframework.json"),
             Path.Combine(config, "factionframework.json"));
     }
 

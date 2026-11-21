@@ -9,16 +9,15 @@ namespace FactionFramework
 {
     public sealed partial class FactionService
     {
-        private const string SeparationSettingsFile = "factionframework-separation.json";
+        private const string SeparationSettingsFile = ConfigurationDefaults.Separation;
         private FactionSeparationSettings separationSettings = new();
         private sealed record SeparationPreview(string Token, string State, long Expires, string Actor);
         private readonly PreviewStore<SeparationPreview> separationPreviews = new(q => DateTimeOffset.FromUnixTimeSeconds(q.Expires), q => q.Token, q => q.Actor);
 
         private void LoadSeparationSettings()
         {
-            var loaded = api.LoadModConfig<FactionSeparationSettings>(SeparationSettingsFile) ?? new();
+            var loaded = ConfigurationInitialization.Read<FactionSeparationSettings>(api, SeparationSettingsFile, allowInitialize: true);
             loaded.Validate();
-            api.StoreModConfig(loaded, SeparationSettingsFile);
             separationSettings = loaded;
             separationPreviews.Clear();
         }
@@ -295,7 +294,7 @@ namespace FactionFramework
                     var next = new FactionSeparationSettings { ApplyTraitorTags = enabled, TraitorDurationHours = hours, BlockTaggedAdmission = block,
                         HostilityOnSecession = secession, HostilityForHostingTraitors = hosting };
                     next.Validate();
-                    api.StoreModConfig(next, SeparationSettingsFile);
+                    ConfigurationInitialization.Store(api, next, SeparationSettingsFile);
                     separationSettings = next;
                     separationPreviews.Clear();
                 }

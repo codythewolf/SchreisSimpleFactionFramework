@@ -16,7 +16,7 @@ namespace SchreisSimpleFactionFramework.Tests;
 public sealed class EconomyRestartSeed : IDisposable
 {
     public static string SeedPath {get;}=Path.Combine(Path.GetDirectoryName(typeof(EconomyRestartSeed).Assembly.Location)!,"EconomyRestartSeeds");
-    public EconomyRestartSeed(){Directory.CreateDirectory(SeedPath);Clear();Directory.CreateDirectory(Path.Combine(SeedPath,"ModConfig"));File.Copy(Path.Combine(Path.GetDirectoryName(typeof(EconomyRestartSeed).Assembly.Location)!,"Fixtures","ModConfig","factionframework.json"),Path.Combine(SeedPath,"ModConfig","factionframework.json"));}
+    public EconomyRestartSeed(){Directory.CreateDirectory(SeedPath);Clear();Directory.CreateDirectory(Path.Combine(SeedPath,"ModConfig"));FixtureConfiguration.CopyDefaults(Path.Combine(Path.GetDirectoryName(typeof(EconomyRestartSeed).Assembly.Location)!,"Fixtures","ModConfig","factionframework.json"),Path.Combine(SeedPath,"ModConfig","factionframework.json"));}
     public void Dispose()=>Clear();
     private static void Clear(){string root=Path.GetFullPath(SeedPath)+Path.DirectorySeparatorChar;foreach(string file in Directory.EnumerateFiles(SeedPath,"*",SearchOption.AllDirectories)){if(!Path.GetFullPath(file).StartsWith(root,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Unsafe fixture path.");File.Delete(file);}}
 }

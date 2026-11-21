@@ -7,11 +7,18 @@ namespace FactionFramework;
 
 public sealed partial class EconomyService
 {
-    public bool IsCurrencyReferenced(string tag) => config.CofferCost?.CurrencyId == tag || (initialized && Data().Ledgers.Any(l => l.Currencies.Any(c => c.Tag == tag && c.Coins.Count > 0)))
-        || (initialized && Data().Coffers.Any(c => !c.Invalidated && c.Currency == tag))
-        || (initialized && Data().Transactions.Any(t => t.ParcelSale?.CurrencyTag == tag && t.State is TransactionState.Pending or TransactionState.Held))
-        || (initialized && Data().Transactions.Any(t => t.State == TransactionState.Pending && t.Fee?.Costs.Any(c => c.CurrencyId == tag) == true))
-        || (initialized && Data().TaxPayments.Any(p => p.HasUndisbursedFunds && p.Currency == tag));
+    public bool IsCurrencyReferenced(string tag)
+    {
+        if (config.CofferCost?.CurrencyId == tag) return true;
+        if (!initialized) return false;
+        // A snapshot includes the retained transaction history. Reuse it for this read-only query.
+        var data = Data();
+        return data.Ledgers.Any(l => l.Currencies.Any(c => c.Tag == tag && c.Coins.Count > 0))
+            || data.Coffers.Any(c => !c.Invalidated && c.Currency == tag)
+            || data.Transactions.Any(t => t.ParcelSale?.CurrencyTag == tag && t.State is TransactionState.Pending or TransactionState.Held)
+            || data.Transactions.Any(t => t.State == TransactionState.Pending && t.Fee?.Costs.Any(c => c.CurrencyId == tag) == true)
+            || data.TaxPayments.Any(p => p.HasUndisbursedFunds && p.Currency == tag);
+    }
     internal FactionOperationResult ChangeCatalogue(CurrencyCatalogue previous, CurrencyCatalogue next, Action persist)
     {
         if (!initialized) return !initializationAttempted

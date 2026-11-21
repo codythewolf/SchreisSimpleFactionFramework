@@ -16,7 +16,7 @@ namespace SchreisSimpleFactionFramework.Tests;
 public sealed class CurrencyNumericSeed : IDisposable
 {
     public static string PathRoot {get;}=Path.Combine(Path.GetDirectoryName(typeof(CurrencyNumericSeed).Assembly.Location)!,"CurrencyNumericSeeds");
-    public CurrencyNumericSeed(){Directory.CreateDirectory(PathRoot);Clear();Directory.CreateDirectory(Path.Combine(PathRoot,"ModConfig"));File.Copy(Path.Combine(Path.GetDirectoryName(typeof(CurrencyNumericSeed).Assembly.Location)!,"Fixtures","ModConfig","factionframework.json"),Path.Combine(PathRoot,"ModConfig","factionframework.json"));}
+    public CurrencyNumericSeed(){Directory.CreateDirectory(PathRoot);Clear();Directory.CreateDirectory(Path.Combine(PathRoot,"ModConfig"));FixtureConfiguration.CopyDefaults(Path.Combine(Path.GetDirectoryName(typeof(CurrencyNumericSeed).Assembly.Location)!,"Fixtures","ModConfig","factionframework.json"),Path.Combine(PathRoot,"ModConfig","factionframework.json"));}
     public void Dispose()=>Clear();
     private static void Clear(){string root=Path.GetFullPath(PathRoot)+Path.DirectorySeparatorChar;foreach(string file in Directory.EnumerateFiles(PathRoot,"*",SearchOption.AllDirectories)){if(!Path.GetFullPath(file).StartsWith(root,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Unsafe fixture path.");File.Delete(file);}}
 }

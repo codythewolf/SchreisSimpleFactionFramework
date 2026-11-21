@@ -95,6 +95,12 @@ public sealed class FactionAuthorizationScenarios : StabilityScenarioBase
                     var parcelTaxes = new ParcelTaxCommands(World.Api, factions, Mod.Parcels!, Mod.Currencies!);
                     Good(parcelTaxes.Handle(As(actor), "Recovery", ["info"]));
                     Assert.False(parcelTaxes.Handle(As(actor), "Recovery", ["disable"]).Succeeded);
+                    var log = new ParcelTaxCreditorLog(World.Api, Mod.Parcels!, factions, Mod.Currencies!);
+                    var notebooks = new ParcelTaxNotebookService(World.Api, Mod.Parcels!, factions, log, Mod.Currencies!.Journal);
+                    int issued = Mod.Parcels!.Snapshot().Taxes.Notebooks.Count;
+                    var rejected = notebooks.Issue(As(actor), target.Id, ["full"]);
+                    Assert.False(rejected.Succeeded, state + ": " + rejected.Message);
+                    Assert.Equal(issued, Mod.Parcels.Snapshot().Taxes.Notebooks.Count);
                     var memberTaxes = new MembershipTaxCommands(World.Api, factions, Mod.Parcels!, Mod.Currencies!);
                     Good(memberTaxes.Handle(As(actor), "Recovery", ["info"]));
                     Assert.False(memberTaxes.Handle(As(actor), "Recovery", ["disable"]).Succeeded);

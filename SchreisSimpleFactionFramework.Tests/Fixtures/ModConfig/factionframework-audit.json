@@ -1,0 +1,4 @@
+{
+  "RetentionDays": 90,
+  "MaxFileBytes": 5242880
+}

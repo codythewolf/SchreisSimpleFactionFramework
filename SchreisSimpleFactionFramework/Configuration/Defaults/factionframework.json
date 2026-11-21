@@ -1,0 +1,33 @@
+{
+  "SchemaVersion": 2,
+  "Types": {
+    "region": {
+      "DisplayName": "Example Region",
+      "Category": 0,
+      "Enabled": true,
+      "Requirements": [{ "ItemCode": "game:gear-rusty", "Quantity": 1, "Consume": true }],
+      "Influence": { "Reach": 64 }
+    },
+    "settlement": {
+      "DisplayName": "Example Settlement",
+      "Category": 0,
+      "Enabled": true,
+      "AllowedParentTypeIds": ["region"],
+      "Requirements": [{ "ItemCode": "game:gear-rusty", "Quantity": 1, "Consume": true }],
+      "Influence": { "Reach": 32 }
+    },
+    "association": {
+      "DisplayName": "Example Association",
+      "Category": 1,
+      "Enabled": true,
+      "Requirements": [{ "ItemCode": "game:gear-rusty", "Quantity": 1, "Consume": true }],
+      "Influence": { "Reach": 32 }
+    }
+  },
+  "CharterTags": {
+    "factionName": { "Source": "faction.name" },
+    "founderName": { "Source": "founder.name" },
+    "factionType": { "Source": "type.displayName" },
+    "factionId": { "Source": "faction.id" }
+  }
+}

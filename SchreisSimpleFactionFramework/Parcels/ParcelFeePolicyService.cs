@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Vintagestory.API.Common;
@@ -27,13 +26,7 @@ internal sealed class ParcelFeePolicyService
     {
         try
         {
-            var candidate = api.LoadModConfig<ParcelWildernessConfig>(configFileName);
-            if (candidate == null)
-            {
-                if (IsLoaded || File.Exists(Path.Combine(api.GetOrCreateDataPath("ModConfig"), configFileName)))
-                    throw new InvalidOperationException("Missing or unreadable configuration; previous settings retained.");
-                candidate = new(); api.StoreModConfig(candidate, configFileName);
-            }
+            var candidate = ConfigurationInitialization.Read<ParcelWildernessConfig>(api, configFileName, allowInitialize: !IsLoaded);
             ValidateConfig(candidate); config = candidate; IsLoaded = true; LoadError = null;
             return FactionOperationResult.Success(featureLabel + " configuration loaded.");
         }
@@ -96,8 +89,9 @@ internal sealed class ParcelFeePolicyService
                     if (candidate.Requirements.RemoveAll(r => r.ItemCode == p[1]) == 0) throw new InvalidOperationException("Unknown requirement item."); break;
                 default: throw new InvalidOperationException($"Use /parcel {settingsCommand} info; fees <currencyTag> <fixed> <perSquareBlock>; free; requirement <itemCode> <quantity> consume|keep; removerequirement <itemCode>; limits <minimumArea> <maximumArea>; enable true|false; reload.");
             }
-            ValidateConfig(candidate); api.StoreModConfig(candidate, configFileName); config = candidate;
-            api.Logger.Notification($"[FactionFramework] {featureLabel} configuration changed; actor={caller.Player?.PlayerUID ?? "server"}; operation={string.Join(" ", p)}.");
+            ValidateConfig(candidate); ConfigurationInitialization.Store(api, candidate, configFileName); config = candidate;
+            try { api.Logger.Notification($"[FactionFramework] {featureLabel} configuration changed; actor={caller.Player?.PlayerUID ?? "server"}; operation={string.Join(" ", p)}."); }
+            catch { /* The configuration file and active settings already committed. */ }
             return FactionOperationResult.Success(Description() + "\nExisting previews must be requested again if settings changed.");
         }
         catch (Exception ex) { return FactionOperationResult.Error(featureLabel + " configuration unchanged: " + ex.Message); }

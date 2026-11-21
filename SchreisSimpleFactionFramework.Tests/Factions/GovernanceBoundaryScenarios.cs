@@ -106,6 +106,7 @@ public sealed class GovernanceBoundaryScenarios : StabilityScenarioBase
         Assert.Equal(carol.Player.PlayerUID, Find("Province")!.LeaderUid);
         Assert.Null(Find("Town")!.ParentAdmissionApproval);
         Assert.Empty(Find("Province")!.ChildFoundingApprovals);
+        await World.Until(() => Find("Province")!.OwnershipTransition == null, timeoutTicks: 2400);
         await Reject(bob, "/faction parent \"Town\" Province", "Destination approval is required");
         await dave.GiveItem("game:gear-rusty", 1);
         await Reject(dave, "/faction createchild \"town\" \"UnapprovedTown\" Province", "Approval from the leader");

@@ -307,13 +307,14 @@ namespace FactionFramework
 
             foreach (FactionRecord existing in factions.GetFactions())
             {
-                if (string.Equals(
+                if (string.Equals(existing.Id, name, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(
                     existing.Name,
                     name,
                     StringComparison.OrdinalIgnoreCase))
                 {
                     return FactionOperationResult.Error(
-                        $"A faction named '{name}' already exists.");
+                        $"A faction name or stable ID '{name}' is already in use.");
                 }
 
 

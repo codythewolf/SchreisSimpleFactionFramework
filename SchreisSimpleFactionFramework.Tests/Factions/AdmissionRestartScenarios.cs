@@ -14,7 +14,7 @@ public sealed class AdmissionRestartSeed : IDisposable
     {
         Directory.CreateDirectory(PathName); Clear();
         Directory.CreateDirectory(Path.Combine(PathName, "ModConfig"));
-        File.Copy(Path.Combine(AssemblyDirectory, "Fixtures", "ModConfig", "factionframework.json"), Path.Combine(PathName, "ModConfig", "factionframework.json"));
+        FixtureConfiguration.CopyDefaults(Path.Combine(AssemblyDirectory, "Fixtures", "ModConfig", "factionframework.json"), Path.Combine(PathName, "ModConfig", "factionframework.json"));
     }
     public void Dispose() => Clear();
     private static void Clear()

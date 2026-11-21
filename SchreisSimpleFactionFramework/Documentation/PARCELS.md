@@ -127,3 +127,5 @@ Owners can offer voluntary parcel gifts with recipient acceptance. See [PARCEL_G
 Player/faction parcel sales, explicit ledger payment sources, offline seller ledger proceeds, legacy whole-credit inventory collection and persistent audit inspection are described in [PARCEL_SALES_LEDGER.md](PARCEL_SALES_LEDGER.md).
 
 Physical parcel reference copies, document inspection, the `IssueDocuments` management permission and supported `@held` lookups are described in [PARCEL_DOCUMENTS.md](PARCEL_DOCUMENTS.md).
+
+Parcel names cannot match another parcel's stable ID, ignoring case. This keeps name-or-ID references unambiguous; the parcel's own ID remains a valid reference and may also be its own name.

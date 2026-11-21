@@ -15,7 +15,7 @@ public sealed class ParcelWildernessRestartSeed : IDisposable
     public ParcelWildernessRestartSeed()
     {
         Directory.CreateDirectory(SeedPath);Clear();Directory.CreateDirectory(Path.Combine(SeedPath,"ModConfig"));
-        File.Copy(Path.Combine(Path.GetDirectoryName(typeof(ParcelWildernessRestartSeed).Assembly.Location)!,"Fixtures","ModConfig","factionframework.json"),Path.Combine(SeedPath,"ModConfig","factionframework.json"));
+        FixtureConfiguration.CopyDefaults(Path.Combine(Path.GetDirectoryName(typeof(ParcelWildernessRestartSeed).Assembly.Location)!,"Fixtures","ModConfig","factionframework.json"),Path.Combine(SeedPath,"ModConfig","factionframework.json"));
     }
     public void Dispose()=>Clear();
     private static void Clear()

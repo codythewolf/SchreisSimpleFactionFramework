@@ -10,6 +10,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
 using System.IO;
+using System.Linq;
 using Vintagestory.API.Common;
 
 namespace CakeBuild
@@ -52,7 +53,9 @@ namespace CakeBuild
             {
                 return;
             }
-            var jsonFiles = context.GetFiles($"../{BuildContext.ProjectName}/assets/**/*.json");
+            var jsonFiles = context.GetFiles($"../{BuildContext.ProjectName}/assets/**/*.json")
+                .Concat(context.GetFiles($"../{BuildContext.ProjectName}/Configuration/Defaults/*.json"))
+                .Concat(context.GetFiles($"../{BuildContext.ProjectName}/modinfo.json"));
             foreach (var file in jsonFiles)
             {
                 try

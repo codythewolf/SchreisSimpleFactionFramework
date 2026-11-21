@@ -15,6 +15,15 @@ public sealed class EconomyConfig
     public List<EconomyDisposal> AllowedDisposalPolicies { get; set; } = new() { EconomyDisposal.Server, EconomyDisposal.Destroy, EconomyDisposal.Split };
     public List<FactionItemRequirement> CofferRequirements { get; set; } = new();
     public CurrencyCost? CofferCost { get; set; }
+    public void Validate()
+    {
+        if (SchemaVersion != 1 || AllowedDisposalPolicies == null || AllowedDisposalPolicies.Count == 0
+            || AllowedDisposalPolicies.Any(p => !Enum.IsDefined(p)) || AllowedDisposalPolicies.Distinct().Count() != AllowedDisposalPolicies.Count
+            || CofferRequirements == null || CofferRequirements.Any(r => r == null || r.Quantity < 1 || string.IsNullOrWhiteSpace(r.ItemCode)))
+            throw new InvalidOperationException("Invalid economy settings or Coffer item requirements.");
+        if (CofferCost != null && (!CurrencyCatalogue.IsId(CofferCost.CurrencyId) || CofferCost.BaseUnits < 1 || CofferCost.BaseUnits > CurrencyMath.MaxValue))
+            throw new InvalidOperationException("Invalid Coffer currency cost.");
+    }
 }
 
 public sealed partial class EconomyService : IDisposable
@@ -62,12 +71,9 @@ public sealed partial class EconomyService : IDisposable
     }
     private void ValidateConfig(EconomyConfig value)
     {
-        if (value.SchemaVersion != 1 || value.AllowedDisposalPolicies == null || value.AllowedDisposalPolicies.Count == 0
-            || value.AllowedDisposalPolicies.Any(p => !Enum.IsDefined(p)) || value.AllowedDisposalPolicies.Distinct().Count() != value.AllowedDisposalPolicies.Count
-            || value.CofferRequirements == null || value.CofferRequirements.Any(r => r == null || r.Quantity < 1 || api.World.GetItem(new AssetLocation(r.ItemCode)) == null))
+        value.Validate();
+        if (value.CofferRequirements.Any(r => api.World.GetItem(new AssetLocation(r.ItemCode)) == null))
             throw new InvalidOperationException("Invalid economy settings or Coffer item requirements.");
-        if (value.CofferCost != null && (!CurrencyCatalogue.IsId(value.CofferCost.CurrencyId) || value.CofferCost.BaseUnits < 1 || value.CofferCost.BaseUnits > CurrencyMath.MaxValue))
-            throw new InvalidOperationException("Invalid Coffer currency cost.");
     }
     public void Initialize()
     {
@@ -75,12 +81,7 @@ public sealed partial class EconomyService : IDisposable
         initialized = false; error = null;
         try
         {
-            var loaded = api.LoadModConfig<EconomyConfig>(ConfigName);
-            if (loaded == null)
-            {
-                if (System.IO.File.Exists(System.IO.Path.Combine(api.GetOrCreateDataPath("ModConfig"), ConfigName)) || !string.IsNullOrEmpty(Data().Catalogue)) throw new InvalidOperationException("Existing economy configuration is missing or unreadable; it was not replaced with free defaults.");
-                loaded = new(); api.StoreModConfig(loaded, ConfigName);
-            }
+            var loaded = ConfigurationInitialization.Read<EconomyConfig>(api, ConfigName, allowInitialize: true);
             ValidateConfig(loaded); config = loaded;
             var data = Data();
             if (data.CatalogueIntent != null) CompleteCatalogueIntent(data, currency.Snapshot());

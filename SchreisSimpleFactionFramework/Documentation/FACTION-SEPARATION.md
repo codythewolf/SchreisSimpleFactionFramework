@@ -89,4 +89,4 @@ Diplomacy supports optional automatic secession/hosting hostility, both disabled
 
 ## Save compatibility
 
-World schema 6 adds separation approvals and originating tags. Versions 2–5 migrate with an original-byte backup and audit event. Version 5 preserves existing ranks, clocks, promotion policies and approvals. Versions 2–4 retain their existing rank/floor migration rules. Existing factions start without separation approvals or originating tags.
+Separation approvals and originating tags were introduced in world schema 6. The current faction register is schema 9, with existing versions 2–8 migrations and original-byte backups; see [the rank/save guide](FACTION-RANKS.md) and [the feature index](FEATURE_STATUS.md). Version 5 preserves existing ranks, clocks, promotion policies and approvals. Versions 2–4 retain their existing rank/floor migration rules. Existing factions start without separation approvals or originating tags.

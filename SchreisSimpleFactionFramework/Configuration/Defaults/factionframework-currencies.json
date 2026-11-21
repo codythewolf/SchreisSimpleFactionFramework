@@ -1,0 +1,25 @@
+{
+  "SchemaVersion": 2,
+  "Currencies": {
+    "gears": {
+      "DisplayName": "Rusty Gears",
+      "Enabled": true,
+      "BaseUnitName": "gear",
+      "BaseUnitPluralName": "gears",
+      "NextItemIndex": 2,
+      "Items": [{
+        "Id": "1",
+        "ItemCode": "game:gear-rusty",
+        "DisplayName": "Rusty Gear",
+        "PluralDisplayName": "Rusty Gears",
+        "BaseUnits": 1,
+        "Enabled": true,
+        "CapturedAttributes": {},
+        "IdentityAttributes": {},
+        "OutputAttributes": {}
+      }]
+    }
+  },
+  "FoundingCosts": {},
+  "CapturePresets": {}
+}

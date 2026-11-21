@@ -141,9 +141,7 @@ internal sealed class ParcelTaxNotebookService
                 throw new InvalidOperationException("Use /faction taxnotebook <faction> [parcel|membership|both] <full|incoming>.");
             var faction = factions.GetFactions().FirstOrDefault(f => f.Id == reference || f.Name.Equals(reference, StringComparison.OrdinalIgnoreCase))
                 ?? throw new InvalidOperationException("Unknown faction.");
-            if (faction.RemovalPending || faction.OwnershipTransition != null
-                || !caller.HasPrivilege(Privilege.controlserver) && !FactionRanks.Has(faction, player.PlayerUID, FactionPermission.IssueParcelTaxNotebooks))
-                throw new InvalidOperationException("Your direct faction rank cannot issue tax notebooks.");
+            FactionAuthorization.RequirePermission(faction, caller, FactionPermission.IssueParcelTaxNotebooks);
             recovery.EnsureReady(player);
             var scope = options[0] == "incoming" ? ParcelTaxNotebookScope.Incoming : ParcelTaxNotebookScope.Full;
             var notebook = new ParcelTaxNotebook(Guid.NewGuid().ToString("N"), faction.Id, faction.Name, scope,

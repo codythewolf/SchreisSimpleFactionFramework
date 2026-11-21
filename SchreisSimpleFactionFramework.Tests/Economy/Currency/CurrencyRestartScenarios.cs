@@ -18,7 +18,7 @@ public sealed class CurrencyRestartSeed : IDisposable
     {
         Directory.CreateDirectory(SeedPath); Clear();
         Directory.CreateDirectory(Path.Combine(SeedPath, "ModConfig"));
-        File.Copy(Path.Combine(Path.GetDirectoryName(typeof(CurrencyRestartSeed).Assembly.Location)!, "Fixtures", "ModConfig", "factionframework.json"),
+        FixtureConfiguration.CopyDefaults(Path.Combine(Path.GetDirectoryName(typeof(CurrencyRestartSeed).Assembly.Location)!, "Fixtures", "ModConfig", "factionframework.json"),
             Path.Combine(SeedPath, "ModConfig", "factionframework.json"));
     }
     public void Dispose() => Clear();

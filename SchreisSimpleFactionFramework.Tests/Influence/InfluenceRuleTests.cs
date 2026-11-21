@@ -22,7 +22,7 @@ public sealed class InfluenceRuleTests
     {var rule=new InfluenceRule{BaseValue=5,Increment="5",MinimumActiveCount=1};rule.Validate(true);Assert.Null(rule.Evaluate(0,true));Assert.Equal(5,rule.Evaluate(1,true));Assert.Equal(10,rule.Evaluate(2,true));rule.MinimumActiveCount=0;Assert.Null(rule.Evaluate(0,true));Assert.Equal(10,rule.Evaluate(1,true));rule.WhenTotalSoiIs="[:4]";Assert.Throws<InvalidOperationException>(()=>rule.Validate(true));}
     [Fact]
     public void IncrementMayBeJsonNumberAndSettingsCopiesAreIndependent()
-    {var r=JsonSerializer.Deserialize<InfluenceRule>("{\"Type\":{\"Kind\":\"EffectiveMembers\"},\"BaseValue\":10,\"Increment\":5}")!;Assert.Equal(20,r.Evaluate(2));var s=new InfluenceSettings();var copy=s.Copy();copy.Founding[0].BaseValue=99;Assert.Equal(1,s.Founding[0].BaseValue);Assert.Equal(64,InfluenceSettings.Defaults("province").Reach);}
+    {var r=JsonSerializer.Deserialize<InfluenceRule>("{\"Type\":{\"Kind\":\"EffectiveMembers\"},\"BaseValue\":10,\"Increment\":5}")!;Assert.Equal(20,r.Evaluate(2));var s=new InfluenceSettings();var copy=s.Copy();copy.Founding[0].BaseValue=99;Assert.Equal(1,s.Founding[0].BaseValue);Assert.Equal(32,InfluenceSettings.Defaults("province").Reach);}
     [Fact]
     public void AllUpperCaseAliasExpandsOnlyTerritorialRightsAndReturnsIndependentArray()
     {var rights=InfluencePermissions.Resolve("MANAGESOI");Assert.Equal(5,rights.Length);Assert.DoesNotContain(FactionPermission.LedgerPay,rights);rights[0]=FactionPermission.LedgerPay;Assert.DoesNotContain(FactionPermission.LedgerPay,InfluencePermissions.Resolve("manageSOI"));Assert.Throws<InvalidOperationException>(()=>InfluencePermissions.Resolve("nonsense"));}

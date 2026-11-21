@@ -1,10 +1,10 @@
-> Current status: authority, establishment and parcel taxation are implemented. See [territorial authority](SOI_AUTHORITY.md), [parcel taxation](TAX_OBLIGATION_SPECIFICATION.md) and the [verification record](#parcel-taxation-verification). Earlier status entries preserve the sequence of design and implementation.
+> Current status: authority, establishment, parcel/membership taxation, maintenance/upkeep and configuration initialization are implemented. See [configuration initialization](CONFIGURATION.md) and [FEATURE_STATUS.md](FEATURE_STATUS.md) for the current scope. See [territorial authority](SOI_AUTHORITY.md), [parcel taxation](TAX_OBLIGATION_SPECIFICATION.md) and the [verification record](#parcel-taxation-verification). Earlier status entries preserve the sequence of design and implementation.
 
 # SoI and taxation implementation review
 
 Originally prepared 2026-10-28. Available commands, configuration and migration details are in the linked guides.
 
-The consolidated [authority/establishment implementation review](SOI_AUTHORITY_IMPLEMENTATION_REVIEW.md) now proposes command grammar, policy fields, persistent grant scope, replayable cross-register integration and tests. The review and initial defaults are approved: existing overlaps begin at a persisted first-tracking baseline, and otherwise unrelated factions are neutral before diplomacy exists. Implementation is starting; runtime scope/test claims will be updated on completion.
+The consolidated [authority/establishment implementation review](SOI_AUTHORITY_IMPLEMENTATION_REVIEW.md) now proposes command grammar, policy fields, persistent grant scope, replayable cross-register integration and tests. The review and initial defaults are approved: existing overlaps begin at a persisted first-tracking baseline, and otherwise unrelated factions are neutral before diplomacy exists. That implementation has since completed; the proposal text below records the earlier review stage. Current runtime scope and verification are recorded in the linked guides.
 
 The agreed gameplay rules are consolidated in [SOI_SPECIFICATION.md](SOI_SPECIFICATION.md) and [TAX_OBLIGATION_SPECIFICATION.md](TAX_OBLIGATION_SPECIFICATION.md). This register distinguishes those agreements from unresolved decisions, proposed defaults and code-integration findings. It does not reopen agreed behavior or authorize speculative runtime changes.
 
@@ -240,7 +240,7 @@ Agreed direction from the first defaults review:
 
 - Use functional temporary configuration values while developing. Final balancing is deferred.
 - At final review/housekeeping, revise the JSON files into boilerplate configurations with basic structures representing the mod's discussed use cases. Populate the minimum valid attributes/values needed for successful loading and actual in-game use.
-- Plan a shared initialization service to create missing files on a genuinely fresh server, or when the associated configuration file is missing and no associated saved world data exists. This is planned work, not an implemented service or permission to replace current files during this documentation review.
+- Plan a shared initialization service to create missing files on a genuinely fresh server, or when the associated configuration file is missing and no associated saved world data exists. This was a planned item at the time of this design review and is now implemented; see [CONFIGURATION.md](CONFIGURATION.md). Existing operator files remain protected during initialization.
 
 Proposed implementation safeguards, to review with that service:
 

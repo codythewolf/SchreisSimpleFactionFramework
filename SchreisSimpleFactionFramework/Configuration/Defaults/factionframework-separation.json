@@ -1,0 +1,7 @@
+{
+  "ApplyTraitorTags": false,
+  "TraitorDurationHours": 168,
+  "BlockTaggedAdmission": true,
+  "HostilityOnSecession": false,
+  "HostilityForHostingTraitors": false
+}

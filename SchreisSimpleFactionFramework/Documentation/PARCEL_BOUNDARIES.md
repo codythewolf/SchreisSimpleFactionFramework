@@ -4,7 +4,7 @@ Expansion and release preserve parcel identity, owner, creation date, ownership 
 
 ## Independent expansion requirements
 
-`ModConfig/factionframework-expansion.json` uses the same schema and requirement types as wilderness acquisition, with independent settings. Defaults are disabled and pricing unset. Administrators must choose fees or explicitly choose `free`, then enable expansion.
+`ModConfig/factionframework-expansion.json` uses the same schema and requirement types as wilderness acquisition, with independent settings. Fresh installations receive enabled expansion with a one-rusty-gear item requirement, no additional currency fee and per-operation limits of 1–10,000 new square blocks. Existing configurations are preserved. See [configuration initialization](CONFIGURATION.md).
 
 ```text
 /parcel expansion info

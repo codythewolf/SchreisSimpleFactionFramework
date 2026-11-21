@@ -1,4 +1,6 @@
-# Pre-commit project review
+# Historical pre-commit project review
+
+> Historical findings from the earlier parcel/upkeep review. Chronological cutoff settlement, shared previews and permission aliases have since been implemented; see [FEATURE_STATUS.md](FEATURE_STATUS.md) and the [2026-11-21 review](PROJECT_REVIEW_2026-11-21.md) for current status.
 
 Review baseline is Vintage Story 1.22.7 with .NET 10 and Atlas 0.16.1. The review inventoried the mod sources, assets, guides, test project and package runner. The detailed runtime trace concentrated on ship-critical workflows and the changed membership, parcel, economy, calendar and influence paths. The repository-wide inventory does not imply a line-by-line audit or full-suite run.
 

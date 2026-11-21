@@ -4,7 +4,7 @@ Wilderness acquisition creates a new owned parcel from land outside the register
 
 ## Server configuration
 
-Settings live in `ModConfig/factionframework-wilderness.json` (schema 1). New installations start disabled, with pricing unset and an area range of 1-10,000 square blocks. Administrators must explicitly configure currency fees or choose `free`, then enable acquisition. Existing parcels, offers and faction-founding requirements are unchanged.
+Settings live in `ModConfig/factionframework-wilderness.json` (schema 1). New installations receive enabled acquisition with a one-rusty-gear item requirement, no additional currency fee and an area range of 1-10,000 square blocks. Existing configurations are preserved. Administrators can set independent currency fees, item requirements and enablement through the commands below. See [configuration initialization](CONFIGURATION.md).
 
 ```text
 /parcel wilderness info

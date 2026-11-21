@@ -1,0 +1,11 @@
+{
+  "SchemaVersion": 1,
+  "Enabled": true,
+  "PriceConfigured": true,
+  "CurrencyTag": null,
+  "FixedCurrencyFee": 0,
+  "CurrencyPerSquareBlock": 0,
+  "MinimumArea": 1,
+  "MaximumArea": 10000,
+  "Requirements": [{ "ItemCode": "game:gear-rusty", "Quantity": 1, "Consume": true }]
+}

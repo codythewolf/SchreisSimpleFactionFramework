@@ -112,7 +112,7 @@ public sealed class RestartSeedFixture : IDisposable
         Directory.CreateDirectory(Path.Combine(SeedPath, "Playerdata"));
         Directory.CreateDirectory(Path.Combine(SeedPath, "ModConfig"));
         Clear();
-        File.Copy(Path.Combine(Path.GetDirectoryName(typeof(RestartSeedFixture).Assembly.Location)!,
+        FixtureConfiguration.CopyDefaults(Path.Combine(Path.GetDirectoryName(typeof(RestartSeedFixture).Assembly.Location)!,
             "Fixtures", "ModConfig", "factionframework.json"),
             Path.Combine(SeedPath, "ModConfig", "factionframework.json"));
     }

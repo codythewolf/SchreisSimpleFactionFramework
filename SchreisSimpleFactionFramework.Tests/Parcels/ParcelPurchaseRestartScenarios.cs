@@ -16,7 +16,7 @@ public sealed class ParcelPurchaseRestartSeed : IDisposable
     public ParcelPurchaseRestartSeed()
     {
         Directory.CreateDirectory(SeedPath); Clear();Directory.CreateDirectory(Path.Combine(SeedPath,"ModConfig"));
-        File.Copy(Path.Combine(Path.GetDirectoryName(typeof(ParcelPurchaseRestartSeed).Assembly.Location)!,"Fixtures","ModConfig","factionframework.json"),Path.Combine(SeedPath,"ModConfig","factionframework.json"));
+        FixtureConfiguration.CopyDefaults(Path.Combine(Path.GetDirectoryName(typeof(ParcelPurchaseRestartSeed).Assembly.Location)!,"Fixtures","ModConfig","factionframework.json"),Path.Combine(SeedPath,"ModConfig","factionframework.json"));
     }
     public void Dispose()=>Clear();
     private static void Clear()

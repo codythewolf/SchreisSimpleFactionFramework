@@ -104,6 +104,7 @@ namespace FactionFramework
             factions.CheckExternalChanges = parcels.CheckFactionChanges;
             factions.Changed += parcels.ReconcileAtStartup;
             api.Event.OnTestBlockAccessClaim += parcels.CheckOwnerAccess;
+            api.Event.SaveGameLoaded += LoadConfiguration;
             api.Event.SaveGameLoaded += parcels.Load;
             api.Event.GameWorldSave += parcels.Save;
             api.Event.PlayerNowPlaying += parcels.DeliverTaxTransferNotices;
@@ -155,15 +156,6 @@ namespace FactionFramework
             Economy.ReconcileParcelPayments = () => { var result = ParcelPayments.Recover(); ledger.ReconcileLedgerCredits(); return result.Succeeded
                 ? FactionOperationResult.Success(result.Message + "\nSeller ledger credits still pending: " + parcels.Credits().Count(c => c.Delivery == "ledger" && c.PayoutState == "pending")) : result; };
 
-            types.Load();
-            var currencyLoad = currency.Load();
-            if (!currencyLoad.Succeeded) api.Logger.Error("[FactionFramework] " + currencyLoad.Message);
-            var boundaryLoad = boundaries.Load();
-            if (!boundaryLoad.Succeeded) api.Logger.Error("[FactionFramework] " + boundaryLoad.Message);
-            var wildernessLoad = wilderness.Load();
-            if (!wildernessLoad.Succeeded) api.Logger.Error("[FactionFramework] " + wildernessLoad.Message);
-
-            
             api.Event.SaveGameLoaded += factions.Load;
             api.Event.SaveGameLoaded += currency.Journal.Load;
             api.Event.SaveGameLoaded += Economy.Initialize;
@@ -214,6 +206,17 @@ namespace FactionFramework
         }
 
 
+        private void LoadConfiguration()
+        {
+            if (serverApi == null || FactionTypes == null || currency == null || boundaries == null || wilderness == null) return;
+            // Save data is now available; configuration creation must never guess that an existing world is new.
+            var initialization = ConfigurationInitialization.Initialize(serverApi);
+            if (!initialization.Succeeded) serverApi.Logger.Error("[FactionFramework] " + initialization.Message);
+            FactionTypes.Load();
+            foreach (var loaded in new[] { currency.Load(), boundaries.Load(), wilderness.Load() })
+                if (!loaded.Succeeded) serverApi.Logger.Error("[FactionFramework] " + loaded.Message);
+        }
+
         private void SaveWithReconciliation()
         {
             if (factions == null)
@@ -242,6 +245,7 @@ namespace FactionFramework
         {
             TaxNotebookReader?.Dispose();
             TaxNotebookReader = null;
+            if (serverApi != null) serverApi.Event.SaveGameLoaded -= LoadConfiguration;
             if (serverApi != null && factions != null)
             {
                 serverApi.Event.SaveGameLoaded -= factions.Load;

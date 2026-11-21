@@ -13,7 +13,7 @@ public sealed class DiplomacyRestartSeed : IDisposable
     public DiplomacyRestartSeed()
     {
         Directory.CreateDirectory(SeedPath); Clear(); Directory.CreateDirectory(Path.Combine(SeedPath, "ModConfig"));
-        File.Copy(Path.Combine(AssemblyDirectory, "Fixtures", "ModConfig", "factionframework.json"), Path.Combine(SeedPath, "ModConfig", "factionframework.json"));
+        FixtureConfiguration.CopyDefaults(Path.Combine(AssemblyDirectory, "Fixtures", "ModConfig", "factionframework.json"), Path.Combine(SeedPath, "ModConfig", "factionframework.json"));
     }
     public void Dispose() => Clear();
     private static void Clear()

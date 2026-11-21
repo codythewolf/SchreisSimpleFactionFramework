@@ -1,0 +1,6 @@
+{
+  "SchemaVersion": 1,
+  "AllowedDisposalPolicies": [0, 1, 2],
+  "CofferRequirements": [],
+  "CofferCost": null
+}

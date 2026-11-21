@@ -100,6 +100,8 @@ Deletion is reviewed before application:
 
 The preview lists affected members and supplies a confirmation command with IDs and a token. Run the supplied command to apply. Changing any faction record invalidates the token. Deletion redirects entry, child-leader minimum and assignable-rank references, checks the resulting definitions and assignments, and saves once. Mandatory types cannot be deleted. A replacement that would leave a child leader below the new minimum is rejected; promote affected leaders explicitly before retrying.
 
+Faction creation and renaming reject names that match another faction's stable ID, ignoring case. Saved-record validation enforces the same rule, so name-or-ID lookups cannot select a different faction through a name collision.
+
 ## Delegated faction settings
 
 ```text

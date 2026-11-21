@@ -11,7 +11,7 @@ namespace FactionFramework
 {
     public sealed partial class FactionService
     {
-        private const string FactionDataKey = "schreissimplefactions:factiondata";
+        internal const string FactionDataKey = "schreissimplefactions:factiondata";
         private readonly ICoreServerAPI api;
         private FactionWorldData factionData = new FactionWorldData();
         private bool factionDataLoaded;
@@ -1269,6 +1269,8 @@ namespace FactionFramework
                 ValidateFactionInvitations(faction, invitationIds);
 
             }
+            if (candidate.Factions.Any(f => names.Contains(f.Id) && !f.Name.Equals(f.Id, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("A faction name cannot match another faction's stable ID.");
             ValidateLifecycleState(candidate);
             ValidateSeparationState(candidate);
             ValidateChildLeaderPolicies(candidate);

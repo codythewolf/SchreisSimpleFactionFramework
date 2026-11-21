@@ -1,24 +1,44 @@
 # Feature status
 
-This is the central scope index for the current development milestone. Detailed guides describe commands and rules; implementation and verification are separate claims. Review decisions and evidence are in [PARCEL_MILESTONE_REVIEW.md](PARCEL_MILESTONE_REVIEW.md).
+This is the central scope index for the current development milestone. Detailed guides describe commands and rules; implementation and verification are separate claims. The latest review is [PROJECT_REVIEW_2026-11-21.md](PROJECT_REVIEW_2026-11-21.md). The earlier parcel baseline and its decisions remain in [PARCEL_MILESTONE_REVIEW.md](PARCEL_MILESTONE_REVIEW.md).
 
 ## Source directories
 
 | Directory | Contents |
 |---|---|
 | `Commands/` | API command registration, the single handler file, and argument parsing. |
+| `Configuration/` | Shared first-run initialization and the seven canonical embedded JSON defaults. |
+| `Documentation/` | Runtime guides, feature status and historical review records. |
 | `Factions/` | Faction configuration, records, membership, ranks, hierarchy, charters and native groups. |
 | `Economy/` | Ledgers and settlement, with `Currency/`, `Transactions/` and `Coffers/` subdirectories. |
 | `Parcels/` | Parcel records, geometry, ownership, protection and land operations. |
 | `Influence/` | SoIs, territory history and parcel governing authority. |
 | `Taxation/` | Membership and parcel billing, collection, reminders and `Notebooks/`. |
 | `Client/Coffers/` | Coffer dialog and layout. |
-| `Shared/` | Common recovery and chat text support. |
+| `Shared/` | Recovery, confirmation previews, billing arithmetic and chat text. |
 | `Properties/` | Assembly attributes. |
 
 `SchreisSimpleFactionsModSystem.cs` remains at the project root as the mod entry point. The test project follows the same system groupings. Its common scenario helpers and failure injection live in `Shared/`. Source moves preserve namespaces and file contents.
 
 Reorganization verification compared SHA-256 hashes for all 250 source files. The complete Release solution built with zero warnings and errors. All 521 existing test cases remained discoverable. `source-reorganization-smoke.trx` passed the command-registration scenario and all three currency-restart stages, 4/4.
+
+## Project review and refactor, 2026-11-21
+
+The project-wide review fixed faction/parcel names shadowing another record's stable ID, consolidated explicit configuration edits through flushed sibling-file replacement, reused one economy snapshot per currency-reference query, routed notebook issuance through shared faction authorization and extended package JSON validation to embedded defaults. Current guides now distinguish implemented features from historical proposals. Existing command names and save schemas are preserved. See [the review report](PROJECT_REVIEW_2026-11-21.md) for changes and follow-up decisions.
+
+All **630 current cases have passing outcomes**. Four non-overlapping complete-suite batches covered 143/160/168/159 cases; 628 passed initially. The two failed fixtures were corrected for asynchronous native ownership recovery and the already agreed uniform SoI fallback. `review-final-corrections.trx` passed 56/56 overlapping checks, including both corrections and all new naming/configuration cases. Coverage was checked against the complete discovered case list. Six cases were added and notebook recovery coverage was extended. The final Release solution build has zero warnings/errors, local Markdown links and whitespace checks pass, and isolated packaging validates/rejects JSON correctly while preserving older archives. The opt-in analyzer pass and remaining performance/release work are documented separately in the report.
+
+Prior configuration work and documentation moves are preserved. No live save/configuration or Git commit was changed. The separately deferred billing restart scenario and real-client/multiplayer beta checks remain open.
+
+## Configuration initialization and boilerplates, 2026-11-20
+
+One shared initializer reads save/recovery evidence before generating missing settings. It runs after save data is available, ahead of feature configuration activation. Existing files are preserved; null/malformed files reject loading, and a missing file with retained mod state requires restoration. New files are staged completely and moved without replacement. Feature validators still control activation. Faction-type failed reloads retain active settings without overwriting operator edits.
+
+Seven reviewed JSON resources under `Configuration/Defaults` are the sole source of generated values. They provide configurable settlement/region/association examples, consumed founding requirements, a working vanilla `gears` currency, enabled item-funded wilderness acquisition/expansion, existing economy choices, and conservative separation/audit settings. Optional recurring fees remain unconfigured. Runtime SoI defaults no longer special-case the name `province`; the example region explicitly configures reach 64. See [the configuration guide](CONFIGURATION.md).
+
+The root runtime manifest was restored from `Documentation/modinfo.json` because the existing build/package pipeline requires `modinfo.json` at the project root. Other documentation remains in the user's new directory. Tests use an explicit independent profile and a shared helper that stages all configuration files for restart fixtures.
+
+Verification covers 66 distinct targeted checks with passing latest outcomes. `configuration-final.trx` passed 26/26: all 25 new configuration cases and existing command registration. New coverage comprises 18 resource/filesystem/rule cases, four fresh-server cases and three actual restart stages. It verifies usable examples, preserved custom files, corrupt/unavailable saved state, retained external evidence, native load/reload rejection, missing catalogue protection on cold start and exact restoration of operator settings/funds followed by withdrawal. `configuration-regression-1.trx` passed 44/44, including representative currency/economy operations and their existing restart workflows. Earlier new-test compilation/fixture errors were corrected; the final reports contain passing coverage for every new case. Final Release solution build has zero warnings/errors and whitespace checks pass. The full suite was not repeated. Dedicated billing-schedule/restart work remains deferred by user request; no live user save/configuration or Git commit was changed.
 
 ## Diplomacy, 2026-11-20
 
@@ -86,9 +106,9 @@ Supported and verified game/API baseline: **Vintage Story 1.22.7**, with the exi
 | Currency | Item catalogue and capture presets, base-unit prices/names, bounded exact selection with overpayment/change fallback, online direct payments and guarded inventory planning. | [Currency](CURRENCY.md); math/formatter/catalogue tests and Atlas currency/payment/founding scenarios and restart stages. Actual Coinage rendering remains unverified. |
 | Economy | Multi-currency personal/faction/server ledgers, stored coin attributes, offline ledger payments, catalogue migrations, disposal policies and linked virtual Coffer blocks. | [Economy](ECONOMY.md); unit tests, Atlas server/packet/failure and actual restart scenarios. User confirmed core Coffer interaction/restart; user confirmed the corrected window. |
 | Parcel records | Inclusive X/Z subplots, connectivity and holes, stable IDs, full-height native protection, saved drafts and confirmed administrator draft discard. | [Foundation](PARCELS.md); geometry, protection, draft and restart scenarios. |
-| Parcel ownership/access | Personal or faction ownership; copied policies; interaction rules by rank, hierarchy, direct affiliation and individual; explicit direct-member management delegation; shared transfers and current Leader access. | [Policies](PARCEL_POLICIES.md), [access](PARCEL_ACCESS_RULES.md); policy, relationship, ownership and restart scenarios. |
+| Parcel ownership/access | Personal or faction ownership; copied policies; interaction rules by rank, hierarchy, direct affiliation, diplomacy and individual; explicit direct-member management delegation; shared transfers and current Leader access. | [Policies](PARCEL_POLICIES.md), [access](PARCEL_ACCESS_RULES.md); policy, relationship, ownership and restart scenarios. |
 | Land lifecycle | Administrator-listed unowned purchases, wilderness acquisition, independent expansion requirements, whole-subplot/parcel release, whole-subplot subdivision and same-owner assembly. | [Purchases](PARCEL_PURCHASES.md), [wilderness](PARCEL_WILDERNESS.md), [boundaries](PARCEL_BOUNDARIES.md), [subdivision](PARCEL_SUBDIVISION.md), [assembly](PARCEL_ASSEMBLY.md); workflow and restart scenarios. |
-| Gifts and sales | Recipient-approved gifts; player/faction sales; offline seller ledger proceeds; legacy whole-credit inventory collection; explicit ledger-funded parcel payments; retained transaction audit. Direct `/currency pay` remains online-only. | [Gifts](PARCEL_GIFTS.md), [sales/ledger](PARCEL_SALES_LEDGER.md); gift, sale, ledger privacy/recovery and restart scenarios. |
+| Gifts and sales | Recipient-approved gifts; player/faction sales; offline seller ledger proceeds; explicit ledger-funded parcel payments; retained transaction audit. Direct `/currency pay` remains online-only. | [Gifts](PARCEL_GIFTS.md), [sales/ledger](PARCEL_SALES_LEDGER.md); gift, sale, ledger privacy/recovery and restart scenarios. |
 | Reference documents | Multiple parchment copies, current/outdated/deleted status, shared `@held` lookup across parcel-reference arguments and no ownership from possession. | [Documents](PARCEL_DOCUMENTS.md); document/workflow and restart scenarios. |
 | SoI foundation | Stable faction-owned square records, owned-count scaling, membership preflight, grants, marker/support validation, preview/confirmation, explicit permissions, multi-currency payments, age migration and confirmed dissolution cleanup. | [Foundation guide](SOI_FOUNDATION.md); unit/Atlas, fault and actual restart scenarios. |
 | SoI maintenance | Effective full-member capacity, continuous UTC grace, event/login notices, newest-founded forced disabling, selected reactivation, inspection, verified shortage history and schema-1 component upgrade. | [Maintenance guide](SOI_MAINTENANCE.md); unit/Atlas, known/uncertain write faults and actual restart cases. |
@@ -107,7 +127,7 @@ Global parcel maintenance verification: **55/55** combined maintenance, parcel-t
 
 Membership taxation verification: all **51 distinct tax checks** have passing outcomes across `membership-tax-regression.trx` and `membership-tax-restart-verified.trx`. The combined run passed 49 checks, including the three new membership scenarios. Its two parcel-tax restart stages passed on rerun after the fixture path was anchored to the test assembly. The membership scenarios cover rank snapshots, Initiate exclusion, combined reminders, membership-first collection, manual payment, departure, combined log and notebook scope, and dissolution with held funds. Membership register reload is covered. The two-stage world-restart scenario exercises parcel-tax payment recovery.
 
-Temporary functional defaults are in use. Final boilerplate, balancing and the shared configuration initializer remain deferred to housekeeping.
+The shared initializer and functional JSON boilerplates are implemented; see [CONFIGURATION.md](CONFIGURATION.md). Final gameplay balancing remains separate. Dedicated billing-schedule/restart verification remains deferred by user request.
 
 - Coffer crafting and final artwork, penalties and interest remain deferred. Automatic tax and upkeep collection uses only the liable owner's ledger, with no negative balances or partial collection.
 - Diplomacy/ally/enemy conditions are implemented; secession fines and annexation remain future features. Existing hierarchy and direct affiliations are implemented.

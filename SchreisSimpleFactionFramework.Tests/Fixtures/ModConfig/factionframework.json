@@ -22,7 +22,10 @@
       "ChildFoundingApprovalLifetimeMinutes": 60,
       "ParentAdmissionApprovalLifetimeMinutes": 60,
       "LeadershipNominationLifetimeMinutes": 60,
-      "AffiliationApprovalLifetimeMinutes": 60
+      "AffiliationApprovalLifetimeMinutes": 60,
+      "Influence": {
+        "Reach": 32
+      }
     },
     "province": {
       "Category": 0,
@@ -43,7 +46,10 @@
       "ChildFoundingApprovalLifetimeMinutes": 60,
       "ParentAdmissionApprovalLifetimeMinutes": 60,
       "LeadershipNominationLifetimeMinutes": 60,
-      "AffiliationApprovalLifetimeMinutes": 60
+      "AffiliationApprovalLifetimeMinutes": 60,
+      "Influence": {
+        "Reach": 64
+      }
     }
   },
   "CharterTags": {

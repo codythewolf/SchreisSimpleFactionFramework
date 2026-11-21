@@ -8,7 +8,7 @@ namespace FactionFramework
     public sealed class FactionTypeService
     {
         public event Action? Changed;
-        private const string ConfigFileName = "factionframework.json";
+        private const string ConfigFileName = ConfigurationDefaults.Factions;
         private readonly ICoreServerAPI api;
         private readonly FactionRequirementService requirements;
         private FactionConfig config = new FactionConfig();
@@ -152,39 +152,8 @@ namespace FactionFramework
         {
             try
             {
-                FactionConfig loaded =
-                    api.LoadModConfig<FactionConfig>(ConfigFileName);
-
-                if (loaded == null)
-                {
-                    if (System.IO.File.Exists(System.IO.Path.Combine(Vintagestory.API.Config.GamePaths.ModConfig, ConfigFileName)))
-                        throw new Exception("Existing faction configuration did not contain an object. It was preserved.");
-                    // During a reload, a missing file probably means it was
-                    // moved or renamed. Keep the current settings in memory.
-                    if (configLoaded)
-                    {
-                        throw new Exception(
-                            $"Could not find {ConfigFileName}."
-                        );
-                    }
-
-                    // First run: create an example configuration.
-                    loaded = new FactionConfig { SchemaVersion = 2 };
-
-                    loaded.Types.Add("town", new FactionTypeDefinition
-                    {
-                        DisplayName = "Town",
-                        Enabled = true,
-                        MaxMembers = 20
-                    });
-
-                    ValidateConfiguration(loaded);
-                    api.StoreModConfig(loaded, ConfigFileName);
-                }
-                else
-                {
-                    ValidateConfiguration(loaded);
-                }
+                FactionConfig loaded = ConfigurationInitialization.Read<FactionConfig>(api, ConfigFileName, allowInitialize: !configLoaded);
+                ValidateConfiguration(loaded);
 
                 ValidateWorldConfiguration?.Invoke(loaded);
 
@@ -272,7 +241,7 @@ namespace FactionFramework
             }
         }
 
-        private static void ValidateConfiguration(FactionConfig candidate)
+        internal static void ValidateConfiguration(FactionConfig candidate)
         {
             if (candidate.SchemaVersion != 2)
                 throw new Exception("Unsupported faction configuration version. Migration is not supported; the file was preserved. Create a new version-2 configuration for a new world.");
@@ -445,40 +414,9 @@ namespace FactionFramework
                 );
             }
 
-            if (!configLoaded)
-            {
-                return FactionOperationResult.Error(
-                    "Reload failed. No valid configuration is loaded, "
-                    + "so the file could not be restored. "
-                    + "Check the server log for details."
-                );
-            }
-
-            try
-            {
-                // Load preserves the active configuration
-                // when the replacement file fails validation.
-                api.StoreModConfig(config, ConfigFileName);
-
-                return FactionOperationResult.Error(
-                    "Reload failed. The previous configuration is still active "
-                    + "and has been written back to the config file. "
-                    + "Check the server log for the original error."
-                );
-            }
-            catch (Exception exception)
-            {
-                api.Logger.Error(
-                    "[FactionFramework] Could not restore the config file: "
-                    + exception.Message
-                );
-
-                return FactionOperationResult.Error(
-                    "Reload failed. The previous configuration is still active, "
-                    + "but the config file could not be restored. "
-                    + "Check the server log for details."
-                );
-            }
+            return FactionOperationResult.Error(configLoaded
+                ? "Reload failed. The previous configuration is still active; the edited or missing file was not replaced. Check the server log and correct or restore the file."
+                : "Reload failed. No valid configuration is loaded; correct or restore the file and retry. Check the server log for details.");
         }
 
         public FactionOperationResult CreateType(string id)
@@ -723,7 +661,7 @@ namespace FactionFramework
 
             try
             {
-                api.StoreModConfig(candidate, ConfigFileName);
+                ConfigurationInitialization.Store(api, candidate, ConfigFileName);
             }
             catch (Exception exception)
             {

@@ -4,6 +4,10 @@ This project runs the faction mod inside an isolated, headless Vintage Story ser
 
 Source files are grouped under Commands, Factions, Economy, Parcels, Influence, Taxation, Client and Shared. Assembly attributes live in Properties. Shared contains the common scenario helpers and fault injectors. Fixtures and Run-AtlasTests.ps1 remain at their existing project locations.
 
+## Project review, 2026-11-21
+
+All 630 current cases have passing outcomes across `review-final-batch-1.trx` through `review-final-batch-4.trx` plus `review-final-corrections.trx` (56/56 overlapping follow-up checks). The complete batches initially passed 628 cases; two fixtures were corrected for native ownership-recovery timing and the removed province-specific fallback. Each class, including all restart stages, remained in one batch with its own test output/seed directories. Coverage was checked against discovery for gaps/overlap. Six new cases cover atomic configuration publication and stable-ID/name collisions; notebook recovery coverage was extended. See the production [review report](../SchreisSimpleFactionFramework/Documentation/PROJECT_REVIEW_2026-11-21.md) for scope and limits.
+
 ## Visual Studio
 
 1. Open or reload `SchreisSimpleFactionFramework.sln` or `.slnx` from the parent directory. Accept the reload if Visual Studio notices external solution changes.
@@ -61,7 +65,7 @@ Each scenario uses a fresh world. xUnit parallelization is disabled because Atla
 
 Run the entire `SeparationRestartScenarios` class in order: its two stages verify an originating tag's original expiry, derived child inheritance, friendly approval and native groups across a real server restart. It uses isolated restart seeds. `OwnershipMembershipTests` checks sibling ownership, required ancestor memberships, ordinary sibling rejection, independent-tree rejection and absolute tag expiry boundaries. The governance expiry scenario also checks friendly separation approval against the real clock.
 
-See the production `FACTION-SEPARATION.md` for command syntax and the agreed gameplay rules. Fines and diplomatic relationships are deferred.
+See the production `FACTION-SEPARATION.md` for command syntax and the agreed gameplay rules. Fines remain deferred. Diplomacy and its optional secession/hosting hostility consequences are implemented; see the production Documentation/FACTION-DIPLOMACY.md.
 
 Verified on 2026-10-19: `TestResults/atlas-membership-regression.trx` passed 84/84 cases. After final review changes, `TestResults/atlas-membership-final.trx` passed 15/15 focused cases, including the added migration, expiry, ownership-departure and dissolution checks. Together the reports cover all 87 distinct current tests. The final production build completed without warnings or errors.
 
@@ -390,3 +394,15 @@ The new selection contains 20 cases: nine pure rule/validation cases, seven fres
 Coverage includes mutual alliance/peace consent, unilateral hostility/alliance withdrawal, root-only authority, mandatory inheritance across both settlement trees, affiliation independence, expiry and leadership invalidation, hostility-preserving parent admission, secession exemptions, root hosting approval/revocation and atomic rejected saves. Territory scenarios check alliance eligibility, stale acquisition confirmation, ordinary-grant rejection after hostility, root-only enemy exceptions, and live native parcel grants after diplomacy changes. Corruption checks preserve world bytes when a marked diplomacy register is missing. Relationship history retains creation and ending reasons separately.
 
 The existing affiliation leadership-change scenario now waits for native ownership recovery before checking the subsequent approval rejection. Command-registration coverage includes diplomacy. Final report names and distinct latest outcomes are recorded in the production FEATURE_STATUS.md. Real graphical-client interaction and broader multiplayer beta checks remain deferred.
+
+## Configuration initialization and starter profiles
+
+Production defaults are the seven embedded JSON files under `Configuration/Defaults`. The ordinary `Fixtures/ModConfig` folder now explicitly defines the older isolated test profile, including an empty currency catalogue and disabled land fees. `FixtureConfiguration.CopyDefaults` stages all of those files for the first stage of restart fixtures; later stages preserve their live world settings.
+
+```powershell
+./Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~ConfigurationRulesTests|FullyQualifiedName~ConfigurationScenarios|FullyQualifiedName~ConfigurationRestartScenarios'
+```
+
+The selection contains 25 new cases: 18 resource/filesystem/preservation rule cases, four fresh-server scenarios, and three ordered configuration restart stages. The first-run class intentionally has no ModConfig fixture and checks example founding, the vanilla gear currency, ledger deposits and item-funded parcel acquisition. The partial-profile class checks operator-defined type/currency names and exact file preservation. Missing/invalid settings and retained evidence reject replacement. The restart class saves custom settings and funds, boots with its currency file intentionally absent, then restores that exact file and restarts to verify settings, balances and withdrawals.
+
+Run all of `ConfigurationRestartScenarios` together. Its middle stage deliberately retains an expected unavailable-catalogue startup diagnostic; it is a preservation test. The deferred billing scheduling/restart work is not part of this selection. Report results are recorded in the production Documentation/FEATURE_STATUS.md.

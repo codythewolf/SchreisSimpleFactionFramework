@@ -244,8 +244,9 @@ namespace FactionFramework
                 case "name":
                     value = Regex.Replace(value.Trim(), @" +", " ");
                     if (!Regex.IsMatch(value, @"\A[\p{L}\p{N}][\p{L}\p{N} '\-]{2,47}\z")
-                        || candidate.Factions.Any(f => f.Id != target.Id && f.Name.Equals(value, StringComparison.OrdinalIgnoreCase)))
-                        return FactionOperationResult.Error("Choose a unique faction name, 3–48 letters/numbers, spaces, apostrophes or hyphens.");
+                        || candidate.Factions.Any(f => f.Id != target.Id && (f.Name.Equals(value, StringComparison.OrdinalIgnoreCase)
+                            || f.Id.Equals(value, StringComparison.OrdinalIgnoreCase))))
+                        return FactionOperationResult.Error("Choose a unique faction name, 3–48 letters/numbers, spaces, apostrophes or hyphens; it cannot match another faction's stable ID.");
                     changed.Name = value; break;
                 case "description": changed.Description = value.Equals("none", StringComparison.OrdinalIgnoreCase) ? "" : value; break;
                 case "chartertitle": changed.CharterTitle = value.Equals("default", StringComparison.OrdinalIgnoreCase) ? null : value; break;

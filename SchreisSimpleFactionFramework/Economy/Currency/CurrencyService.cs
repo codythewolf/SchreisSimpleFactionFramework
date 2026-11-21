@@ -31,15 +31,7 @@ public sealed class CurrencyService
     {
         try
         {
-            var candidate = api.LoadModConfig<CurrencyCatalogue>(ConfigName);
-            if (candidate == null)
-            {
-                if (File.Exists(Path.Combine(Vintagestory.API.Config.GamePaths.ModConfig, ConfigName)))
-                    throw new InvalidOperationException("Existing currency file is empty or invalid; it was preserved.");
-                if (IsLoaded) throw new InvalidOperationException("Currency file is missing; active configuration retained.");
-                candidate = new CurrencyCatalogue { SchemaVersion = 2 };
-                api.StoreModConfig(candidate, ConfigName);
-            }
+            var candidate = ConfigurationInitialization.Read<CurrencyCatalogue>(api, ConfigName, allowInitialize: !IsLoaded);
             Validate(candidate);
             bool upgraded = candidate.SchemaVersion == 1 && (IsLoaded || CommitCatalogue == null);
             if (upgraded) { BackupLegacyCatalogue(); candidate = CurrencyCatalogueMigration.NumericIds(candidate); }
@@ -48,10 +40,10 @@ public sealed class CurrencyService
             bool persisted = false;
             if (CommitCatalogue != null)
             {
-                var migration = CommitCatalogue(Snapshot(), candidate, () => { api.StoreModConfig(candidate, ConfigName); persisted = true; });
+                var migration = CommitCatalogue(Snapshot(), candidate, () => { ConfigurationInitialization.Store(api, candidate, ConfigName); persisted = true; });
                 if (!migration.Succeeded) return migration;
             }
-            if (upgraded && !persisted) api.StoreModConfig(candidate, ConfigName);
+            if (upgraded && !persisted) ConfigurationInitialization.Store(api, candidate, ConfigName);
             catalogue = candidate; IsLoaded = true;
             return FactionOperationResult.Success("Currency catalogue loaded.");
         }
@@ -67,10 +59,10 @@ public sealed class CurrencyService
             CurrencyCatalogueMigration.ValidateTransition(Snapshot(), candidate);
             if (CommitCatalogue != null)
             {
-                var migration = CommitCatalogue(Snapshot(), candidate, () => api.StoreModConfig(candidate, ConfigName));
+                var migration = CommitCatalogue(Snapshot(), candidate, () => ConfigurationInitialization.Store(api, candidate, ConfigName));
                 if (!migration.Succeeded) return migration;
             }
-            else api.StoreModConfig(candidate, ConfigName);
+            else ConfigurationInitialization.Store(api, candidate, ConfigName);
             catalogue = candidate;
             return FactionOperationResult.Success("Currency catalogue saved.");
         }
