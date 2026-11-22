@@ -14,6 +14,7 @@ namespace FactionFramework
         internal const string FactionDataKey = "schreissimplefactions:factiondata";
         private readonly ICoreServerAPI api;
         private FactionWorldData factionData = new FactionWorldData();
+        private WorldRegisterSnapshot? publishedWorld;
         private bool factionDataLoaded;
         private readonly HashSet<string> pendingCreationFailureTests =
             new HashSet<string>(StringComparer.Ordinal);
@@ -78,6 +79,8 @@ namespace FactionFramework
         //Core Services
         public void Load()
         {
+            InvalidateEconomyReads();
+            publishedWorld = null;
             factionDataLoaded = false;
             persistenceFault = null;
             LoadError = null;
@@ -172,12 +175,15 @@ namespace FactionFramework
                     loaded.Territory.Capture(new TerritorySourceState(), TerritorySourceState.Capture(loaded, types), api.World.Calendar.TotalDays);
                 }
                 ValidateFactionData(loaded);
+                WorldRegisterSnapshot? loadedSnapshot = stored == null ? null : new(stored);
                 if (migrated || influenceMigrated)
                 {
                     string backupKey = FactionDataKey + (migrated ? ":backup-v" + originalVersion : ":backup-influence-v1");
                     if (api.WorldManager.SaveGame.GetData(backupKey) == null)
                         api.WorldManager.SaveGame.StoreData(backupKey, stored);
-                    WorldRegisterCommit.Store(api, FactionDataKey, JsonSerializer.SerializeToUtf8Bytes(loaded), stored!);
+                    byte[] migratedBytes = JsonSerializer.SerializeToUtf8Bytes(loaded);
+                    loadedSnapshot = new(migratedBytes);
+                    WorldRegisterCommit.Store(api, FactionDataKey, migratedBytes, stored!);
                     string oldAction = auditAction;
                     auditAction = "faction schema migration from v" + originalVersion;
                     try { if (legacy != null) WriteAudit(legacy, loaded); if (influenceMigrated) api.Logger.Notification("[FactionFramework] Migrated SoI maintenance register to version 2; original bytes backed up."); }
@@ -185,6 +191,7 @@ namespace FactionFramework
                 }
 
                 factionData = loaded;
+                publishedWorld = loadedSnapshot;
                 factionDataLoaded = true;
 
                 string action = stored == null
@@ -286,7 +293,8 @@ namespace FactionFramework
                 }
             }
             var previousData = factionData.Copy();
-            var previousBytes = JsonSerializer.SerializeToUtf8Bytes(previousData);
+            var previousBytes = publishedWorld?.CopyBytes() ?? JsonSerializer.SerializeToUtf8Bytes(previousData);
+            WorldRegisterSnapshot publication;
             try
             {
                 admissionCheck = CheckAdmissionChanges(candidate, mutinyAdmissions);
@@ -305,12 +313,14 @@ namespace FactionFramework
                 TerritoryGate.CheckSource(beforeTerritory.Fingerprint() != nextTerritory.Fingerprint() || JsonSerializer.Serialize(previousData.Factions) != JsonSerializer.Serialize(candidate.Factions)
                     || JsonSerializer.Serialize(previousData.Diplomacy) != JsonSerializer.Serialize(candidate.Diplomacy));
                 candidate.Territory.Capture(beforeTerritory, nextTerritory, effectiveDay ?? api.World.Calendar.TotalDays, auditActor?.PlayerUID ?? "system", auditAction);
+                TransactionArchiveStore.StampFinalization(previousData.Economy, candidate.Economy, DateTimeOffset.UtcNow);
                 ValidateFactionData(candidate);
                 var external = CheckExternalChanges?.Invoke(candidate);
                 if (external != null && !external.Succeeded) return external;
 
-                string json = JsonSerializer.Serialize(candidate);
-                byte[] bytes = Encoding.UTF8.GetBytes(json);
+                byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(candidate);
+                // Allocate the private restoration copy before StoreData can accept the write.
+                publication = new(bytes);
 
                 registerWriteInProgress = true;
                 try { WorldRegisterCommit.Store(api, FactionDataKey, bytes, previousBytes); }
@@ -326,6 +336,7 @@ namespace FactionFramework
                 factionData = previousData;
                 if (RecoveryRequiredException.Contains(exception))
                 {
+                    publishedWorld = null;
                     persistenceFault = LoadError = exception.Message;
                     api.Logger.Error("[FactionFramework] Faction register outcome requires review: " + exception);
                     return FactionOperationResult.RecoveryRequired("Faction register outcome requires administrator review. " + exception.Message);
@@ -340,7 +351,9 @@ namespace FactionFramework
             }
 
             var previous = previousData;
+            publishedWorld = publication;
             factionData = candidate;
+            InvalidateEconomyReads();
             WriteAudit(previous, candidate);
             // Faction data has committed. Projection failures must not report a failed faction mutation.
             if (Changed != null)

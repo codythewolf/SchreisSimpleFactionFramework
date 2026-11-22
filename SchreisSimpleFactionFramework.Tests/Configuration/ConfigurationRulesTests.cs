@@ -104,6 +104,7 @@ public sealed class ConfigurationRulesTests
     [Theory]
     [InlineData("FactionFrameworkCurrency", "pending.json")]
     [InlineData("FactionFrameworkAudit", "audit-retained.jsonl")]
+    [InlineData("FactionFrameworkEconomyArchives", "retained.json")]
     public void RetainedEvidenceFromAnotherWorldBlocksDefaults(string directory, string filename)
     {
         using var fixture = new ConfigurationTestDirectory(); var path = Path.Combine(fixture.Root, directory, "another-world"); Directory.CreateDirectory(path);

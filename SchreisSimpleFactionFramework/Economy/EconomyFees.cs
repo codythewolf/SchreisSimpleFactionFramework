@@ -41,7 +41,7 @@ public sealed partial class EconomyService
 
     internal FactionOperationResult? RecordedFee(string id, string actor, string kind, string? reference = null, string? factionId = null)
     {
-        var entry = Data().Transactions.SingleOrDefault(t => t.Id == id && t.Actor == actor && t.Fee?.Kind == kind
+        var entry = Data().TransactionEvidence.SingleOrDefault(t => t.Id == id && t.Actor == actor && t.Fee?.Kind == kind
             && (reference == null || t.Fee.ReferenceId == reference) && (factionId == null || t.Fee.FactionId == factionId));
         return entry?.State switch
         {

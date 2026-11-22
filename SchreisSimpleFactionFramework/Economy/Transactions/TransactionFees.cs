@@ -10,7 +10,7 @@ internal sealed partial class TransactionService
     internal void OpenFee(EconomyWorldData next, string id, string actor, ConditionalFee fee, string reason)
     {
         var previous = factions.EconomySnapshot();
-        if (previous.Revision != next.Revision || previous.Transactions.Any(t => t.Id == id))
+        if (previous.Revision != next.Revision || previous.TransactionEvidence.Any(t => t.Id == id))
             throw new InvalidOperationException("Fee request changed or was already recorded.");
         var entry = new EconomyTransaction
         {

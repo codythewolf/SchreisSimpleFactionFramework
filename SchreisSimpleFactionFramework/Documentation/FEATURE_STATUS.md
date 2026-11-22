@@ -2,6 +2,66 @@
 
 This is the central scope index for the current development milestone. Detailed guides describe commands and rules; implementation and verification are separate claims. The latest review is [PROJECT_REVIEW_2026-11-21.md](PROJECT_REVIEW_2026-11-21.md). The earlier parcel baseline and its decisions remain in [PARCEL_MILESTONE_REVIEW.md](PARCEL_MILESTONE_REVIEW.md).
 
+## Economy save preparation and full regression, 2026-11-21
+
+Known register failures now restore an isolated copy of the last validated loaded or successfully published native payload. Exact loaded bytes are retained, candidates are promoted only after success, and uncertain outcomes/failed loads clear the snapshot. Both 64 MiB economy size checks remain, using counted UTF-8 serialization without full output arrays. Six detached copies, five validations and both pending/posted publications remain; save format, commands and configuration are unchanged.
+
+All **711/711 ordinary cases passed**, including nine new cases, across four isolated batches with no missing/overlapping cases or fixture corrections. Both profiling cases passed six scales, eighteen captures and separate cold-data reconstruction checks. Near-limit controls improve about 13–16% live and 6–18% archived, with allocation reductions of 15.2%/9.8%. Retaining one additional world payload costs about 58.15 MiB live / 35.89 MiB archived in the largest fixtures. Cold in-process load/initialization medians are about 1.72/1.79 s; these are not fresh-engine or cold-disk measurements. See [the report](ECONOMY_SAVE_PREPARATION_2026-11-21.md) and [matched comparisons](Profiling/2026-11-21-save-preparation.json).
+
+The final normal Release build has zero warnings/errors; discovery is 711 with profiling excluded. Restored production/test binary hashes match the full-suite binaries. Large-history payments still take seconds, and existing human/beta and combined billing-restart deferrals remain. No commit was made.
+
+## Archive proof-checksum reuse, 2026-11-21
+
+Verified archive receipts now share a private immutable witness across detached copies. Reuse compares every persisted proof field against the detached expected payload; changed or deserialized receipts take the full checksum path. Every structural/contextual validation remains. Save format, commands and transaction boundaries are unchanged.
+
+All 140 selected regressions passed, including six new cases and four actual restart workflows. Both profiling cases passed six scales and eighteen captures, with no warmed receipt checksum recalculations and all five validation passes retained. Near-limit archived controls improve from 3.03–3.09 s to 1.82–2.21 s, with per-payment allocation falling about 26%. The separate 35,690-receipt probe observes 22.57 MiB additional retained managed memory. Smaller timing results are mixed; live history has no consistent gain. See [the report](ECONOMY_ARCHIVE_PROOF_REUSE_2026-11-21.md) and [matched comparisons](Profiling/2026-11-21-archive-proof-reuse.json).
+
+The final normal Release build has zero warnings/errors. Ordinary discovery is 702 cases, with profiling excluded. The full ordinary suite was not repeated; no commit was made. Detached copies and world serialization remain major costs.
+
+## Explicit full-economy copies, 2026-11-21
+
+Whole-economy snapshots now use explicit detached copies of persisted fields rather than JSON round trips. Nested collections/records, IDs, coin templates, proof hashes, null shapes, transient reset and relevant serialization normalization/failure behavior are preserved. No format, command, validation or transaction boundary changes. A complete reflection-populated graph is compared against the legacy JSON path and checked for mutable aliases.
+
+All 134 affected regression cases passed, including nine new cases and four actual restart workflows; both final profiling cases passed six scales and eighteen captures. Six copy calls remain with zero full-economy JSON serialization/deserialization stages. Near-limit live controls improve from 5.59–5.64 s to 2.27–2.28 s, archived from 4.90–4.93 s to 3.03–3.09 s; allocation falls around 61%/46%. Stored sizes/counts match the baseline. Receipt validation is now the largest measured archived cost; its reuse remains a separate design decision. See [the report](ECONOMY_EXPLICIT_COPIES_2026-11-21.md) and [structured comparisons](Profiling/2026-11-21-economy-deep-copies.json).
+
+The final normal Release build has zero warnings/errors. Ordinary discovery is 696 cases, with profiling excluded. The full ordinary suite was not repeated; no commit was made.
+
+## Scoped registry reads and UTF-8 publication, 2026-11-21
+
+Payment replay checks now use immutable summaries/current published revision, territorial-only consumers copy only the outbox, and final world candidates serialize directly to UTF-8. Size guards, validation, rollback evidence, pending/posted publications, schema and commands are preserved. Normal payments record six economy copies and two snapshots instead of nine/three; five validations and two publications remain.
+
+All 123 selected cases have passing latest outcomes, including eight new cases and four actual restart workflows. One old native fault fixture failed to inject its intended write failure; it now uses the existing call-site helper with explicit fault assertions, and its corrected case plus three neighboring checks passed 4/4. Both final profiling cases passed all six scales and eighteen captures. Near-limit latency improves another 24–25% live and 22–25% archived, with allocation reductions around 32%/28%. Serialized economy sizes/counts match the previous baseline; writes still take seconds at large history sizes. See [the report](ECONOMY_SCOPED_READS_ENCODING_2026-11-21.md) and [structured comparison](Profiling/2026-11-21-registry-read-encoding.json).
+
+The final normal Release build has zero warnings/errors. Discovery is 687 ordinary cases, with profiling excluded. The full ordinary suite was not repeated; no commit was made.
+
+## Economy write preparation, 2026-11-21
+
+Economy candidates now copy the supplied replacement directly, avoiding an immediately discarded old-economy clone. Ledger reservation/inventory recovery and posted/held-tax completion checks use current scoped reads without whole-journal copies. Draft isolation, guard behavior, proof validation, pending/posted publications and world-save authority are preserved. No command or schema changed.
+
+All 85 selected regressions passed, including twenty new cases and three genuine server-restart workflows. Both repeated profiling cases also passed across six history/state combinations and eighteen captures. Each payment now records nine economy copies rather than thirteen, and three snapshots rather than five; five validations and two publications remain. Near-limit control medians improve approximately 19–20% live and 22–25% archived, with allocation reductions around 24% and 23%. Writes still take seconds at large history sizes. See [the implementation/comparison report](ECONOMY_WRITE_PREPARATION_2026-11-21.md) and [structured comparisons](Profiling/2026-11-21-payment-write-refactor.json).
+
+The final normal Release build has zero warnings/errors. Ordinary discovery is 679 cases, with profiling excluded. The entire ordinary suite was not repeated, and no commit was made.
+
+## Payment write-stage profiling, 2026-11-21
+
+Both final opt-in Atlas cases passed across live/archived histories at 1,000, 10,000 and 35,690 transfers, with eighteen instrumented captures and conservation/revision checks throughout. Near the limit, copy JSON serialization/deserialization accounts for about 83% of instrumented live-history payment time and 75% archived; archived receipt validation adds approximately 14–15%. Every capture records thirteen full economy copies, five validations and two publications. Native `StoreData` submission is small; it does not measure physical disk saving.
+
+No production optimization, gameplay rule or persistent format changed. The proposed first refactor removes immediately discarded candidate economy copies and scopes ledger recovery reads while preserving existing commit/recovery boundaries. Remaining explicit-copy, territorial-read and immutable-proof validation options need review. See [the attribution report](PAYMENT_WRITE_STAGES_2026-11-21.md) and [structured captures](Profiling/2026-11-21-payment-stages.json). Normal Release discovery remains 659 cases with profiling excluded; the opt-in total is now 37, including the one-size pilot. The final normal build has zero warnings/errors.
+
+## Registry benchmark, 2026-11-21
+
+All twenty current registry stress cases have passing outcomes, with `Completed=true` case reports. They cover the nine agreed layout/currency combinations at 24/16 online players, live/archived/mixed history, 10,000 and near-limit history, nine isolated billing comparisons and ten retention waves. Three initial billing fixtures were replaced because restoring mod data did not rewind the native calendar. The final Release build is clean and normal discovery remains 659 cases, excluding all 34 opt-in profiling cases.
+
+The largest matched 24-player case reduced live economy JSON from approximately 58.0 MiB to 35.7 MiB, while payment median fell from 10.12 s to 8.55 s and per-payment allocation remained approximately 3.23 GiB. Default archive passes near the limit took about 4.8–5.1 seconds. Ten thousand retained receipts alone produced a 2.58 s payment median. Scoped reads/Coffer refreshes remained fast; full-register write/validation, receipt growth and synchronous billing are the next review targets. No gameplay refactor/default change was made. See [the report](REGISTRY_BENCHMARK_2026-11-21.md) and [structured comparisons](Profiling/2026-11-21-registry.json).
+
+## Economy history archival, 2026-11-21
+
+Finalized transaction detail can be consolidated into immutable, world-scoped JSON batches. The server flushes, publishes and reads back each batch before replacing its full live records with compact operational receipts and a native-save checkpoint. Balances, attributed holdings and unresolved/recovery work remain authoritative in world data. Retained receipts preserve duplicate protection, fee/sale outcomes and tax settlement proof; audit commands resolve full detail on demand.
+
+Settings default to 30 real days after finalization and batches of 256 records. Automatic sweeps drain a backlog one batch per minute, then wait 24 real hours. Administrator `/ledger archive info|preview|run` provides inspection and explicit batching. Archive files must accompany world backups for complete historical audit. Compact receipts still grow; current-state copying, synchronous saves and billing remain performance limitations. See [the operational guide](ECONOMY_HISTORY_ARCHIVE.md) and [implementation verification](ECONOMY_HISTORY_ARCHIVE_2026-11-21.md).
+
+All 121 selected current cases have passing outcomes, including 22 new cases and an actual server restart with nonempty archive files. The normal Release build has zero warnings/errors; discovery contains 659 cases. The focused 1,000-transfer fixture reduced live JSON by 38.67%, from 1.71 MB to 1.05 MB. This targeted verification does not repeat the full suite or the previous fourteen profiling workloads.
+
 ## Source directories
 
 | Directory | Contents |
@@ -22,11 +82,23 @@ This is the central scope index for the current development milestone. Detailed 
 
 Reorganization verification compared SHA-256 hashes for all 250 source files. The complete Release solution built with zero warnings and errors. All 521 existing test cases remained discoverable. `source-reorganization-smoke.trx` passed the command-registration scenario and all three currency-restart stages, 4/4.
 
+## Scoped economy reads, 2026-11-21
+
+The first performance refactor preserves native world-save storage and financial commit/recovery semantics. Indexed read contexts provide detached ledger records and immutable currency holdings, with cache invalidation on publication/load. Coffers share a context while rechecking live authority and rejecting stale holdings clicks. Catalogue fingerprints are cached against detached published configuration. The 250 ms safety listener and synchronous notifications remain.
+
+All fourteen profiling cases passed again. Targeted correctness/profiling runs passed 72 executions covering 66 distinct cases, including six new regressions. The final normal Release solution builds with zero warnings/errors; ordinary discovery has 637 cases and excludes stress scenarios. See [the implementation and comparison report](SCOPED_ECONOMY_READS_2026-11-21.md). Large write candidates, synchronous billing and coordinated world-save segmentation remain follow-up work; no external economy database was introduced.
+
+## Stress profiling, 2026-11-21
+
+All fourteen opt-in profiling cases passed across the agreed nine workload combinations and focused history, geometry, mixed-currency and billing sweeps. Eight parcel-protection scenarios also passed. A null native-claim lookup discovered during the Coffer pilot was corrected and covered by a new regression. The final Release solution builds with zero warnings/errors; ordinary discovery contains 631 cases and excludes stress cases. The earlier full regression suite was not repeated for profiling.
+
+The measurements identify full-register copying, frequent Coffer refreshes, retained journal growth and synchronous billing as the next performance discussion. No performance refactor or shipped default change was made. See [the profiling report](PERFORMANCE_PROFILING_2026-11-21.md) and [repeatable workload guide](PERFORMANCE_PROFILING.md). Existing human/client and combined billing-restart deferrals remain open.
+
 ## Project review and refactor, 2026-11-21
 
 The project-wide review fixed faction/parcel names shadowing another record's stable ID, consolidated explicit configuration edits through flushed sibling-file replacement, reused one economy snapshot per currency-reference query, routed notebook issuance through shared faction authorization and extended package JSON validation to embedded defaults. Current guides now distinguish implemented features from historical proposals. Existing command names and save schemas are preserved. See [the review report](PROJECT_REVIEW_2026-11-21.md) for changes and follow-up decisions.
 
-All **630 current cases have passing outcomes**. Four non-overlapping complete-suite batches covered 143/160/168/159 cases; 628 passed initially. The two failed fixtures were corrected for asynchronous native ownership recovery and the already agreed uniform SoI fallback. `review-final-corrections.trx` passed 56/56 overlapping checks, including both corrections and all new naming/configuration cases. Coverage was checked against the complete discovered case list. Six cases were added and notebook recovery coverage was extended. The final Release solution build has zero warnings/errors, local Markdown links and whitespace checks pass, and isolated packaging validates/rejects JSON correctly while preserving older archives. The opt-in analyzer pass and remaining performance/release work are documented separately in the report.
+All **630 cases present at that review have passing outcomes**. Four non-overlapping complete-suite batches covered 143/160/168/159 cases; 628 passed initially. The two failed fixtures were corrected for asynchronous native ownership recovery and the already agreed uniform SoI fallback. `review-final-corrections.trx` passed 56/56 overlapping checks, including both corrections and all new naming/configuration cases. Coverage was checked against the complete discovered case list. Six cases were added and notebook recovery coverage was extended. The final Release solution build has zero warnings/errors, local Markdown links and whitespace checks pass, and isolated packaging validates/rejects JSON correctly while preserving older archives. The opt-in analyzer pass and remaining performance/release work are documented separately in the report.
 
 Prior configuration work and documentation moves are preserved. No live save/configuration or Git commit was changed. The separately deferred billing restart scenario and real-client/multiplayer beta checks remain open.
 

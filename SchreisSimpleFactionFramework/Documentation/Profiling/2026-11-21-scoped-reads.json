@@ -1,0 +1,3045 @@
+{
+  "SchemaVersion": 1,
+  "Baseline": "2026-11-21-summary.json",
+  "Build": "Release",
+  "Storage": "Existing native world-save format",
+  "Runtime": ".NET 10.0.14",
+  "Cases": [
+    {
+      "Report": "layout-1-currency-1.json",
+      "Completed": true,
+      "Layout": 1,
+      "CurrencyProfile": 1,
+      "Focus": null,
+      "Factions": 43,
+      "Parcels": 326,
+      "Subplots": 820,
+      "SoIs": 103,
+      "Phases": [
+        {
+          "Online": 24,
+          "Transactions": 1031,
+          "EconomyBytes": 1769251
+        },
+        {
+          "Online": 16,
+          "Transactions": 1040,
+          "EconomyBytes": 1785820
+        }
+      ],
+      "Counters": [
+        {
+          "Workload": "online-24/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 3908446
+          }
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 3941584
+          }
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "Counts": {}
+        }
+      ],
+      "Comparison": [
+        {
+          "Workload": "online-24/faction-snapshot",
+          "BeforeMedianMs": 13.6234,
+          "AfterMedianMs": 13.5242,
+          "BeforeAllocatedBytes": 7680504,
+          "AfterAllocatedBytes": 7680096,
+          "AfterP95Ms": 15.5741,
+          "AfterMaxMs": 15.5741,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/economy-snapshot",
+          "BeforeMedianMs": 12.2359,
+          "AfterMedianMs": 12.0826,
+          "BeforeAllocatedBytes": 7153336,
+          "AfterAllocatedBytes": 7153336,
+          "AfterP95Ms": 14.6257,
+          "AfterMaxMs": 14.6257,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-model",
+          "BeforeMedianMs": 0.076,
+          "AfterMedianMs": 0.0752,
+          "BeforeAllocatedBytes": 154672,
+          "AfterAllocatedBytes": 154672,
+          "AfterP95Ms": 0.0786,
+          "AfterMaxMs": 0.0786,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "BeforeMedianMs": 26.0243,
+          "AfterMedianMs": 25.1662,
+          "BeforeAllocatedBytes": 12748304,
+          "AfterAllocatedBytes": 12736488,
+          "AfterP95Ms": 26.2229,
+          "AfterMaxMs": 26.2229,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-maintenance",
+          "BeforeMedianMs": 31.9294,
+          "AfterMedianMs": 27.7613,
+          "BeforeAllocatedBytes": 16610272,
+          "AfterAllocatedBytes": 16609456,
+          "AfterP95Ms": 29.7486,
+          "AfterMaxMs": 29.7486,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/native-group-reconcile",
+          "BeforeMedianMs": 1.5507,
+          "AfterMedianMs": 1.6029,
+          "BeforeAllocatedBytes": 1621464,
+          "AfterAllocatedBytes": 1621816,
+          "AfterP95Ms": 2.412,
+          "AfterMaxMs": 2.412,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-read",
+          "BeforeMedianMs": 61.5717,
+          "AfterMedianMs": 0.0149,
+          "BeforeAllocatedBytes": 35774656,
+          "AfterAllocatedBytes": 7736,
+          "AfterP95Ms": 0.0547,
+          "AfterMaxMs": 0.0547,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "BeforeMedianMs": 368.1783,
+          "AfterMedianMs": 304.6696,
+          "BeforeAllocatedBytes": 216231624,
+          "AfterAllocatedBytes": 187549304,
+          "AfterP95Ms": 311.6116,
+          "AfterMaxMs": 311.6116,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-0",
+          "BeforeMedianMs": 0,
+          "AfterMedianMs": 0.0001,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0003,
+          "AfterMaxMs": 0.0003,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-8",
+          "BeforeMedianMs": 411.9668,
+          "AfterMedianMs": 0.1044,
+          "BeforeAllocatedBytes": 229910424,
+          "AfterAllocatedBytes": 33560,
+          "AfterP95Ms": 0.1282,
+          "AfterMaxMs": 0.1282,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-24",
+          "BeforeMedianMs": 1405.767,
+          "AfterMedianMs": 0.508,
+          "BeforeAllocatedBytes": 689732024,
+          "AfterAllocatedBytes": 100632,
+          "AfterP95Ms": 0.5312,
+          "AfterMaxMs": 0.5312,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/payment-with-24-viewers",
+          "BeforeMedianMs": 3401.0597,
+          "AfterMedianMs": 310.5738,
+          "BeforeAllocatedBytes": 1600043464,
+          "AfterAllocatedBytes": 188308672,
+          "AfterP95Ms": 524.7038,
+          "AfterMaxMs": 524.7038,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/faction-snapshot",
+          "BeforeMedianMs": 16.6576,
+          "AfterMedianMs": 15.867,
+          "BeforeAllocatedBytes": 7745896,
+          "AfterAllocatedBytes": 7745488,
+          "AfterP95Ms": 17.3825,
+          "AfterMaxMs": 17.3825,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/economy-snapshot",
+          "BeforeMedianMs": 14.7882,
+          "AfterMedianMs": 15.2368,
+          "BeforeAllocatedBytes": 7218728,
+          "AfterAllocatedBytes": 7218728,
+          "AfterP95Ms": 19.9721,
+          "AfterMaxMs": 19.9721,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-model",
+          "BeforeMedianMs": 0.076,
+          "AfterMedianMs": 0.082,
+          "BeforeAllocatedBytes": 154672,
+          "AfterAllocatedBytes": 154672,
+          "AfterP95Ms": 0.6084,
+          "AfterMaxMs": 0.6084,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "BeforeMedianMs": 30.8973,
+          "AfterMedianMs": 30.3663,
+          "BeforeAllocatedBytes": 12813696,
+          "AfterAllocatedBytes": 12801880,
+          "AfterP95Ms": 32.8536,
+          "AfterMaxMs": 32.8536,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-maintenance",
+          "BeforeMedianMs": 35.7769,
+          "AfterMedianMs": 34.7561,
+          "BeforeAllocatedBytes": 16741056,
+          "AfterAllocatedBytes": 16740240,
+          "AfterP95Ms": 35.5147,
+          "AfterMaxMs": 35.5147,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/native-group-reconcile",
+          "BeforeMedianMs": 1.5499,
+          "AfterMedianMs": 1.5006,
+          "BeforeAllocatedBytes": 1609888,
+          "AfterAllocatedBytes": 1609888,
+          "AfterP95Ms": 2.3147,
+          "AfterMaxMs": 2.3147,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "BeforeMedianMs": 77.3214,
+          "AfterMedianMs": 0.0139,
+          "BeforeAllocatedBytes": 36101600,
+          "AfterAllocatedBytes": 7712,
+          "AfterP95Ms": 0.0506,
+          "AfterMaxMs": 0.0506,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "BeforeMedianMs": 409.6585,
+          "AfterMedianMs": 347.4067,
+          "BeforeAllocatedBytes": 217547744,
+          "AfterAllocatedBytes": 188602240,
+          "AfterP95Ms": 392.2315,
+          "AfterMaxMs": 392.2315,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-0",
+          "BeforeMedianMs": 0.0001,
+          "AfterMedianMs": 0.0001,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0006,
+          "AfterMaxMs": 0.0006,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-8",
+          "BeforeMedianMs": 491.0026,
+          "AfterMedianMs": 0.1024,
+          "BeforeAllocatedBytes": 232002968,
+          "AfterAllocatedBytes": 33560,
+          "AfterP95Ms": 0.1025,
+          "AfterMaxMs": 0.1025,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-16",
+          "BeforeMedianMs": 1220.9819,
+          "AfterMedianMs": 0.2002,
+          "BeforeAllocatedBytes": 464006008,
+          "AfterAllocatedBytes": 67096,
+          "AfterP95Ms": 0.2004,
+          "AfterMaxMs": 0.2004,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/payment-with-16-viewers",
+          "BeforeMedianMs": 2228.0527,
+          "AfterMedianMs": 359.5221,
+          "BeforeAllocatedBytes": 1148653024,
+          "AfterAllocatedBytes": 189272736,
+          "AfterP95Ms": 565.8774,
+          "AfterMaxMs": 565.8774,
+          "Samples": 3
+        }
+      ]
+    },
+    {
+      "Report": "layout-1-currency-2.json",
+      "Completed": true,
+      "Layout": 1,
+      "CurrencyProfile": 2,
+      "Focus": null,
+      "Factions": 43,
+      "Parcels": 326,
+      "Subplots": 820,
+      "SoIs": 103,
+      "Phases": [
+        {
+          "Online": 24,
+          "Transactions": 1031,
+          "EconomyBytes": 1899054
+        },
+        {
+          "Online": 16,
+          "Transactions": 1040,
+          "EconomyBytes": 1915569
+        }
+      ],
+      "Counters": [
+        {
+          "Workload": "online-24/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 4168410
+          }
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 4201440
+          }
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "Counts": {}
+        }
+      ],
+      "Comparison": [
+        {
+          "Workload": "online-24/faction-snapshot",
+          "BeforeMedianMs": 14.4976,
+          "AfterMedianMs": 14.8753,
+          "BeforeAllocatedBytes": 8128888,
+          "AfterAllocatedBytes": 8129296,
+          "AfterP95Ms": 16.7787,
+          "AfterMaxMs": 16.7787,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/economy-snapshot",
+          "BeforeMedianMs": 13.7072,
+          "AfterMedianMs": 12.8007,
+          "BeforeAllocatedBytes": 7602128,
+          "AfterAllocatedBytes": 7602128,
+          "AfterP95Ms": 15.7777,
+          "AfterMaxMs": 15.7777,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-model",
+          "BeforeMedianMs": 0.1307,
+          "AfterMedianMs": 0.0749,
+          "BeforeAllocatedBytes": 154672,
+          "AfterAllocatedBytes": 154672,
+          "AfterP95Ms": 0.0803,
+          "AfterMaxMs": 0.0803,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "BeforeMedianMs": 27.9412,
+          "AfterMedianMs": 26.3798,
+          "BeforeAllocatedBytes": 13185280,
+          "AfterAllocatedBytes": 13197096,
+          "AfterP95Ms": 27.9792,
+          "AfterMaxMs": 27.9792,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-maintenance",
+          "BeforeMedianMs": 31.454,
+          "AfterMedianMs": 30.6349,
+          "BeforeAllocatedBytes": 17507296,
+          "AfterAllocatedBytes": 17510608,
+          "AfterP95Ms": 37.9639,
+          "AfterMaxMs": 37.9639,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/native-group-reconcile",
+          "BeforeMedianMs": 2.0001,
+          "AfterMedianMs": 2.2159,
+          "BeforeAllocatedBytes": 1632384,
+          "AfterAllocatedBytes": 1632384,
+          "AfterP95Ms": 3.8425,
+          "AfterMaxMs": 3.8425,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-read",
+          "BeforeMedianMs": 67.8144,
+          "AfterMedianMs": 0.0366,
+          "BeforeAllocatedBytes": 38026080,
+          "AfterAllocatedBytes": 15344,
+          "AfterP95Ms": 0.0843,
+          "AfterMaxMs": 0.0843,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "BeforeMedianMs": 389.0361,
+          "AfterMedianMs": 337.1217,
+          "BeforeAllocatedBytes": 225348176,
+          "AfterAllocatedBytes": 194927352,
+          "AfterP95Ms": 340.8006,
+          "AfterMaxMs": 340.8006,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-0",
+          "BeforeMedianMs": 0.0002,
+          "AfterMedianMs": 0.0002,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0004,
+          "AfterMaxMs": 0.0004,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-8",
+          "BeforeMedianMs": 456.9989,
+          "AfterMedianMs": 0.1752,
+          "BeforeAllocatedBytes": 244314768,
+          "AfterAllocatedBytes": 56984,
+          "AfterP95Ms": 0.1812,
+          "AfterMaxMs": 0.1812,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-24",
+          "BeforeMedianMs": 1585.3589,
+          "AfterMedianMs": 0.4303,
+          "BeforeAllocatedBytes": 732914592,
+          "AfterAllocatedBytes": 170904,
+          "AfterP95Ms": 0.4335,
+          "AfterMaxMs": 0.4335,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/payment-with-24-viewers",
+          "BeforeMedianMs": 3641.2995,
+          "AfterMedianMs": 357.3104,
+          "BeforeAllocatedBytes": 1695498552,
+          "AfterAllocatedBytes": 195873176,
+          "AfterP95Ms": 644.3159,
+          "AfterMaxMs": 644.3159,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/faction-snapshot",
+          "BeforeMedianMs": 17.2718,
+          "AfterMedianMs": 14.9381,
+          "BeforeAllocatedBytes": 8193808,
+          "AfterAllocatedBytes": 8194216,
+          "AfterP95Ms": 50.7921,
+          "AfterMaxMs": 50.7921,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/economy-snapshot",
+          "BeforeMedianMs": 14.1645,
+          "AfterMedianMs": 14.0286,
+          "BeforeAllocatedBytes": 7667048,
+          "AfterAllocatedBytes": 7667048,
+          "AfterP95Ms": 16.5613,
+          "AfterMaxMs": 16.5613,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-model",
+          "BeforeMedianMs": 0.0778,
+          "AfterMedianMs": 0.078,
+          "BeforeAllocatedBytes": 154672,
+          "AfterAllocatedBytes": 154672,
+          "AfterP95Ms": 0.1349,
+          "AfterMaxMs": 0.1349,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "BeforeMedianMs": 30.0419,
+          "AfterMedianMs": 26.4466,
+          "BeforeAllocatedBytes": 13250200,
+          "AfterAllocatedBytes": 13262016,
+          "AfterP95Ms": 29.9918,
+          "AfterMaxMs": 29.9918,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-maintenance",
+          "BeforeMedianMs": 32.1783,
+          "AfterMedianMs": 30.2152,
+          "BeforeAllocatedBytes": 17636880,
+          "AfterAllocatedBytes": 17637696,
+          "AfterP95Ms": 32.1814,
+          "AfterMaxMs": 32.1814,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/native-group-reconcile",
+          "BeforeMedianMs": 2.027,
+          "AfterMedianMs": 2.1665,
+          "BeforeAllocatedBytes": 1625376,
+          "AfterAllocatedBytes": 1620456,
+          "AfterP95Ms": 2.9985,
+          "AfterMaxMs": 2.9985,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "BeforeMedianMs": 81.7605,
+          "AfterMedianMs": 0.0478,
+          "BeforeAllocatedBytes": 38350616,
+          "AfterAllocatedBytes": 15336,
+          "AfterP95Ms": 0.0629,
+          "AfterMaxMs": 0.0629,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "BeforeMedianMs": 396.211,
+          "AfterMedianMs": 330.8744,
+          "BeforeAllocatedBytes": 226662944,
+          "AfterAllocatedBytes": 195982584,
+          "AfterP95Ms": 333.1461,
+          "AfterMaxMs": 333.1461,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-0",
+          "BeforeMedianMs": 0.0001,
+          "AfterMedianMs": 0,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0001,
+          "AfterMaxMs": 0.0001,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-8",
+          "BeforeMedianMs": 452.8668,
+          "AfterMedianMs": 0.1193,
+          "BeforeAllocatedBytes": 246382288,
+          "AfterAllocatedBytes": 55448,
+          "AfterP95Ms": 0.1203,
+          "AfterMaxMs": 0.1203,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-16",
+          "BeforeMedianMs": 1057.524,
+          "AfterMedianMs": 0.2502,
+          "BeforeAllocatedBytes": 492764568,
+          "AfterAllocatedBytes": 110872,
+          "AfterP95Ms": 0.3044,
+          "AfterMaxMs": 0.3044,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/payment-with-16-viewers",
+          "BeforeMedianMs": 2444.9913,
+          "AfterMedianMs": 360.0745,
+          "BeforeAllocatedBytes": 1215312464,
+          "AfterAllocatedBytes": 196810584,
+          "AfterP95Ms": 599.3832,
+          "AfterMaxMs": 599.3832,
+          "Samples": 3
+        }
+      ]
+    },
+    {
+      "Report": "layout-1-currency-3-history.json",
+      "Completed": true,
+      "Layout": 1,
+      "CurrencyProfile": 3,
+      "Focus": "history",
+      "Factions": 43,
+      "Parcels": 326,
+      "Subplots": 820,
+      "SoIs": 103,
+      "Phases": [
+        {
+          "GeometryParcels": 326,
+          "GeometrySubplots": 5216,
+          "HoleParcels": 326
+        },
+        {
+          "History": 10000,
+          "ActualTransactions": 10007,
+          "EconomyBytes": 17022651
+        },
+        {
+          "History": 36958,
+          "ActualTransactions": 36969,
+          "EconomyBytes": 60826765
+        },
+        {
+          "StorageGuard": "Oversized register rejected without changing revision",
+          "RejectedBytes": 71320231
+        }
+      ],
+      "Counters": [
+        {
+          "Workload": "history-10000/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "history-36958/ledger-read",
+          "Counts": {}
+        }
+      ],
+      "Comparison": [
+        {
+          "Workload": "geometry-16-with-holes/validate",
+          "BeforeMedianMs": 145.7122,
+          "AfterMedianMs": 145.8489,
+          "BeforeAllocatedBytes": 202553448,
+          "AfterAllocatedBytes": 202682328,
+          "AfterP95Ms": 150.0868,
+          "AfterMaxMs": 150.0868,
+          "Samples": 3
+        },
+        {
+          "Workload": "geometry-16-with-holes/authority-rebuild",
+          "BeforeMedianMs": 97.4596,
+          "AfterMedianMs": 95.8797,
+          "BeforeAllocatedBytes": 176332904,
+          "AfterAllocatedBytes": 176332232,
+          "AfterP95Ms": 132.3034,
+          "AfterMaxMs": 132.3034,
+          "Samples": 3
+        },
+        {
+          "Workload": "history-10000/economy-snapshot",
+          "BeforeMedianMs": 162.1514,
+          "AfterMedianMs": 186.2625,
+          "BeforeAllocatedBytes": 68364320,
+          "AfterAllocatedBytes": 68364320,
+          "AfterP95Ms": 193.2491,
+          "AfterMaxMs": 193.2491,
+          "Samples": 3
+        },
+        {
+          "Workload": "history-10000/authority-no-change",
+          "BeforeMedianMs": 181.5867,
+          "AfterMedianMs": 167.6307,
+          "BeforeAllocatedBytes": 73959288,
+          "AfterAllocatedBytes": 73947472,
+          "AfterP95Ms": 182.9246,
+          "AfterMaxMs": 182.9246,
+          "Samples": 3
+        },
+        {
+          "Workload": "history-10000/ledger-read",
+          "BeforeMedianMs": 818.3174,
+          "AfterMedianMs": 0.0841,
+          "BeforeAllocatedBytes": 341863720,
+          "AfterAllocatedBytes": 42384,
+          "AfterP95Ms": 0.1039,
+          "AfterMaxMs": 0.1039,
+          "Samples": 3
+        },
+        {
+          "Workload": "history-10000/ledger-payment",
+          "BeforeMedianMs": 3748.1489,
+          "AfterMedianMs": 2921.483,
+          "BeforeAllocatedBytes": 1447903016,
+          "AfterAllocatedBytes": 1174388720,
+          "AfterP95Ms": 2962.6106,
+          "AfterMaxMs": 2962.6106,
+          "Samples": 3
+        },
+        {
+          "Workload": "history-36958/economy-snapshot",
+          "BeforeMedianMs": 606.1973,
+          "AfterMedianMs": 571.142,
+          "BeforeAllocatedBytes": 244548608,
+          "AfterAllocatedBytes": 244548608,
+          "AfterP95Ms": 942.4281,
+          "AfterMaxMs": 942.4281,
+          "Samples": 3
+        },
+        {
+          "Workload": "history-36958/authority-no-change",
+          "BeforeMedianMs": 582.5556,
+          "AfterMedianMs": 566.1532,
+          "BeforeAllocatedBytes": 250143576,
+          "AfterAllocatedBytes": 250131760,
+          "AfterP95Ms": 567.2182,
+          "AfterMaxMs": 567.2182,
+          "Samples": 3
+        },
+        {
+          "Workload": "history-36958/ledger-read",
+          "BeforeMedianMs": 3260.4592,
+          "AfterMedianMs": 0.0788,
+          "BeforeAllocatedBytes": 1222785240,
+          "AfterAllocatedBytes": 42320,
+          "AfterP95Ms": 0.1461,
+          "AfterMaxMs": 0.1461,
+          "Samples": 3
+        },
+        {
+          "Workload": "history-36958/ledger-payment",
+          "BeforeMedianMs": 13084.0486,
+          "AfterMedianMs": 9934.1695,
+          "BeforeAllocatedBytes": 4993608056,
+          "AfterAllocatedBytes": 4015351384,
+          "AfterP95Ms": 10177.9834,
+          "AfterMaxMs": 10177.9834,
+          "Samples": 3
+        }
+      ]
+    },
+    {
+      "Report": "layout-1-currency-3.json",
+      "Completed": true,
+      "Layout": 1,
+      "CurrencyProfile": 3,
+      "Focus": null,
+      "Factions": 43,
+      "Parcels": 326,
+      "Subplots": 820,
+      "SoIs": 103,
+      "Phases": [
+        {
+          "Online": 24,
+          "Transactions": 1031,
+          "EconomyBytes": 2415982
+        },
+        {
+          "Online": 16,
+          "Transactions": 1040,
+          "EconomyBytes": 2432551
+        }
+      ],
+      "Counters": [
+        {
+          "Workload": "online-24/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 5201908
+          }
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 5235046
+          }
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "Counts": {}
+        }
+      ],
+      "Comparison": [
+        {
+          "Workload": "online-24/faction-snapshot",
+          "BeforeMedianMs": 18.1273,
+          "AfterMedianMs": 18.4963,
+          "BeforeAllocatedBytes": 10174136,
+          "AfterAllocatedBytes": 10173728,
+          "AfterP95Ms": 20.7704,
+          "AfterMaxMs": 20.7704,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/economy-snapshot",
+          "BeforeMedianMs": 17.2623,
+          "AfterMedianMs": 62.5471,
+          "BeforeAllocatedBytes": 9646968,
+          "AfterAllocatedBytes": 9646968,
+          "AfterP95Ms": 74.7729,
+          "AfterMaxMs": 74.7729,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-model",
+          "BeforeMedianMs": 0.1004,
+          "AfterMedianMs": 0.0873,
+          "BeforeAllocatedBytes": 154672,
+          "AfterAllocatedBytes": 154672,
+          "AfterP95Ms": 0.0916,
+          "AfterMaxMs": 0.0916,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "BeforeMedianMs": 33.9188,
+          "AfterMedianMs": 29.3516,
+          "BeforeAllocatedBytes": 15241936,
+          "AfterAllocatedBytes": 15230120,
+          "AfterP95Ms": 33.2823,
+          "AfterMaxMs": 33.2823,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-maintenance",
+          "BeforeMedianMs": 46.4428,
+          "AfterMedianMs": 39.1512,
+          "BeforeAllocatedBytes": 21597536,
+          "AfterAllocatedBytes": 21596720,
+          "AfterP95Ms": 41.4772,
+          "AfterMaxMs": 41.4772,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/native-group-reconcile",
+          "BeforeMedianMs": 1.8448,
+          "AfterMedianMs": 1.3841,
+          "BeforeAllocatedBytes": 1621464,
+          "AfterAllocatedBytes": 1621464,
+          "AfterP95Ms": 2.116,
+          "AfterMaxMs": 2.116,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-read",
+          "BeforeMedianMs": 95.288,
+          "AfterMedianMs": 0.0946,
+          "BeforeAllocatedBytes": 48276784,
+          "AfterAllocatedBytes": 42336,
+          "AfterP95Ms": 0.1031,
+          "AfterMaxMs": 0.1031,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "BeforeMedianMs": 552.3743,
+          "AfterMedianMs": 388.6622,
+          "BeforeAllocatedBytes": 266924216,
+          "AfterAllocatedBytes": 228276984,
+          "AfterP95Ms": 624.2457,
+          "AfterMaxMs": 624.2457,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-0",
+          "BeforeMedianMs": 0,
+          "AfterMedianMs": 0.0001,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0001,
+          "AfterMaxMs": 0.0001,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-8",
+          "BeforeMedianMs": 630.8085,
+          "AfterMedianMs": 0.1666,
+          "BeforeAllocatedBytes": 309872400,
+          "AfterAllocatedBytes": 92752,
+          "AfterP95Ms": 0.1709,
+          "AfterMaxMs": 0.1709,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-24",
+          "BeforeMedianMs": 1947.6962,
+          "AfterMedianMs": 0.4959,
+          "BeforeAllocatedBytes": 929617272,
+          "AfterAllocatedBytes": 278224,
+          "AfterP95Ms": 0.5007,
+          "AfterMaxMs": 0.5007,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/payment-with-24-viewers",
+          "BeforeMedianMs": 4476.1328,
+          "AfterMedianMs": 388.225,
+          "BeforeAllocatedBytes": 2130505352,
+          "AfterAllocatedBytes": 229393680,
+          "AfterP95Ms": 599.8433,
+          "AfterMaxMs": 599.8433,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/faction-snapshot",
+          "BeforeMedianMs": 26.0321,
+          "AfterMedianMs": 22.5722,
+          "BeforeAllocatedBytes": 10239528,
+          "AfterAllocatedBytes": 10239120,
+          "AfterP95Ms": 27.3541,
+          "AfterMaxMs": 27.3541,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/economy-snapshot",
+          "BeforeMedianMs": 28.7376,
+          "AfterMedianMs": 21.37,
+          "BeforeAllocatedBytes": 9712360,
+          "AfterAllocatedBytes": 9712360,
+          "AfterP95Ms": 22.7978,
+          "AfterMaxMs": 22.7978,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-model",
+          "BeforeMedianMs": 0.0744,
+          "AfterMedianMs": 0.0736,
+          "BeforeAllocatedBytes": 154672,
+          "AfterAllocatedBytes": 154672,
+          "AfterP95Ms": 0.0799,
+          "AfterMaxMs": 0.0799,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "BeforeMedianMs": 38.2897,
+          "AfterMedianMs": 38.1472,
+          "BeforeAllocatedBytes": 15307328,
+          "AfterAllocatedBytes": 15295512,
+          "AfterP95Ms": 45.7171,
+          "AfterMaxMs": 45.7171,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-maintenance",
+          "BeforeMedianMs": 53.783,
+          "AfterMedianMs": 48.9073,
+          "BeforeAllocatedBytes": 21728320,
+          "AfterAllocatedBytes": 21727504,
+          "AfterP95Ms": 54.0512,
+          "AfterMaxMs": 54.0512,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/native-group-reconcile",
+          "BeforeMedianMs": 1.5961,
+          "AfterMedianMs": 1.8665,
+          "BeforeAllocatedBytes": 1609888,
+          "AfterAllocatedBytes": 1610128,
+          "AfterP95Ms": 4.9148,
+          "AfterMaxMs": 4.9148,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "BeforeMedianMs": 116.2815,
+          "AfterMedianMs": 0.0559,
+          "BeforeAllocatedBytes": 48603728,
+          "AfterAllocatedBytes": 42320,
+          "AfterP95Ms": 0.1146,
+          "AfterMaxMs": 0.1146,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "BeforeMedianMs": 594.8823,
+          "AfterMedianMs": 450.3012,
+          "BeforeAllocatedBytes": 268239936,
+          "AfterAllocatedBytes": 229331120,
+          "AfterP95Ms": 452.9181,
+          "AfterMaxMs": 452.9181,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-0",
+          "BeforeMedianMs": 0.0001,
+          "AfterMedianMs": 0.0001,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0002,
+          "AfterMaxMs": 0.0002,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-8",
+          "BeforeMedianMs": 774.2599,
+          "AfterMedianMs": 0.1692,
+          "BeforeAllocatedBytes": 311964944,
+          "AfterAllocatedBytes": 92752,
+          "AfterP95Ms": 0.1888,
+          "AfterMaxMs": 0.1888,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-16",
+          "BeforeMedianMs": 1372.5875,
+          "AfterMedianMs": 0.3379,
+          "BeforeAllocatedBytes": 623929888,
+          "AfterAllocatedBytes": 185488,
+          "AfterP95Ms": 4.0723,
+          "AfterMaxMs": 4.0723,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/payment-with-16-viewers",
+          "BeforeMedianMs": 3284.2345,
+          "AfterMedianMs": 481.3406,
+          "BeforeAllocatedBytes": 1519197224,
+          "AfterAllocatedBytes": 230231208,
+          "AfterP95Ms": 652.8831,
+          "AfterMaxMs": 652.8831,
+          "Samples": 3
+        }
+      ]
+    },
+    {
+      "Report": "layout-2-currency-1.json",
+      "Completed": true,
+      "Layout": 2,
+      "CurrencyProfile": 1,
+      "Focus": null,
+      "Factions": 24,
+      "Parcels": 280,
+      "Subplots": 683,
+      "SoIs": 98,
+      "Phases": [
+        {
+          "Online": 24,
+          "Transactions": 1031,
+          "EconomyBytes": 1749035
+        },
+        {
+          "Online": 16,
+          "Transactions": 1040,
+          "EconomyBytes": 1765604
+        }
+      ],
+      "Counters": [
+        {
+          "Workload": "online-24/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 3818248
+          }
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 3851386
+          }
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "Counts": {}
+        }
+      ],
+      "Comparison": [
+        {
+          "Workload": "online-24/faction-snapshot",
+          "BeforeMedianMs": 12.9112,
+          "AfterMedianMs": 12.8945,
+          "BeforeAllocatedBytes": 7517528,
+          "AfterAllocatedBytes": 7517528,
+          "AfterP95Ms": 14.3243,
+          "AfterMaxMs": 14.3243,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/economy-snapshot",
+          "BeforeMedianMs": 12.2171,
+          "AfterMedianMs": 11.8695,
+          "BeforeAllocatedBytes": 7063504,
+          "AfterAllocatedBytes": 7063504,
+          "AfterP95Ms": 13.5818,
+          "AfterMaxMs": 13.5818,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-model",
+          "BeforeMedianMs": 0.0586,
+          "AfterMedianMs": 0.059,
+          "BeforeAllocatedBytes": 108960,
+          "AfterAllocatedBytes": 108960,
+          "AfterP95Ms": 0.0647,
+          "AfterMaxMs": 0.0647,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "BeforeMedianMs": 24.0409,
+          "AfterMedianMs": 23.3097,
+          "BeforeAllocatedBytes": 11525528,
+          "AfterAllocatedBytes": 11525528,
+          "AfterP95Ms": 23.7332,
+          "AfterMaxMs": 23.7332,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-maintenance",
+          "BeforeMedianMs": 26.54,
+          "AfterMedianMs": 26.0085,
+          "BeforeAllocatedBytes": 15608576,
+          "AfterAllocatedBytes": 15608576,
+          "AfterP95Ms": 26.9437,
+          "AfterMaxMs": 26.9437,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/native-group-reconcile",
+          "BeforeMedianMs": 1.1747,
+          "AfterMedianMs": 1.1864,
+          "BeforeAllocatedBytes": 1017160,
+          "AfterAllocatedBytes": 1017160,
+          "AfterP95Ms": 1.8406,
+          "AfterMaxMs": 1.8406,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-read",
+          "BeforeMedianMs": 59.951,
+          "AfterMedianMs": 0.0122,
+          "BeforeAllocatedBytes": 35325496,
+          "AfterAllocatedBytes": 7736,
+          "AfterP95Ms": 0.0197,
+          "AfterMaxMs": 0.0197,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "BeforeMedianMs": 349.7586,
+          "AfterMedianMs": 278.5862,
+          "BeforeAllocatedBytes": 197689360,
+          "AfterAllocatedBytes": 169389592,
+          "AfterP95Ms": 283.1473,
+          "AfterMaxMs": 283.1473,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-0",
+          "BeforeMedianMs": 0.0001,
+          "AfterMedianMs": 0,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0001,
+          "AfterMaxMs": 0.0001,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-8",
+          "BeforeMedianMs": 409.5207,
+          "AfterMedianMs": 0.084,
+          "BeforeAllocatedBytes": 227035800,
+          "AfterAllocatedBytes": 33560,
+          "AfterP95Ms": 0.0842,
+          "AfterMaxMs": 0.0842,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-24",
+          "BeforeMedianMs": 1398.2666,
+          "AfterMedianMs": 0.2546,
+          "BeforeAllocatedBytes": 681109240,
+          "AfterAllocatedBytes": 100632,
+          "AfterP95Ms": 0.2567,
+          "AfterMaxMs": 0.2567,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/payment-with-24-viewers",
+          "BeforeMedianMs": 3243.5063,
+          "AfterMedianMs": 283.4776,
+          "BeforeAllocatedBytes": 1564256200,
+          "AfterAllocatedBytes": 170140224,
+          "AfterP95Ms": 580.4792,
+          "AfterMaxMs": 580.4792,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/faction-snapshot",
+          "BeforeMedianMs": 15.33,
+          "AfterMedianMs": 12.5626,
+          "BeforeAllocatedBytes": 7582920,
+          "AfterAllocatedBytes": 7582920,
+          "AfterP95Ms": 14.6531,
+          "AfterMaxMs": 14.6531,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/economy-snapshot",
+          "BeforeMedianMs": 13.6524,
+          "AfterMedianMs": 13.771,
+          "BeforeAllocatedBytes": 7128896,
+          "AfterAllocatedBytes": 7128896,
+          "AfterP95Ms": 39.6143,
+          "AfterMaxMs": 39.6143,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-model",
+          "BeforeMedianMs": 0.0546,
+          "AfterMedianMs": 0.0504,
+          "BeforeAllocatedBytes": 108960,
+          "AfterAllocatedBytes": 108960,
+          "AfterP95Ms": 0.0537,
+          "AfterMaxMs": 0.0537,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "BeforeMedianMs": 27.4967,
+          "AfterMedianMs": 24.2109,
+          "BeforeAllocatedBytes": 11590920,
+          "AfterAllocatedBytes": 11590920,
+          "AfterP95Ms": 24.943,
+          "AfterMaxMs": 24.943,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-maintenance",
+          "BeforeMedianMs": 32.6204,
+          "AfterMedianMs": 25.4108,
+          "BeforeAllocatedBytes": 15739360,
+          "AfterAllocatedBytes": 15739360,
+          "AfterP95Ms": 26.6723,
+          "AfterMaxMs": 26.6723,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/native-group-reconcile",
+          "BeforeMedianMs": 1.2676,
+          "AfterMedianMs": 1.132,
+          "BeforeAllocatedBytes": 1000368,
+          "AfterAllocatedBytes": 1000016,
+          "AfterP95Ms": 1.7239,
+          "AfterMaxMs": 1.7239,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "BeforeMedianMs": 71.8372,
+          "AfterMedianMs": 0.0119,
+          "BeforeAllocatedBytes": 35652440,
+          "AfterAllocatedBytes": 7712,
+          "AfterP95Ms": 0.0208,
+          "AfterMaxMs": 0.0208,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "BeforeMedianMs": 371.256,
+          "AfterMedianMs": 289.4094,
+          "BeforeAllocatedBytes": 199003880,
+          "AfterAllocatedBytes": 170442512,
+          "AfterP95Ms": 516.2773,
+          "AfterMaxMs": 516.2773,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-0",
+          "BeforeMedianMs": 0.0001,
+          "AfterMedianMs": 0,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0001,
+          "AfterMaxMs": 0.0001,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-8",
+          "BeforeMedianMs": 494.3644,
+          "AfterMedianMs": 0.0843,
+          "BeforeAllocatedBytes": 229128344,
+          "AfterAllocatedBytes": 33560,
+          "AfterP95Ms": 0.0844,
+          "AfterMaxMs": 0.0844,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-16",
+          "BeforeMedianMs": 1127.448,
+          "AfterMedianMs": 0.1683,
+          "BeforeAllocatedBytes": 458256688,
+          "AfterAllocatedBytes": 67096,
+          "AfterP95Ms": 0.1713,
+          "AfterMaxMs": 0.1713,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/payment-with-16-viewers",
+          "BeforeMedianMs": 2209.8088,
+          "AfterMedianMs": 359.0117,
+          "BeforeAllocatedBytes": 1118612248,
+          "AfterAllocatedBytes": 171109760,
+          "AfterP95Ms": 631.4599,
+          "AfterMaxMs": 631.4599,
+          "Samples": 3
+        }
+      ]
+    },
+    {
+      "Report": "layout-2-currency-2.json",
+      "Completed": true,
+      "Layout": 2,
+      "CurrencyProfile": 2,
+      "Focus": null,
+      "Factions": 24,
+      "Parcels": 280,
+      "Subplots": 683,
+      "SoIs": 98,
+      "Phases": [
+        {
+          "Online": 24,
+          "Transactions": 1031,
+          "EconomyBytes": 1855411
+        },
+        {
+          "Online": 16,
+          "Transactions": 1040,
+          "EconomyBytes": 1871926
+        }
+      ],
+      "Counters": [
+        {
+          "Workload": "online-24/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 4030944
+          }
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 4063974
+          }
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "Counts": {}
+        }
+      ],
+      "Comparison": [
+        {
+          "Workload": "online-24/faction-snapshot",
+          "BeforeMedianMs": 13.3816,
+          "AfterMedianMs": 12.9862,
+          "BeforeAllocatedBytes": 7881768,
+          "AfterAllocatedBytes": 7881768,
+          "AfterP95Ms": 14.938,
+          "AfterMaxMs": 14.938,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/economy-snapshot",
+          "BeforeMedianMs": 12.8601,
+          "AfterMedianMs": 12.2708,
+          "BeforeAllocatedBytes": 7427744,
+          "AfterAllocatedBytes": 7427744,
+          "AfterP95Ms": 13.8296,
+          "AfterMaxMs": 13.8296,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-model",
+          "BeforeMedianMs": 0.0551,
+          "AfterMedianMs": 0.0553,
+          "BeforeAllocatedBytes": 108960,
+          "AfterAllocatedBytes": 108960,
+          "AfterP95Ms": 0.0571,
+          "AfterMaxMs": 0.0571,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "BeforeMedianMs": 21.6251,
+          "AfterMedianMs": 21.4402,
+          "BeforeAllocatedBytes": 11889768,
+          "AfterAllocatedBytes": 11889768,
+          "AfterP95Ms": 22.4073,
+          "AfterMaxMs": 22.4073,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-maintenance",
+          "BeforeMedianMs": 29.3808,
+          "AfterMedianMs": 27.8811,
+          "BeforeAllocatedBytes": 16337056,
+          "AfterAllocatedBytes": 16337056,
+          "AfterP95Ms": 29.4203,
+          "AfterMaxMs": 29.4203,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/native-group-reconcile",
+          "BeforeMedianMs": 1.347,
+          "AfterMedianMs": 1.276,
+          "BeforeAllocatedBytes": 1017160,
+          "AfterAllocatedBytes": 1017160,
+          "AfterP95Ms": 2.4103,
+          "AfterMaxMs": 2.4103,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-read",
+          "BeforeMedianMs": 65.5669,
+          "AfterMedianMs": 0.0211,
+          "BeforeAllocatedBytes": 37153984,
+          "AfterAllocatedBytes": 15296,
+          "AfterP95Ms": 0.0278,
+          "AfterMaxMs": 0.0278,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "BeforeMedianMs": 421.6088,
+          "AfterMedianMs": 294.6391,
+          "BeforeAllocatedBytes": 205164504,
+          "AfterAllocatedBytes": 175410336,
+          "AfterP95Ms": 535.9291,
+          "AfterMaxMs": 535.9291,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-0",
+          "BeforeMedianMs": 0,
+          "AfterMedianMs": 0.0001,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0002,
+          "AfterMaxMs": 0.0002,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-8",
+          "BeforeMedianMs": 444.8276,
+          "AfterMedianMs": 0.1187,
+          "BeforeAllocatedBytes": 238724560,
+          "AfterAllocatedBytes": 55448,
+          "AfterP95Ms": 0.1826,
+          "AfterMaxMs": 0.1826,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-24",
+          "BeforeMedianMs": 1546.2215,
+          "AfterMedianMs": 0.3481,
+          "BeforeAllocatedBytes": 716175904,
+          "AfterAllocatedBytes": 166296,
+          "AfterP95Ms": 0.3522,
+          "AfterMaxMs": 0.3522,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/payment-with-24-viewers",
+          "BeforeMedianMs": 3505.9762,
+          "AfterMedianMs": 319.0545,
+          "BeforeAllocatedBytes": 1641831928,
+          "AfterAllocatedBytes": 176344272,
+          "AfterP95Ms": 325.2735,
+          "AfterMaxMs": 325.2735,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/faction-snapshot",
+          "BeforeMedianMs": 18.4931,
+          "AfterMedianMs": 16.5932,
+          "BeforeAllocatedBytes": 7946696,
+          "AfterAllocatedBytes": 7946696,
+          "AfterP95Ms": 20.465,
+          "AfterMaxMs": 20.465,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/economy-snapshot",
+          "BeforeMedianMs": 18.0212,
+          "AfterMedianMs": 16.6296,
+          "BeforeAllocatedBytes": 7492672,
+          "AfterAllocatedBytes": 7492672,
+          "AfterP95Ms": 18.3291,
+          "AfterMaxMs": 18.3291,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-model",
+          "BeforeMedianMs": 0.0542,
+          "AfterMedianMs": 0.058,
+          "BeforeAllocatedBytes": 108960,
+          "AfterAllocatedBytes": 108960,
+          "AfterP95Ms": 0.0596,
+          "AfterMaxMs": 0.0596,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "BeforeMedianMs": 28.6026,
+          "AfterMedianMs": 27.4584,
+          "BeforeAllocatedBytes": 11954696,
+          "AfterAllocatedBytes": 11954696,
+          "AfterP95Ms": 28.5964,
+          "AfterMaxMs": 28.5964,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-maintenance",
+          "BeforeMedianMs": 40.7007,
+          "AfterMedianMs": 34.1548,
+          "BeforeAllocatedBytes": 16466912,
+          "AfterAllocatedBytes": 16466912,
+          "AfterP95Ms": 37.4177,
+          "AfterMaxMs": 37.4177,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/native-group-reconcile",
+          "BeforeMedianMs": 1.0519,
+          "AfterMedianMs": 1.1456,
+          "BeforeAllocatedBytes": 1000016,
+          "AfterAllocatedBytes": 1000368,
+          "AfterP95Ms": 2.8174,
+          "AfterMaxMs": 2.8174,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "BeforeMedianMs": 87.4272,
+          "AfterMedianMs": 0.0187,
+          "BeforeAllocatedBytes": 37478624,
+          "AfterAllocatedBytes": 15288,
+          "AfterP95Ms": 0.0283,
+          "AfterMaxMs": 0.0283,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "BeforeMedianMs": 411.7319,
+          "AfterMedianMs": 326.9556,
+          "BeforeAllocatedBytes": 206471624,
+          "AfterAllocatedBytes": 176457856,
+          "AfterP95Ms": 574.2363,
+          "AfterMaxMs": 574.2363,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-0",
+          "BeforeMedianMs": 0.0001,
+          "AfterMedianMs": 0,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0001,
+          "AfterMaxMs": 0.0001,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-8",
+          "BeforeMedianMs": 539.8028,
+          "AfterMedianMs": 0.1159,
+          "BeforeAllocatedBytes": 240802256,
+          "AfterAllocatedBytes": 55448,
+          "AfterP95Ms": 0.1164,
+          "AfterMaxMs": 0.1164,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-16",
+          "BeforeMedianMs": 1126.7247,
+          "AfterMedianMs": 0.3944,
+          "BeforeAllocatedBytes": 481604496,
+          "AfterAllocatedBytes": 110872,
+          "AfterP95Ms": 3.7625,
+          "AfterMaxMs": 3.7625,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/payment-with-16-viewers",
+          "BeforeMedianMs": 2379.3484,
+          "AfterMedianMs": 338.4983,
+          "BeforeAllocatedBytes": 1172756920,
+          "AfterAllocatedBytes": 177240280,
+          "AfterP95Ms": 342.5049,
+          "AfterMaxMs": 342.5049,
+          "Samples": 3
+        }
+      ]
+    },
+    {
+      "Report": "layout-2-currency-3-currencies.json",
+      "Completed": true,
+      "Layout": 2,
+      "CurrencyProfile": 3,
+      "Focus": "currencies",
+      "Factions": 24,
+      "Parcels": 280,
+      "Subplots": 683,
+      "SoIs": 98,
+      "Phases": [
+        {
+          "MixedCofferCurrencies": {
+            "single": 8,
+            "coins": 8,
+            "dollars": 8
+          }
+        }
+      ],
+      "Counters": [],
+      "Comparison": [
+        {
+          "Workload": "mixed-currencies/ledger-payment/single",
+          "BeforeMedianMs": 512.5734,
+          "AfterMedianMs": 405.3516,
+          "BeforeAllocatedBytes": 239359048,
+          "AfterAllocatedBytes": 202876320,
+          "AfterP95Ms": 406.8272,
+          "AfterMaxMs": 406.8272,
+          "Samples": 3
+        },
+        {
+          "Workload": "mixed-currencies/ledger-payment/coins",
+          "BeforeMedianMs": 454.0025,
+          "AfterMedianMs": 356.7331,
+          "BeforeAllocatedBytes": 240106408,
+          "AfterAllocatedBytes": 203479696,
+          "AfterP95Ms": 609.8932,
+          "AfterMaxMs": 609.8932,
+          "Samples": 3
+        },
+        {
+          "Workload": "mixed-currencies/ledger-payment/dollars",
+          "BeforeMedianMs": 449.2197,
+          "AfterMedianMs": 359.0424,
+          "BeforeAllocatedBytes": 241307048,
+          "AfterAllocatedBytes": 204451736,
+          "AfterP95Ms": 569.2748,
+          "AfterMaxMs": 569.2748,
+          "Samples": 3
+        },
+        {
+          "Workload": "mixed-currencies/coffer-refresh-24",
+          "BeforeMedianMs": 1832.8273,
+          "AfterMedianMs": 0.5227,
+          "BeforeAllocatedBytes": 889239296,
+          "AfterAllocatedBytes": 315024,
+          "AfterP95Ms": 0.5277,
+          "AfterMaxMs": 0.5277,
+          "Samples": 3
+        },
+        {
+          "Workload": "mixed-currencies/payment-with-24-viewers/single",
+          "BeforeMedianMs": 4227.562,
+          "AfterMedianMs": 392.5654,
+          "BeforeAllocatedBytes": 2024497984,
+          "AfterAllocatedBytes": 205978856,
+          "AfterP95Ms": 577.6234,
+          "AfterMaxMs": 577.6234,
+          "Samples": 3
+        },
+        {
+          "Workload": "mixed-currencies/payment-with-24-viewers/coins",
+          "BeforeMedianMs": 4246.5142,
+          "AfterMedianMs": 361.2141,
+          "BeforeAllocatedBytes": 2032508024,
+          "AfterAllocatedBytes": 206584736,
+          "AfterP95Ms": 393.9501,
+          "AfterMaxMs": 393.9501,
+          "Samples": 3
+        },
+        {
+          "Workload": "mixed-currencies/payment-with-24-viewers/dollars",
+          "BeforeMedianMs": 4260.9901,
+          "AfterMedianMs": 367.3331,
+          "BeforeAllocatedBytes": 2045368424,
+          "AfterAllocatedBytes": 207553616,
+          "AfterP95Ms": 369.6269,
+          "AfterMaxMs": 369.6269,
+          "Samples": 3
+        }
+      ]
+    },
+    {
+      "Report": "layout-2-currency-3.json",
+      "Completed": true,
+      "Layout": 2,
+      "CurrencyProfile": 3,
+      "Focus": null,
+      "Factions": 24,
+      "Parcels": 280,
+      "Subplots": 683,
+      "SoIs": 98,
+      "Phases": [
+        {
+          "Online": 24,
+          "Transactions": 1031,
+          "EconomyBytes": 2282640
+        },
+        {
+          "Online": 16,
+          "Transactions": 1040,
+          "EconomyBytes": 2299209
+        }
+      ],
+      "Counters": [
+        {
+          "Workload": "online-24/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 4885458
+          }
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 4918596
+          }
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "Counts": {}
+        }
+      ],
+      "Comparison": [
+        {
+          "Workload": "online-24/faction-snapshot",
+          "BeforeMedianMs": 18.0029,
+          "AfterMedianMs": 20.741,
+          "BeforeAllocatedBytes": 9565728,
+          "AfterAllocatedBytes": 9565728,
+          "AfterP95Ms": 24.4659,
+          "AfterMaxMs": 24.4659,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/economy-snapshot",
+          "BeforeMedianMs": 18.1841,
+          "AfterMedianMs": 18.5006,
+          "BeforeAllocatedBytes": 9111704,
+          "AfterAllocatedBytes": 9111704,
+          "AfterP95Ms": 22.9948,
+          "AfterMaxMs": 22.9948,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-model",
+          "BeforeMedianMs": 0.0547,
+          "AfterMedianMs": 0.0576,
+          "BeforeAllocatedBytes": 108960,
+          "AfterAllocatedBytes": 108960,
+          "AfterP95Ms": 0.0684,
+          "AfterMaxMs": 0.0684,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "BeforeMedianMs": 27.5212,
+          "AfterMedianMs": 32.8316,
+          "BeforeAllocatedBytes": 13573728,
+          "AfterAllocatedBytes": 13573728,
+          "AfterP95Ms": 35.2621,
+          "AfterMaxMs": 35.2621,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-maintenance",
+          "BeforeMedianMs": 35.4519,
+          "AfterMedianMs": 44.4915,
+          "BeforeAllocatedBytes": 19704976,
+          "AfterAllocatedBytes": 19704976,
+          "AfterP95Ms": 45.6876,
+          "AfterMaxMs": 45.6876,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/native-group-reconcile",
+          "BeforeMedianMs": 1.0491,
+          "AfterMedianMs": 1.2024,
+          "BeforeAllocatedBytes": 1017160,
+          "AfterAllocatedBytes": 1017512,
+          "AfterP95Ms": 5.6104,
+          "AfterMaxMs": 5.6104,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-read",
+          "BeforeMedianMs": 79.3863,
+          "AfterMedianMs": 0.0521,
+          "BeforeAllocatedBytes": 45600464,
+          "AfterAllocatedBytes": 42336,
+          "AfterP95Ms": 0.1083,
+          "AfterMaxMs": 0.1083,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "BeforeMedianMs": 420.1815,
+          "AfterMedianMs": 445.4866,
+          "BeforeAllocatedBytes": 239359248,
+          "AfterAllocatedBytes": 202877408,
+          "AfterP95Ms": 663.4576,
+          "AfterMaxMs": 663.4576,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-0",
+          "BeforeMedianMs": 0,
+          "AfterMedianMs": 0.0001,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0001,
+          "AfterMaxMs": 0.0001,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-8",
+          "BeforeMedianMs": 517.8232,
+          "AfterMedianMs": 0.1651,
+          "BeforeAllocatedBytes": 292743952,
+          "AfterAllocatedBytes": 92752,
+          "AfterP95Ms": 0.2234,
+          "AfterMaxMs": 0.2234,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-24",
+          "BeforeMedianMs": 1753.7033,
+          "AfterMedianMs": 0.6638,
+          "BeforeAllocatedBytes": 878231864,
+          "AfterAllocatedBytes": 278224,
+          "AfterP95Ms": 4.7365,
+          "AfterMaxMs": 4.7365,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/payment-with-24-viewers",
+          "BeforeMedianMs": 3952.9841,
+          "AfterMedianMs": 367.1338,
+          "BeforeAllocatedBytes": 2000175592,
+          "AfterAllocatedBytes": 203982840,
+          "AfterP95Ms": 621.2002,
+          "AfterMaxMs": 621.2002,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/faction-snapshot",
+          "BeforeMedianMs": 23.3336,
+          "AfterMedianMs": 17.5293,
+          "BeforeAllocatedBytes": 9631120,
+          "AfterAllocatedBytes": 9631120,
+          "AfterP95Ms": 18.1714,
+          "AfterMaxMs": 18.1714,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/economy-snapshot",
+          "BeforeMedianMs": 18.9035,
+          "AfterMedianMs": 16.5013,
+          "BeforeAllocatedBytes": 9177096,
+          "AfterAllocatedBytes": 9177096,
+          "AfterP95Ms": 17.9078,
+          "AfterMaxMs": 17.9078,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-model",
+          "BeforeMedianMs": 0.0548,
+          "AfterMedianMs": 0.0994,
+          "BeforeAllocatedBytes": 108960,
+          "AfterAllocatedBytes": 108960,
+          "AfterP95Ms": 0.125,
+          "AfterMaxMs": 0.125,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "BeforeMedianMs": 33.0737,
+          "AfterMedianMs": 25.5886,
+          "BeforeAllocatedBytes": 13639120,
+          "AfterAllocatedBytes": 13639120,
+          "AfterP95Ms": 27.8232,
+          "AfterMaxMs": 27.8232,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-maintenance",
+          "BeforeMedianMs": 43.9439,
+          "AfterMedianMs": 34.9906,
+          "BeforeAllocatedBytes": 19835760,
+          "AfterAllocatedBytes": 19835760,
+          "AfterP95Ms": 65.2628,
+          "AfterMaxMs": 65.2628,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/native-group-reconcile",
+          "BeforeMedianMs": 1.0487,
+          "AfterMedianMs": 1.0695,
+          "BeforeAllocatedBytes": 1000016,
+          "AfterAllocatedBytes": 1000016,
+          "AfterP95Ms": 1.5543,
+          "AfterMaxMs": 1.5543,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "BeforeMedianMs": 101.479,
+          "AfterMedianMs": 0.0485,
+          "BeforeAllocatedBytes": 45927408,
+          "AfterAllocatedBytes": 42320,
+          "AfterP95Ms": 0.5943,
+          "AfterMaxMs": 0.5943,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "BeforeMedianMs": 474.4554,
+          "AfterMedianMs": 351.905,
+          "BeforeAllocatedBytes": 240674040,
+          "AfterAllocatedBytes": 203929384,
+          "AfterP95Ms": 359.2378,
+          "AfterMaxMs": 359.2378,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-0",
+          "BeforeMedianMs": 0.0001,
+          "AfterMedianMs": 0,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0001,
+          "AfterMaxMs": 0.0001,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-8",
+          "BeforeMedianMs": 693.9734,
+          "AfterMedianMs": 0.1524,
+          "BeforeAllocatedBytes": 294836496,
+          "AfterAllocatedBytes": 92752,
+          "AfterP95Ms": 0.154,
+          "AfterMaxMs": 0.154,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-16",
+          "BeforeMedianMs": 1359.0409,
+          "AfterMedianMs": 0.3061,
+          "BeforeAllocatedBytes": 589672984,
+          "AfterAllocatedBytes": 185488,
+          "AfterP95Ms": 0.3125,
+          "AfterMaxMs": 0.3125,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/payment-with-16-viewers",
+          "BeforeMedianMs": 2843.1972,
+          "AfterMedianMs": 393.3673,
+          "BeforeAllocatedBytes": 1423114872,
+          "AfterAllocatedBytes": 204833664,
+          "AfterP95Ms": 577.9029,
+          "AfterMaxMs": 577.9029,
+          "Samples": 3
+        }
+      ]
+    },
+    {
+      "Report": "layout-3-currency-1-held.json",
+      "Completed": true,
+      "Layout": 3,
+      "CurrencyProfile": 1,
+      "Focus": "held",
+      "Factions": 21,
+      "Parcels": 208,
+      "Subplots": 492,
+      "SoIs": 41,
+      "Phases": [
+        {
+          "BillingMode": "held",
+          "OpenedDay": 45,
+          "DueDay": 54,
+          "MembershipCycles": 84,
+          "ParcelCycles": 74,
+          "UpkeepCycles": 41,
+          "IssuedMembership": 84,
+          "ParcelBills": 74,
+          "FundedPayments": 194,
+          "HeldPayments": 79,
+          "InactiveSoIs": 5,
+          "Transactions": 1205
+        }
+      ],
+      "Counters": [],
+      "Comparison": [
+        {
+          "Workload": "monthly-cutoff/held",
+          "BeforeMedianMs": 49829.2239,
+          "AfterMedianMs": 47009.2603,
+          "BeforeAllocatedBytes": 21292174936,
+          "AfterAllocatedBytes": 21260831680,
+          "AfterP95Ms": 47009.2603,
+          "AfterMaxMs": 47009.2603,
+          "Samples": 1
+        },
+        {
+          "Workload": "held-delivery/unfreeze",
+          "BeforeMedianMs": 18459.5003,
+          "AfterMedianMs": 17760.5064,
+          "BeforeAllocatedBytes": 8281942672,
+          "AfterAllocatedBytes": 8246894352,
+          "AfterP95Ms": 17760.5064,
+          "AfterMaxMs": 17760.5064,
+          "Samples": 1
+        }
+      ]
+    },
+    {
+      "Report": "layout-3-currency-1-insufficient.json",
+      "Completed": true,
+      "Layout": 3,
+      "CurrencyProfile": 1,
+      "Focus": "insufficient",
+      "Factions": 21,
+      "Parcels": 208,
+      "Subplots": 492,
+      "SoIs": 41,
+      "Phases": [
+        {
+          "BillingMode": "insufficient",
+          "OpenedDay": 45,
+          "DueDay": 54,
+          "MembershipCycles": 84,
+          "ParcelCycles": 74,
+          "UpkeepCycles": 41,
+          "IssuedMembership": 84,
+          "ParcelBills": 74,
+          "FundedPayments": 0,
+          "HeldPayments": 0,
+          "InactiveSoIs": 41,
+          "Transactions": 1205
+        }
+      ],
+      "Counters": [],
+      "Comparison": {
+        "Workload": "monthly-cutoff/insufficient",
+        "BeforeMedianMs": 3276.8872,
+        "AfterMedianMs": 4862.3696,
+        "BeforeAllocatedBytes": 1605579040,
+        "AfterAllocatedBytes": 1576014848,
+        "AfterP95Ms": 4862.3696,
+        "AfterMaxMs": 4862.3696,
+        "Samples": 1
+      }
+    },
+    {
+      "Report": "layout-3-currency-1-paid.json",
+      "Completed": true,
+      "Layout": 3,
+      "CurrencyProfile": 1,
+      "Focus": "paid",
+      "Factions": 21,
+      "Parcels": 208,
+      "Subplots": 492,
+      "SoIs": 41,
+      "Phases": [
+        {
+          "BillingMode": "paid",
+          "OpenedDay": 45,
+          "DueDay": 54,
+          "MembershipCycles": 84,
+          "ParcelCycles": 74,
+          "UpkeepCycles": 41,
+          "IssuedMembership": 84,
+          "ParcelBills": 74,
+          "FundedPayments": 199,
+          "HeldPayments": 0,
+          "InactiveSoIs": 0,
+          "Transactions": 1203
+        }
+      ],
+      "Counters": [],
+      "Comparison": {
+        "Workload": "monthly-cutoff/paid",
+        "BeforeMedianMs": 50756.0932,
+        "AfterMedianMs": 47751.5691,
+        "BeforeAllocatedBytes": 21778685384,
+        "AfterAllocatedBytes": 21739838888,
+        "AfterP95Ms": 47751.5691,
+        "AfterMaxMs": 47751.5691,
+        "Samples": 1
+      }
+    },
+    {
+      "Report": "layout-3-currency-1.json",
+      "Completed": true,
+      "Layout": 3,
+      "CurrencyProfile": 1,
+      "Focus": null,
+      "Factions": 21,
+      "Parcels": 208,
+      "Subplots": 492,
+      "SoIs": 41,
+      "Phases": [
+        {
+          "Online": 24,
+          "Transactions": 1031,
+          "EconomyBytes": 1745843
+        },
+        {
+          "Online": 16,
+          "Transactions": 1040,
+          "EconomyBytes": 1762412
+        }
+      ],
+      "Counters": [
+        {
+          "Workload": "online-24/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 3666712
+          }
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 3699850
+          }
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "Counts": {}
+        }
+      ],
+      "Comparison": [
+        {
+          "Workload": "online-24/faction-snapshot",
+          "BeforeMedianMs": 12.4532,
+          "AfterMedianMs": 12.8412,
+          "BeforeAllocatedBytes": 7281696,
+          "AfterAllocatedBytes": 7281696,
+          "AfterP95Ms": 15.2079,
+          "AfterMaxMs": 15.2079,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/economy-snapshot",
+          "BeforeMedianMs": 45.6994,
+          "AfterMedianMs": 11.5857,
+          "BeforeAllocatedBytes": 7049320,
+          "AfterAllocatedBytes": 7049320,
+          "AfterP95Ms": 12.8596,
+          "AfterMaxMs": 12.8596,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-model",
+          "BeforeMedianMs": 0.0431,
+          "AfterMedianMs": 0.0453,
+          "BeforeAllocatedBytes": 83888,
+          "AfterAllocatedBytes": 83888,
+          "AfterP95Ms": 0.049,
+          "AfterMaxMs": 0.049,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "BeforeMedianMs": 16.4237,
+          "AfterMedianMs": 18.1786,
+          "BeforeAllocatedBytes": 9425104,
+          "AfterAllocatedBytes": 9425104,
+          "AfterP95Ms": 20.1848,
+          "AfterMaxMs": 20.1848,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-maintenance",
+          "BeforeMedianMs": 27.5923,
+          "AfterMedianMs": 25.3761,
+          "BeforeAllocatedBytes": 15120152,
+          "AfterAllocatedBytes": 15120152,
+          "AfterP95Ms": 28.2583,
+          "AfterMaxMs": 28.2583,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/native-group-reconcile",
+          "BeforeMedianMs": 0.8793,
+          "AfterMedianMs": 0.821,
+          "BeforeAllocatedBytes": 858240,
+          "AfterAllocatedBytes": 858240,
+          "AfterP95Ms": 1.513,
+          "AfterMaxMs": 1.513,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-read",
+          "BeforeMedianMs": 60.8755,
+          "AfterMedianMs": 0.01,
+          "BeforeAllocatedBytes": 35254512,
+          "AfterAllocatedBytes": 7736,
+          "AfterP95Ms": 0.0165,
+          "AfterMaxMs": 0.0165,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "BeforeMedianMs": 316.8566,
+          "AfterMedianMs": 262.8905,
+          "BeforeAllocatedBytes": 172762600,
+          "AfterAllocatedBytes": 144515072,
+          "AfterP95Ms": 477.2173,
+          "AfterMaxMs": 477.2173,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-0",
+          "BeforeMedianMs": 0,
+          "AfterMedianMs": 0,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0001,
+          "AfterMaxMs": 0.0001,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-8",
+          "BeforeMedianMs": 403.0602,
+          "AfterMedianMs": 0.0703,
+          "BeforeAllocatedBytes": 226581912,
+          "AfterAllocatedBytes": 33560,
+          "AfterP95Ms": 0.0706,
+          "AfterMaxMs": 0.0706,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-24",
+          "BeforeMedianMs": 1465.5212,
+          "AfterMedianMs": 0.2123,
+          "BeforeAllocatedBytes": 679745720,
+          "AfterAllocatedBytes": 100632,
+          "AfterP95Ms": 0.2141,
+          "AfterMaxMs": 0.2141,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/payment-with-24-viewers",
+          "BeforeMedianMs": 3287.638,
+          "AfterMedianMs": 260.835,
+          "BeforeAllocatedBytes": 1536603680,
+          "AfterAllocatedBytes": 145264480,
+          "AfterP95Ms": 293.5507,
+          "AfterMaxMs": 293.5507,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/faction-snapshot",
+          "BeforeMedianMs": 14.1852,
+          "AfterMedianMs": 13.8821,
+          "BeforeAllocatedBytes": 7347088,
+          "AfterAllocatedBytes": 7347088,
+          "AfterP95Ms": 16.089,
+          "AfterMaxMs": 16.089,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/economy-snapshot",
+          "BeforeMedianMs": 13.0376,
+          "AfterMedianMs": 13.3161,
+          "BeforeAllocatedBytes": 7114712,
+          "AfterAllocatedBytes": 7114712,
+          "AfterP95Ms": 17.0817,
+          "AfterMaxMs": 17.0817,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-model",
+          "BeforeMedianMs": 0.0455,
+          "AfterMedianMs": 0.0812,
+          "BeforeAllocatedBytes": 83888,
+          "AfterAllocatedBytes": 83888,
+          "AfterP95Ms": 0.7152,
+          "AfterMaxMs": 0.7152,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "BeforeMedianMs": 18.9305,
+          "AfterMedianMs": 53.1603,
+          "BeforeAllocatedBytes": 9490496,
+          "AfterAllocatedBytes": 9490496,
+          "AfterP95Ms": 76.0694,
+          "AfterMaxMs": 76.0694,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-maintenance",
+          "BeforeMedianMs": 26.7635,
+          "AfterMedianMs": 30.1547,
+          "BeforeAllocatedBytes": 15250936,
+          "AfterAllocatedBytes": 15250936,
+          "AfterP95Ms": 35.0379,
+          "AfterMaxMs": 35.0379,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/native-group-reconcile",
+          "BeforeMedianMs": 0.7783,
+          "AfterMedianMs": 0.8351,
+          "BeforeAllocatedBytes": 847416,
+          "AfterAllocatedBytes": 847768,
+          "AfterP95Ms": 2.5439,
+          "AfterMaxMs": 2.5439,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "BeforeMedianMs": 65.7984,
+          "AfterMedianMs": 0.0124,
+          "BeforeAllocatedBytes": 35581456,
+          "AfterAllocatedBytes": 7712,
+          "AfterP95Ms": 0.0182,
+          "AfterMaxMs": 0.0182,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "BeforeMedianMs": 325.0914,
+          "AfterMedianMs": 288.9392,
+          "BeforeAllocatedBytes": 174072088,
+          "AfterAllocatedBytes": 145567120,
+          "AfterP95Ms": 289.8924,
+          "AfterMaxMs": 289.8924,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-0",
+          "BeforeMedianMs": 0,
+          "AfterMedianMs": 0,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0002,
+          "AfterMaxMs": 0.0002,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-8",
+          "BeforeMedianMs": 404.8495,
+          "AfterMedianMs": 0.0717,
+          "BeforeAllocatedBytes": 228674456,
+          "AfterAllocatedBytes": 33560,
+          "AfterP95Ms": 0.0721,
+          "AfterMaxMs": 0.0721,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-16",
+          "BeforeMedianMs": 1022.5334,
+          "AfterMedianMs": 0.1484,
+          "BeforeAllocatedBytes": 457348968,
+          "AfterAllocatedBytes": 67096,
+          "AfterP95Ms": 0.1486,
+          "AfterMaxMs": 0.1486,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/payment-with-16-viewers",
+          "BeforeMedianMs": 2411.7652,
+          "AfterMedianMs": 290.8887,
+          "BeforeAllocatedBytes": 1091864880,
+          "AfterAllocatedBytes": 146234536,
+          "AfterP95Ms": 553.3135,
+          "AfterMaxMs": 553.3135,
+          "Samples": 3
+        }
+      ]
+    },
+    {
+      "Report": "layout-3-currency-2.json",
+      "Completed": true,
+      "Layout": 3,
+      "CurrencyProfile": 2,
+      "Focus": null,
+      "Factions": 21,
+      "Parcels": 208,
+      "Subplots": 492,
+      "SoIs": 41,
+      "Phases": [
+        {
+          "Online": 24,
+          "Transactions": 1031,
+          "EconomyBytes": 1848520
+        },
+        {
+          "Online": 16,
+          "Transactions": 1040,
+          "EconomyBytes": 1865035
+        }
+      ],
+      "Counters": [
+        {
+          "Workload": "online-24/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 3871844
+          }
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 3904874
+          }
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "Counts": {}
+        }
+      ],
+      "Comparison": [
+        {
+          "Workload": "online-24/faction-snapshot",
+          "BeforeMedianMs": 13.1779,
+          "AfterMedianMs": 13.5824,
+          "BeforeAllocatedBytes": 7632584,
+          "AfterAllocatedBytes": 7632416,
+          "AfterP95Ms": 15.3167,
+          "AfterMaxMs": 15.3167,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/economy-snapshot",
+          "BeforeMedianMs": 12.9824,
+          "AfterMedianMs": 13.7276,
+          "BeforeAllocatedBytes": 7400208,
+          "AfterAllocatedBytes": 7400208,
+          "AfterP95Ms": 30.7151,
+          "AfterMaxMs": 30.7151,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-model",
+          "BeforeMedianMs": 0.0451,
+          "AfterMedianMs": 0.0571,
+          "BeforeAllocatedBytes": 83888,
+          "AfterAllocatedBytes": 83888,
+          "AfterP95Ms": 0.1467,
+          "AfterMaxMs": 0.1467,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "BeforeMedianMs": 18.5641,
+          "AfterMedianMs": 19.2305,
+          "BeforeAllocatedBytes": 9775992,
+          "AfterAllocatedBytes": 9771864,
+          "AfterP95Ms": 22.5437,
+          "AfterMaxMs": 22.5437,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-maintenance",
+          "BeforeMedianMs": 28.8677,
+          "AfterMedianMs": 27.6199,
+          "BeforeAllocatedBytes": 15821928,
+          "AfterAllocatedBytes": 15821592,
+          "AfterP95Ms": 28.3497,
+          "AfterMaxMs": 28.3497,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/native-group-reconcile",
+          "BeforeMedianMs": 0.7707,
+          "AfterMedianMs": 0.8151,
+          "BeforeAllocatedBytes": 858240,
+          "AfterAllocatedBytes": 858240,
+          "AfterP95Ms": 1.349,
+          "AfterMaxMs": 1.349,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-read",
+          "BeforeMedianMs": 70.63,
+          "AfterMedianMs": 0.0181,
+          "BeforeAllocatedBytes": 37016304,
+          "AfterAllocatedBytes": 15296,
+          "AfterP95Ms": 0.0243,
+          "AfterMaxMs": 0.0243,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "BeforeMedianMs": 460.5487,
+          "AfterMedianMs": 273.4423,
+          "BeforeAllocatedBytes": 179961496,
+          "AfterAllocatedBytes": 150307320,
+          "AfterP95Ms": 301.3035,
+          "AfterMaxMs": 301.3035,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-0",
+          "BeforeMedianMs": 0,
+          "AfterMedianMs": 0,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0001,
+          "AfterMaxMs": 0.0001,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-8",
+          "BeforeMedianMs": 472.2669,
+          "AfterMedianMs": 0.0935,
+          "BeforeAllocatedBytes": 237843408,
+          "AfterAllocatedBytes": 55448,
+          "AfterP95Ms": 0.0945,
+          "AfterMaxMs": 0.0945,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-24",
+          "BeforeMedianMs": 1575.0251,
+          "AfterMedianMs": 0.2816,
+          "BeforeAllocatedBytes": 713530208,
+          "AfterAllocatedBytes": 166296,
+          "AfterP95Ms": 0.2819,
+          "AfterMaxMs": 0.2819,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/payment-with-24-viewers",
+          "BeforeMedianMs": 3387.8065,
+          "AfterMedianMs": 291.6919,
+          "BeforeAllocatedBytes": 1611342032,
+          "AfterAllocatedBytes": 151240912,
+          "AfterP95Ms": 471.1069,
+          "AfterMaxMs": 471.1069,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/faction-snapshot",
+          "BeforeMedianMs": 18.2073,
+          "AfterMedianMs": 16.997,
+          "BeforeAllocatedBytes": 7697512,
+          "AfterAllocatedBytes": 7697344,
+          "AfterP95Ms": 22.4592,
+          "AfterMaxMs": 22.4592,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/economy-snapshot",
+          "BeforeMedianMs": 17.4358,
+          "AfterMedianMs": 16.6038,
+          "BeforeAllocatedBytes": 7465136,
+          "AfterAllocatedBytes": 7465136,
+          "AfterP95Ms": 17.6369,
+          "AfterMaxMs": 17.6369,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-model",
+          "BeforeMedianMs": 0.0711,
+          "AfterMedianMs": 0.0487,
+          "BeforeAllocatedBytes": 83888,
+          "AfterAllocatedBytes": 83888,
+          "AfterP95Ms": 0.0508,
+          "AfterMaxMs": 0.0508,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "BeforeMedianMs": 24.382,
+          "AfterMedianMs": 24.0446,
+          "BeforeAllocatedBytes": 9840920,
+          "AfterAllocatedBytes": 9836792,
+          "AfterP95Ms": 26.9049,
+          "AfterMaxMs": 26.9049,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-maintenance",
+          "BeforeMedianMs": 34.8424,
+          "AfterMedianMs": 33.4238,
+          "BeforeAllocatedBytes": 15951784,
+          "AfterAllocatedBytes": 15951448,
+          "AfterP95Ms": 39.4065,
+          "AfterMaxMs": 39.4065,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/native-group-reconcile",
+          "BeforeMedianMs": 0.7903,
+          "AfterMedianMs": 1.4212,
+          "BeforeAllocatedBytes": 847416,
+          "AfterAllocatedBytes": 847768,
+          "AfterP95Ms": 5.3438,
+          "AfterMaxMs": 5.3438,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "BeforeMedianMs": 79.3553,
+          "AfterMedianMs": 0.0182,
+          "BeforeAllocatedBytes": 37340944,
+          "AfterAllocatedBytes": 15288,
+          "AfterP95Ms": 0.0238,
+          "AfterMaxMs": 0.0238,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "BeforeMedianMs": 387.3159,
+          "AfterMedianMs": 331.2868,
+          "BeforeAllocatedBytes": 181267576,
+          "AfterAllocatedBytes": 151353752,
+          "AfterP95Ms": 518.534,
+          "AfterMaxMs": 518.534,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-0",
+          "BeforeMedianMs": 0,
+          "AfterMedianMs": 0,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0002,
+          "AfterMaxMs": 0.0002,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-8",
+          "BeforeMedianMs": 527.8188,
+          "AfterMedianMs": 0.0958,
+          "BeforeAllocatedBytes": 239921104,
+          "AfterAllocatedBytes": 55448,
+          "AfterP95Ms": 0.0965,
+          "AfterMaxMs": 0.0965,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-16",
+          "BeforeMedianMs": 1283.9278,
+          "AfterMedianMs": 0.2149,
+          "BeforeAllocatedBytes": 479842216,
+          "AfterAllocatedBytes": 110872,
+          "AfterP95Ms": 0.2151,
+          "AfterMaxMs": 0.2151,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/payment-with-16-viewers",
+          "BeforeMedianMs": 2533.302,
+          "AfterMedianMs": 349.2179,
+          "BeforeAllocatedBytes": 1144029712,
+          "AfterAllocatedBytes": 152142640,
+          "AfterP95Ms": 497.2022,
+          "AfterMaxMs": 497.2022,
+          "Samples": 3
+        }
+      ]
+    },
+    {
+      "Report": "layout-3-currency-3.json",
+      "Completed": true,
+      "Layout": 3,
+      "CurrencyProfile": 3,
+      "Focus": null,
+      "Factions": 21,
+      "Parcels": 208,
+      "Subplots": 492,
+      "SoIs": 41,
+      "Phases": [
+        {
+          "Online": 24,
+          "Transactions": 1031,
+          "EconomyBytes": 2261586
+        },
+        {
+          "Online": 16,
+          "Transactions": 1040,
+          "EconomyBytes": 2278155
+        }
+      ],
+      "Counters": [
+        {
+          "Workload": "online-24/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 4698198
+          }
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "Counts": {}
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "Counts": {
+            "WorldRegisterCommit.Store": 2,
+            "CandidateBytes": 4731336
+          }
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "Counts": {}
+        }
+      ],
+      "Comparison": [
+        {
+          "Workload": "online-24/faction-snapshot",
+          "BeforeMedianMs": 21.5098,
+          "AfterMedianMs": 18.0974,
+          "BeforeAllocatedBytes": 9262160,
+          "AfterAllocatedBytes": 9262160,
+          "AfterP95Ms": 70.8435,
+          "AfterMaxMs": 70.8435,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/economy-snapshot",
+          "BeforeMedianMs": 19.3925,
+          "AfterMedianMs": 15.5172,
+          "BeforeAllocatedBytes": 9029784,
+          "AfterAllocatedBytes": 9029784,
+          "AfterP95Ms": 64.461,
+          "AfterMaxMs": 64.461,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-model",
+          "BeforeMedianMs": 0.0489,
+          "AfterMedianMs": 0.045,
+          "BeforeAllocatedBytes": 83888,
+          "AfterAllocatedBytes": 83888,
+          "AfterP95Ms": 0.0503,
+          "AfterMaxMs": 0.0503,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/authority-no-change",
+          "BeforeMedianMs": 24.5441,
+          "AfterMedianMs": 22.1993,
+          "BeforeAllocatedBytes": 11405568,
+          "AfterAllocatedBytes": 11405568,
+          "AfterP95Ms": 22.7078,
+          "AfterMaxMs": 22.7078,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/membership-maintenance",
+          "BeforeMedianMs": 48.2164,
+          "AfterMedianMs": 33.7075,
+          "BeforeAllocatedBytes": 19081080,
+          "AfterAllocatedBytes": 19081080,
+          "AfterP95Ms": 37.0078,
+          "AfterMaxMs": 37.0078,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/native-group-reconcile",
+          "BeforeMedianMs": 0.827,
+          "AfterMedianMs": 0.807,
+          "BeforeAllocatedBytes": 858592,
+          "AfterAllocatedBytes": 858240,
+          "AfterP95Ms": 1.3576,
+          "AfterMaxMs": 1.3576,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-read",
+          "BeforeMedianMs": 99.1054,
+          "AfterMedianMs": 0.0486,
+          "BeforeAllocatedBytes": 45190928,
+          "AfterAllocatedBytes": 42336,
+          "AfterP95Ms": 0.0594,
+          "AfterMaxMs": 0.0594,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-24/ledger-payment",
+          "BeforeMedianMs": 439.6681,
+          "AfterMedianMs": 364.7727,
+          "BeforeAllocatedBytes": 213046440,
+          "AfterAllocatedBytes": 176891160,
+          "AfterP95Ms": 531.8991,
+          "AfterMaxMs": 531.8991,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-0",
+          "BeforeMedianMs": 0.0001,
+          "AfterMedianMs": 0.0001,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0002,
+          "AfterMaxMs": 0.0002,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-8",
+          "BeforeMedianMs": 531.0315,
+          "AfterMedianMs": 0.1406,
+          "BeforeAllocatedBytes": 290122512,
+          "AfterAllocatedBytes": 92752,
+          "AfterP95Ms": 0.1418,
+          "AfterMaxMs": 0.1418,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/coffer-refresh-24",
+          "BeforeMedianMs": 1830.71,
+          "AfterMedianMs": 0.4188,
+          "BeforeAllocatedBytes": 870367512,
+          "AfterAllocatedBytes": 278224,
+          "AfterP95Ms": 0.4339,
+          "AfterMaxMs": 0.4339,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-24/payment-with-24-viewers",
+          "BeforeMedianMs": 4112.9283,
+          "AfterMedianMs": 321.3847,
+          "BeforeAllocatedBytes": 1958136504,
+          "AfterAllocatedBytes": 177996632,
+          "AfterP95Ms": 335.2708,
+          "AfterMaxMs": 335.2708,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/faction-snapshot",
+          "BeforeMedianMs": 17.4601,
+          "AfterMedianMs": 22.2533,
+          "BeforeAllocatedBytes": 9327552,
+          "AfterAllocatedBytes": 9327552,
+          "AfterP95Ms": 23.8999,
+          "AfterMaxMs": 23.8999,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/economy-snapshot",
+          "BeforeMedianMs": 17.1672,
+          "AfterMedianMs": 20.82,
+          "BeforeAllocatedBytes": 9095176,
+          "AfterAllocatedBytes": 9095176,
+          "AfterP95Ms": 25.625,
+          "AfterMaxMs": 25.625,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-model",
+          "BeforeMedianMs": 0.0455,
+          "AfterMedianMs": 0.0465,
+          "BeforeAllocatedBytes": 83888,
+          "AfterAllocatedBytes": 83888,
+          "AfterP95Ms": 0.0538,
+          "AfterMaxMs": 0.0538,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/authority-no-change",
+          "BeforeMedianMs": 26.5285,
+          "AfterMedianMs": 25.6923,
+          "BeforeAllocatedBytes": 11470960,
+          "AfterAllocatedBytes": 11470960,
+          "AfterP95Ms": 28.4946,
+          "AfterMaxMs": 28.4946,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/membership-maintenance",
+          "BeforeMedianMs": 37.4591,
+          "AfterMedianMs": 43.6448,
+          "BeforeAllocatedBytes": 19211864,
+          "AfterAllocatedBytes": 19211864,
+          "AfterP95Ms": 47.9,
+          "AfterMaxMs": 47.9,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/native-group-reconcile",
+          "BeforeMedianMs": 0.9215,
+          "AfterMedianMs": 0.9107,
+          "BeforeAllocatedBytes": 847416,
+          "AfterAllocatedBytes": 847416,
+          "AfterP95Ms": 2.1433,
+          "AfterMaxMs": 2.1433,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-read",
+          "BeforeMedianMs": 87.5054,
+          "AfterMedianMs": 0.0525,
+          "BeforeAllocatedBytes": 45517808,
+          "AfterAllocatedBytes": 42320,
+          "AfterP95Ms": 0.1176,
+          "AfterMaxMs": 0.1176,
+          "Samples": 7
+        },
+        {
+          "Workload": "online-16/ledger-payment",
+          "BeforeMedianMs": 417.3744,
+          "AfterMedianMs": 390.8855,
+          "BeforeAllocatedBytes": 214360824,
+          "AfterAllocatedBytes": 177944640,
+          "AfterP95Ms": 573.0788,
+          "AfterMaxMs": 573.0788,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-0",
+          "BeforeMedianMs": 0,
+          "AfterMedianMs": 0,
+          "BeforeAllocatedBytes": 0,
+          "AfterAllocatedBytes": 0,
+          "AfterP95Ms": 0.0001,
+          "AfterMaxMs": 0.0001,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-8",
+          "BeforeMedianMs": 572.2904,
+          "AfterMedianMs": 0.1453,
+          "BeforeAllocatedBytes": 292215056,
+          "AfterAllocatedBytes": 92752,
+          "AfterP95Ms": 4.5128,
+          "AfterMaxMs": 4.5128,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/coffer-refresh-16",
+          "BeforeMedianMs": 1265.0926,
+          "AfterMedianMs": 0.2982,
+          "BeforeAllocatedBytes": 584430104,
+          "AfterAllocatedBytes": 185488,
+          "AfterP95Ms": 0.3016,
+          "AfterMaxMs": 0.3016,
+          "Samples": 3
+        },
+        {
+          "Workload": "online-16/payment-with-16-viewers",
+          "BeforeMedianMs": 2722.3971,
+          "AfterMedianMs": 366.8855,
+          "BeforeAllocatedBytes": 1386316136,
+          "AfterAllocatedBytes": 178848256,
+          "AfterP95Ms": 553.0556,
+          "AfterMaxMs": 553.0556,
+          "Samples": 3
+        }
+      ]
+    }
+  ]
+}

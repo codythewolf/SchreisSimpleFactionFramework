@@ -275,7 +275,7 @@ internal sealed class ModCommandHandlers(
                     result = currency.Pay(Player(), target, quote.Cost, p[0], quote.Fingerprint);
                     break;
                 case "transactions":
-                    var walletPayments = currency.TransactionEconomy?.Data().Transactions.Where(t => t.WalletPayment != null) ?? [];
+                    var walletPayments = currency.TransactionEconomy?.Data().TransactionEvidence.Where(t => t.WalletPayment != null) ?? [];
                     var walletLines = walletPayments.Select(t =>
                         (t.Utc, Line: $"{t.Id}: {t.State}; {t.Operation}; payer={t.Actor}; destination={t.WalletPayment!.RecipientUid}; {t.WalletPayment.Amount} {t.WalletPayment.Currency}; {t.Utc}"));
                     var journalLines = currency.Journal.Transactions.Where(t => !t.EvidenceOnly).Select(t =>
@@ -283,7 +283,8 @@ internal sealed class ModCommandHandlers(
                     result = FactionOperationResult.Success(string.Join("\n", walletLines.Concat(journalLines).OrderByDescending(t => t.Utc).Take(20).Select(t => t.Line)));
                     break;
                 case "transaction":
-                    var wallet = currency.TransactionEconomy?.Data().Transactions.SingleOrDefault(t => t.Id == p[0] && t.WalletPayment != null);
+                    var wallet = currency.TransactionEconomy?.Transaction(p[0]);
+                    if (wallet?.WalletPayment == null) wallet = null;
                     var transaction = currency.Journal.Transactions.SingleOrDefault(t => t.Id == p[0] && !t.EvidenceOnly);
                     object available = (object?)wallet ?? transaction
                         ?? throw new InvalidOperationException("Unknown currency transaction ID. For ledger transactions, use /ledger transaction.");
@@ -1470,7 +1471,7 @@ internal sealed class ModCommandHandlers(
             {
                 string help = "Use /ledger info <ledger>; deposit <ledger> <currency> [quantity]; withdraw <ledger> <currency> <groupId> <quantity>; pay <sourceLedger> <recipientLedger> <currency> <baseUnits>; history <ledger> [page]; disposal <factionLedger> policy|share|removeshare ...; dissolve <factionLedger> [confirm token].\nLedger references: me, player:<nameOrUid>, faction:<nameOrId>, server, or ledger ID. Quote references containing spaces.";
                 if (caller.HasPrivilege(Privilege.controlserver))
-                    help += "\nAdministrator tools: freeze <ledger> true|false <reason>; adjust <ledger> <currency> add|remove <catalogueId|groupId> <quantity> <reason>; transaction <id>; export <id>; recover <id> <reason>; reload; reconcilecatalogue; reconcilepayments.";
+                    help += "\nAdministrator tools: freeze <ledger> true|false <reason>; adjust <ledger> <currency> add|remove <catalogueId|groupId> <quantity> <reason>; transaction <id>; export <id>; recover <id> <reason>; reload; reconcilecatalogue; reconcilepayments; archive info|preview|run.";
                 help += "\nInventory tax refunds: /ledger taxrefund [billId].";
                 help += "\nFor unpaid taxes owed to a dissolving faction: /ledger dissolve <faction-ledger> forgive|treasury.";
                 if (caller.HasPrivilege(Privilege.controlserver))
@@ -1485,6 +1486,9 @@ internal sealed class ModCommandHandlers(
                     break;
                 case "taxrefund":
                     result = service.CollectTaxRefund(caller, p[1..]);
+                    break;
+                case "archive" when p.Length == 2 && p[1] is "info" or "preview" or "run":
+                    result = service.ArchiveHistory(caller, preview: p[1] != "run");
                     break;
                 case "reconcilepayments" when p.Length == 1:
                     if (!caller.HasPrivilege(Privilege.controlserver))
@@ -1506,9 +1510,11 @@ internal sealed class ModCommandHandlers(
                 case "history" when p.Length is 2 or 3:
                     var l = service.InspectLedger(caller, p[1]);
                     int page = p.Length == 3 ? checked((int)Number(2)) : 1;
-                    var rows = service.Data().Transactions.Where(t => t.LedgerIds.Contains(l.Id)
+                    var historyData = service.Data();
+                    var historyIds = historyData.TransactionEvidence.Where(t => t.LedgerIds.Contains(l.Id)
                         && (t.State == TransactionState.Posted || caller.HasPrivilege(Privilege.controlserver) || t.Actor == caller.Player?.PlayerUID))
-                        .Reverse().Skip(checked((page - 1) * 20)).Take(20);
+                        .OrderByDescending(t => t.Utc).ThenByDescending(t => t.Id).Skip(checked((page - 1) * 20)).Take(20).Select(t => t.Id);
+                    var rows = service.History(historyData, historyIds);
                     result = FactionOperationResult.Success("Ledger history, page " + page + ":\n" + string.Join("\n", rows.Select(t =>
                     {
                         string reason = service.HistoryReason(t, l);
@@ -1557,13 +1563,13 @@ internal sealed class ModCommandHandlers(
                 case "transaction" when p.Length == 2:
                     if (!caller.HasPrivilege(Privilege.controlserver))
                         throw new InvalidOperationException("Administrator privilege required.");
-                    string text = JsonSerializer.Serialize(service.Data().Transactions.Single(t => t.Id == p[1]), new JsonSerializerOptions { WriteIndented = true });
+                    string text = JsonSerializer.Serialize(service.Transaction(p[1]) ?? throw new InvalidOperationException("Unknown transaction ID."), new JsonSerializerOptions { WriteIndented = true });
                     result = FactionOperationResult.Success(text.Length <= 16000 ? text : text[..15000] + "\nRecord truncated for chat; use /ledger export " + p[1]);
                     break;
                 case "export" when p.Length == 2:
                     if (!caller.HasPrivilege(Privilege.controlserver))
                         throw new InvalidOperationException("Administrator privilege required.");
-                    var export = service.Data().Transactions.Single(t => t.Id == p[1]);
+                    var export = service.Transaction(p[1]) ?? throw new InvalidOperationException("Unknown transaction ID.");
                     string path = System.IO.Path.Combine(api.GetOrCreateDataPath("FactionFrameworkEconomyAudit"), export.Id + ".json");
                     System.IO.File.WriteAllText(path, JsonSerializer.Serialize(export, new JsonSerializerOptions { WriteIndented = true }));
                     result = FactionOperationResult.Success("Audit record exported to " + path);

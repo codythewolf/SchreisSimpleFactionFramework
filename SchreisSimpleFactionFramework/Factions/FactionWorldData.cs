@@ -18,13 +18,17 @@ namespace FactionFramework
         public List<FactionRecord> Factions { get; set; }
             = new List<FactionRecord>();
 
-        public FactionWorldData Copy()
+        public FactionWorldData Copy() => CopyWithEconomy(Economy);
+
+        // Economy commits supply a replacement: do not clone the old economy just to discard it.
+        // The replacement is still detached, as are all other mutable world records.
+        internal FactionWorldData CopyWithEconomy(EconomyWorldData economy)
         {
             return new FactionWorldData
             {
                 SchemaVersion = SchemaVersion,
                 CompletedFoundingTransactions = new(CompletedFoundingTransactions),
-                Economy = Economy.Copy(),
+                Economy = economy.Copy(),
                 MembershipTaxes = MembershipTaxes.Copy(),
                 Diplomacy = Diplomacy.Copy(),
                 DiplomacyVersion = DiplomacyVersion,

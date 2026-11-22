@@ -52,9 +52,10 @@ public sealed partial class EconomyService
     private readonly PreviewStore<CofferPreview> cofferPreviews = new(q => q.Expires, q => q.Token);
     private readonly Dictionary<string, CofferSession> cofferSessions = new();
     private long cofferTick;
+    private bool refreshingCoffers;
     internal static bool At(EconomyCoffer c, BlockPos pos) => c.X == pos.X && c.Y == pos.Y && c.Z == pos.Z && c.Dimension == pos.dimension;
     private static string LinkBasis(EconomyCoffer link) => JsonSerializer.Serialize(link);
-    internal EconomyCoffer Link(string id) => Data().Coffers.SingleOrDefault(c => c.Id == id && !c.Invalidated) ?? throw new InvalidOperationException("Coffer assignment is missing or invalidated.");
+    internal EconomyCoffer Link(string id) => Read().CofferSnapshot(id);
     private static Caller PlayerCaller(IPlayer player) => new() { Player = player, Type = EnumCallerType.Player };
     internal void LocalAccess(IPlayer player, BlockPos pos, EnumBlockAccessFlags access)
     {
@@ -159,32 +160,39 @@ public sealed partial class EconomyService
         Changed += RefreshCoffers;
     }
 
-    private (EconomyCoffer Link, EconomyLedger Ledger) SessionAccess(IPlayer player, BlockPos pos, string id)
+    private (EconomyCoffer Link, EconomyLedgerRead Ledger) SessionAccess(IPlayer player, BlockPos pos, string id, EconomyReadState? read = null)
     {
-        Ready(); LocalAccess(player, pos, EnumBlockAccessFlags.Use);
+        read ??= Read(); Ready(read); LocalAccess(player, pos, EnumBlockAccessFlags.Use);
         var be = api.World.BlockAccessor.GetBlockEntity(pos) as BlockEntityEconomyCoffer;
-        var link = Link(id);
+        var link = read.CofferSnapshot(id);
         if (be?.CofferId != id || !At(link, pos)) throw new InvalidOperationException("Coffer assignment/location mismatch.");
-        return (link, Resolve(PlayerCaller(player), link.LedgerId, EconomyRight.View, false));
+        var ledger = read.Ledger(link.LedgerId) ?? throw new InvalidOperationException("Coffer ledger is missing.");
+        Authorize(PlayerCaller(player), ledger.OwnerKind, ledger.OwnerId, EconomyRight.View, read);
+        if (ledger.Closed) throw new InvalidOperationException("This ledger is closed. Administrators can inspect its retained history.");
+        Ready(read); // Native access callbacks must not leave us inspecting an obsolete published state.
+        return (link, ledger);
     }
     internal void OpenCoffer(IPlayer player, BlockPos pos, string id)
     {
-        SessionAccess(player, pos, id);
+        var read = Read(); SessionAccess(player, pos, id, read);
         var occupied = cofferSessions.Values.FirstOrDefault(s => s.CofferId == id);
         if (occupied != null && occupied.PlayerUid != player.PlayerUID) throw new InvalidOperationException("This Coffer is being used by another player.");
         foreach (var old in cofferSessions.Values.Where(s => s.PlayerUid == player.PlayerUID).ToArray()) Close(old);
-        var session = new CofferSession { PlayerUid = player.PlayerUID, CofferId = id, Pos = pos.Copy() }; cofferSessions[player.PlayerUID] = session; SendView(session, player, 0, true);
+        var session = new CofferSession { PlayerUid = player.PlayerUID, CofferId = id, Pos = pos.Copy() }; cofferSessions[player.PlayerUID] = session; SendView(session, player, 0, true, read);
     }
-    private void SendView(CofferSession s, IPlayer player, int page, bool force)
+    private string CofferFingerprint(EconomyReadState read, EconomyCoffer link, EconomyLedgerRead ledger)
+        => JsonSerializer.Serialize(new { Holdings = read.Currency(ledger.Id, link.Currency)?.Fingerprint, ledger.Frozen, Catalogue = currency.Fingerprint });
+    private void SendView(CofferSession s, IPlayer player, int page, bool force, EconomyReadState? read = null)
     {
-        var access = SessionAccess(player, s.Pos, s.CofferId); var h = access.Ledger.Currencies.FirstOrDefault(c => c.Tag == access.Link.Currency);
-        string fingerprint = JsonSerializer.Serialize(new { Holdings = h, access.Ledger.Frozen, currency.Fingerprint });
+        read ??= Read();
+        var access = SessionAccess(player, s.Pos, s.CofferId, read); var h = read.Currency(access.Ledger.Id, access.Link.Currency);
+        string fingerprint = CofferFingerprint(read, access.Link, access.Ledger);
         if (!force && s.Fingerprint == fingerprint) return;
         long stackCount = h?.Coins.Sum(g => 1 + (g.Quantity - 1) / CofferSlotMaximum) ?? 0;
         int pages = checked((int)Math.Max(1, (stackCount + CofferSlots - 1) / CofferSlots)); page = Math.Clamp(page, 0, pages - 1);
         var view = new CofferView { Session = s.Token, Revision = Guid.NewGuid().ToString("N"), Page = page, Pages = pages, Title = access.Link.Currency + " Coffer", Summary = currency.FormatAmount(access.Link.Currency, h?.Value ?? 0) + (access.Ledger.Frozen ? " | Frozen" : "") };
         long skip = (long)page * CofferSlots;
-        foreach (var g in h?.Coins ?? new List<EconomyCoin>())
+        foreach (var g in h?.Coins.AsEnumerable() ?? Enumerable.Empty<EconomyCoinRead>())
         {
             long chunks = 1 + (g.Quantity - 1) / CofferSlotMaximum;
             if (skip >= chunks) { skip -= chunks; continue; }
@@ -208,16 +216,31 @@ public sealed partial class EconomyService
     internal void CloseAt(BlockPos pos) { foreach (var s in cofferSessions.Values.Where(s => s.Pos.Equals(pos)).ToArray()) Close(s); }
     private void RefreshCoffers()
     {
-        foreach (var s in cofferSessions.Values.ToArray())
-            try { var player = api.Server.Players.FirstOrDefault(p => p.PlayerUID == s.PlayerUid && p.ConnectionState == EnumClientState.Playing) ?? throw new InvalidOperationException(); SendView(s, player, s.View.Page, false); }
-            catch { Close(s); }
+        if (refreshingCoffers || cofferSessions.Count == 0) return;
+        refreshingCoffers = true;
+        try
+        {
+            EconomyReadState read;
+            try { read = Read(); }
+            catch { foreach (var s in cofferSessions.Values.ToArray()) Close(s); return; }
+            foreach (var s in cofferSessions.Values.ToArray())
+                try
+                {
+                    if (!factions.IsCurrentEconomyRead(read)) read = Read();
+                    var player = api.Server.Players.FirstOrDefault(p => p.PlayerUID == s.PlayerUid && p.ConnectionState == EnumClientState.Playing) ?? throw new InvalidOperationException();
+                    SendView(s, player, s.View.Page, false, read);
+                }
+                catch { Close(s); }
+        }
+        finally { refreshingCoffers = false; }
     }
     internal void CofferAction(IPlayer player, BlockPos pos, CofferRequest request)
     {
         if (!cofferSessions.TryGetValue(player.PlayerUID, out var s) || !s.Pos.Equals(pos) || request.Session != s.Token) throw new InvalidOperationException("No authorized Coffer session.");
         if (request.Action == "close") { Close(s); return; }
-        SessionAccess(player, pos, s.CofferId);
-        if (request.Revision != s.View.Revision) { SendView(s, player, s.View.Page, true); throw new InvalidOperationException("Coffer holdings changed; use the refreshed view."); }
+        var read = Read(); var access = SessionAccess(player, pos, s.CofferId, read);
+        if (request.Revision != s.View.Revision || s.Fingerprint != CofferFingerprint(read, access.Link, access.Ledger))
+        { SendView(s, player, s.View.Page, true, read); throw new InvalidOperationException("Coffer holdings changed; use the refreshed view."); }
         if (request.Action == "page") { SendView(s, player, request.Page, true); return; }
         if (request.Action != "click" || request.Slot < 0 || request.Slot >= CofferSlots || (request.Button != (int)EnumMouseButton.Left && request.Button != (int)EnumMouseButton.Right && request.Button != (int)EnumMouseButton.Wheel)) throw new InvalidOperationException("Invalid Coffer action.");
         TransferCoffer(player, s, request); SendView(s, player, s.View.Page, true);

@@ -42,7 +42,7 @@ public sealed partial class ParcelAuthorityService : IDisposable
         reconciling = true;
         try
         {
-            var world = parcels.AuthoritySnapshot(); var source = factions.InfluenceSnapshot().Territory;
+            var world = parcels.AuthoritySnapshot(); var source = factions.TerritorySnapshot();
             long revision = world.Authority.Revision;
             if (ParcelAuthorityEngine.Reconcile(world.Authority, world.Parcels, source, api.World.Calendar.TotalDays, world.Taxes))
                 parcels.CommitAuthority(revision, world.Authority, world.Taxes);
@@ -59,14 +59,14 @@ public sealed partial class ParcelAuthorityService : IDisposable
         {
             var result = Reconcile();
             if (!result.Succeeded) throw new RecoveryRequiredException("Authority synchronization required: " + result.Message);
-            if (parcels.AuthoritySnapshot().Authority.SourceSequence == factions.InfluenceSnapshot().Territory.Sequence) return;
+            if (parcels.AuthoritySnapshot().Authority.SourceSequence == factions.TerritorySnapshot().Sequence) return;
         }
         throw new RecoveryRequiredException("Territorial source kept changing; retry against a stable world.");
     }
     internal void PrepareStore(ParcelWorldData previous, ParcelWorldData candidate, bool synchronization)
     {
         if (candidate.Authority.Revision != previous.Authority.Revision) throw new InvalidOperationException("Parcel/authority changed while this operation was prepared.");
-        var source = factions.InfluenceSnapshot().Territory;
+        var source = factions.TerritorySnapshot();
         if (!candidate.Authority.Initialized || candidate.Authority.SourceSequence != source.Sequence
             || candidate.Authority.SourceHash != (source.Events.LastOrDefault()?.Hash ?? new string('0', 64))) throw new InvalidOperationException("Territorial source changed; synchronize authority and request a fresh preview.");
         if (!synchronization)

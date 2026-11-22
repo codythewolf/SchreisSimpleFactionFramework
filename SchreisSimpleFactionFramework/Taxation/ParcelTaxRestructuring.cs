@@ -138,7 +138,7 @@ public sealed partial class ParcelService
         var sources = sourceIds.ToHashSet(StringComparer.Ordinal);
         var cycles = candidate.Taxes.RestructuringCycles(sources).ToArray();
         if (cycles.Length == 0) return;
-        var territory = factions?.InfluenceSnapshot().Territory
+        var territory = factions?.TerritorySnapshot()
             ?? throw new RecoveryRequiredException("Tax cycle carry requires the faction territory register.");
         var reader = new ParcelTaxEligibilityReader(data, territory, gameDay);
         foreach (var cycle in cycles)

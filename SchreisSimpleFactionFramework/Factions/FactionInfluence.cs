@@ -19,6 +19,11 @@ public sealed partial class FactionService
         if (!IsLoaded) throw new RecoveryRequiredException("Faction/SoI register unavailable. " + LoadError);
         return factionData.Copy();
     }
+    internal TerritoryOutboxData TerritorySnapshot()
+    {
+        if (!IsLoaded) throw new RecoveryRequiredException("Faction/SoI register unavailable. " + LoadError);
+        return factionData.Territory.Copy();
+    }
     internal FactionOperationResult CommitInfluence(FactionWorldData candidate, double? effectiveDay = null)
         => SaveAndActivate(candidate, economyWrite: true, influenceWrite: true, effectiveDay: effectiveDay);
 
@@ -31,7 +36,7 @@ public sealed partial class FactionService
     private static void ValidateInfluenceFinance(FactionWorldData world)
     {
         (world.Influence.Upkeep ?? throw new InvalidOperationException("Missing SoI upkeep register.")).Validate(world.Influence, world.Economy);
-        var transactions = world.Economy.Transactions.ToDictionary(t => t.Id, StringComparer.Ordinal);
+        var transactions = world.Economy.TransactionEvidence.ToDictionary(t => t.Id, StringComparer.Ordinal);
         foreach (var operation in world.Influence.Operations.Where(o => o.Kind is "found" or "relocate"))
         {
             var payment = InfluencePaymentEvidence.Read(operation);
@@ -47,10 +52,13 @@ public sealed partial class FactionService
                 continue;
             }
             if (audit == null || audit.Operation != "influence-payment" || audit.Actor != operation.Actor || audit.LedgerIds.Count != 1 || audit.LedgerIds[0] != payment.Ledger
-                || audit.Changes.Any(c => !payment.Costs.Any(cost => cost.CurrencyId == c.Currency)))
+                || audit.Changes.Any(c => !payment.Costs.Any(cost => cost.CurrencyId == c.Currency))
+                || audit.ArchivedDeltas?.Any(c => c.LedgerId != payment.Ledger || !payment.Costs.Any(cost => cost.CurrencyId == c.Currency)) == true)
                 throw new InvalidOperationException("SoI completion lacks matching ledger debit evidence.");
             foreach (var cost in payment.Costs)
-                if (audit.Changes.Where(c => c.Currency == cost.CurrencyId).Aggregate(0L, (sum, c) => checked(sum + checked(c.Before * c.BeforeUnitValue) - checked(c.After * c.UnitValue))) != cost.BaseUnits)
+                if ((audit.ArchivedDeltas == null
+                    ? audit.Changes.Where(c => c.Currency == cost.CurrencyId).Aggregate(0L, (sum, c) => checked(sum + checked(c.Before * c.BeforeUnitValue) - checked(c.After * c.UnitValue)))
+                    : -audit.ArchivedDeltas.Where(c => c.Currency == cost.CurrencyId).Sum(c => c.Amount)) != cost.BaseUnits)
                     throw new InvalidOperationException("SoI ledger debit does not match the recorded currency bundle.");
         }
     }

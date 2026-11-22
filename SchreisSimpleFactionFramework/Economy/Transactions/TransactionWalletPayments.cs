@@ -9,13 +9,14 @@ internal sealed partial class TransactionService
 {
     internal FactionOperationResult? RecordedWalletPayment(string id, string payer, WalletPaymentTerms? terms = null)
     {
-        var entry = factions.TransactionSnapshot(id);
+        var entry = factions.TransactionEvidenceSnapshot(id);
         if (entry == null) return null;
         if (entry.WalletPayment == null || entry.Actor != payer || terms != null && entry.WalletPayment != terms)
             return FactionOperationResult.Error("Payment confirmation does not match your request.");
         return entry.State switch
         {
-            TransactionState.Posted when entry.Outcome.Length == 0 => FactionOperationResult.Success(entry.Reason),
+            TransactionState.Posted when entry.Outcome.Length == 0 => FactionOperationResult.Success(entry.Reason.Length > 0
+                ? entry.Reason : "Payment was already posted. Transaction: " + id),
             TransactionState.Rejected => FactionOperationResult.Error(entry.Outcome),
             _ => FactionOperationResult.RecoveryRequired("Payment is awaiting reconciliation. Transaction: " + id)
         };
@@ -43,7 +44,7 @@ internal sealed partial class TransactionService
 
     internal bool HasWalletPosting(CurrencyTransaction receipt)
     {
-        var entry = factions.TransactionSnapshot(receipt.ActionId);
+        var entry = factions.TransactionEvidenceSnapshot(receipt.ActionId);
         if (entry == null) return false;
         var terms = entry.WalletPayment;
         if (!receipt.EvidenceOnly || receipt.Kind != "economy" || receipt.Id != receipt.ActionId

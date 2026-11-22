@@ -66,9 +66,7 @@ public sealed class CurrencyLedgerService
             EconomyTransaction[] recorded = [];
             try
             {
-                recorded = economy.Data().Transactions.Where(t =>
-                        t.Fee != null && (admin || t.Actor == uid)
-                        || t.WalletPayment != null && (admin || t.Actor == uid || t.WalletPayment.RecipientUid == uid)).ToArray();
+                recorded = economy.PostingHistory(admin, uid, p.Length == 1 && p[0] != "list" ? p[0] : null).ToArray();
             }
             catch (Exception ex) { warning += "Transaction register unavailable: " + ex.Message + "\n"; }
             var journal=currency.Journal.Transactions.Where(t=>!t.EvidenceOnly&&(admin||t.PayerUid==uid||t.RecipientUid==uid||t.CreditPlan?.RecipientUid==uid||credits.Any(c=>c.Id==t.Id||c.Id==t.ReferenceId))).ToArray();

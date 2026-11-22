@@ -1,0 +1,350 @@
+{
+  "SchemaVersion": 1,
+  "Baseline": "2026-11-21-payment-stages-scoped-encoding.json",
+  "After": "2026-11-21-payment-stages-deep-copies.json",
+  "Comparisons": [
+    {
+      "State": "stages-archived",
+      "History": 1000,
+      "BeforeEconomyBytes": 1791924,
+      "AfterEconomyBytes": 1791924,
+      "BeforeLiveTransactions": 5,
+      "AfterLiveTransactions": 5,
+      "BeforeReceipts": 1000,
+      "AfterReceipts": 1000,
+      "BeforeControlStartMs": 325.1743,
+      "AfterControlStartMs": 241.7708,
+      "StartReductionPercent": 25.648859703857283,
+      "BeforeControlEndMs": 260.9848,
+      "AfterControlEndMs": 197.6098,
+      "EndReductionPercent": 24.283023379139323,
+      "BeforeControlStartAllocation": 182787000,
+      "AfterControlStartAllocation": 142581544,
+      "BeforeControlEndAllocation": 147523352,
+      "AfterControlEndAllocation": 107773640,
+      "BeforeInstrumentedMs": 292.4739,
+      "AfterInstrumentedMs": 243.7422,
+      "BeforeInstrumentedAllocation": 148202440,
+      "AfterInstrumentedAllocation": 142680400,
+      "BeforeCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "AfterCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "BeforeCopyMs": 95.9918,
+      "AfterCopyMs": 11.0673,
+      "AfterSnapshotCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterValidationCalls": [
+        5,
+        5,
+        5
+      ],
+      "AfterCommitCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterPublicationCalls": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "State": "stages-archived",
+      "History": 10000,
+      "BeforeEconomyBytes": 11044231,
+      "AfterEconomyBytes": 11044231,
+      "BeforeLiveTransactions": 14,
+      "AfterLiveTransactions": 14,
+      "BeforeReceipts": 10000,
+      "AfterReceipts": 10000,
+      "BeforeControlStartMs": 1363.9133,
+      "AfterControlStartMs": 832.9156,
+      "StartReductionPercent": 38.931924778503145,
+      "BeforeControlEndMs": 1657.0118,
+      "AfterControlEndMs": 826.8966,
+      "EndReductionPercent": 50.097120611935296,
+      "BeforeControlStartAllocation": 609287416,
+      "AfterControlStartAllocation": 348921280,
+      "BeforeControlEndAllocation": 609824504,
+      "AfterControlEndAllocation": 349146544,
+      "BeforeInstrumentedMs": 1679.4172,
+      "AfterInstrumentedMs": 837.2073,
+      "BeforeInstrumentedAllocation": 609556880,
+      "AfterInstrumentedAllocation": 349025904,
+      "BeforeCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "AfterCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "BeforeCopyMs": 1022.8953,
+      "AfterCopyMs": 138.159,
+      "AfterSnapshotCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterValidationCalls": [
+        5,
+        5,
+        5
+      ],
+      "AfterCommitCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterPublicationCalls": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "State": "stages-archived",
+      "History": 35690,
+      "BeforeEconomyBytes": 37453737,
+      "AfterEconomyBytes": 37453737,
+      "BeforeLiveTransactions": 39,
+      "AfterLiveTransactions": 39,
+      "BeforeReceipts": 35690,
+      "AfterReceipts": 35690,
+      "BeforeControlStartMs": 4903.0136,
+      "AfterControlStartMs": 3032.6625,
+      "StartReductionPercent": 38.146969447525095,
+      "BeforeControlEndMs": 4927.0892,
+      "AfterControlEndMs": 3092.0815,
+      "EndReductionPercent": 37.24324089768864,
+      "BeforeControlStartAllocation": 1924416968,
+      "AfterControlStartAllocation": 1035129880,
+      "BeforeControlEndAllocation": 1924898792,
+      "AfterControlEndAllocation": 1035300592,
+      "BeforeInstrumentedMs": 4923.0557,
+      "AfterInstrumentedMs": 3077.431,
+      "BeforeInstrumentedAllocation": 1924672640,
+      "AfterInstrumentedAllocation": 1035229640,
+      "BeforeCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "AfterCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "BeforeCopyMs": 2897.5524,
+      "AfterCopyMs": 590.3004,
+      "AfterSnapshotCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterValidationCalls": [
+        5,
+        5,
+        5
+      ],
+      "AfterCommitCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterPublicationCalls": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "State": "stages-live",
+      "History": 1000,
+      "BeforeEconomyBytes": 2444865,
+      "AfterEconomyBytes": 2444865,
+      "BeforeLiveTransactions": 1003,
+      "AfterLiveTransactions": 1003,
+      "BeforeReceipts": 0,
+      "AfterReceipts": 0,
+      "BeforeControlStartMs": 294.6029,
+      "AfterControlStartMs": 141.8065,
+      "StartReductionPercent": 51.865205671770376,
+      "BeforeControlEndMs": 307.5606,
+      "AfterControlEndMs": 142.4229,
+      "EndReductionPercent": 53.6927356755059,
+      "BeforeControlStartAllocation": 150929736,
+      "AfterControlStartAllocation": 100400192,
+      "BeforeControlEndAllocation": 151413368,
+      "AfterControlEndAllocation": 100571952,
+      "BeforeInstrumentedMs": 290.5995,
+      "AfterInstrumentedMs": 141.2173,
+      "BeforeInstrumentedAllocation": 151187704,
+      "AfterInstrumentedAllocation": 100502200,
+      "BeforeCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "AfterCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "BeforeCopyMs": 134.2735,
+      "AfterCopyMs": 7.3619,
+      "AfterSnapshotCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterValidationCalls": [
+        5,
+        5,
+        5
+      ],
+      "AfterCommitCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterPublicationCalls": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "State": "stages-live",
+      "History": 10000,
+      "BeforeEconomyBytes": 17582865,
+      "AfterEconomyBytes": 17582865,
+      "BeforeLiveTransactions": 10003,
+      "AfterLiveTransactions": 10003,
+      "BeforeReceipts": 0,
+      "AfterReceipts": 0,
+      "BeforeControlStartMs": 1748.3342,
+      "AfterControlStartMs": 639.5483,
+      "StartReductionPercent": 63.41956246122737,
+      "BeforeControlEndMs": 1750.7334,
+      "AfterControlEndMs": 637.4147,
+      "EndReductionPercent": 63.59156111375952,
+      "BeforeControlStartAllocation": 647571176,
+      "AfterControlStartAllocation": 284025120,
+      "BeforeControlEndAllocation": 648056128,
+      "AfterControlEndAllocation": 284196272,
+      "BeforeInstrumentedMs": 1774.2324,
+      "AfterInstrumentedMs": 642.7768,
+      "BeforeInstrumentedAllocation": 647829712,
+      "AfterInstrumentedAllocation": 284124560,
+      "BeforeCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "AfterCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "BeforeCopyMs": 926.8635,
+      "AfterCopyMs": 104.837,
+      "AfterSnapshotCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterValidationCalls": [
+        5,
+        5,
+        5
+      ],
+      "AfterCommitCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterPublicationCalls": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "State": "stages-live",
+      "History": 35690,
+      "BeforeEconomyBytes": 60793445,
+      "AfterEconomyBytes": 60793445,
+      "BeforeLiveTransactions": 35693,
+      "AfterLiveTransactions": 35693,
+      "BeforeReceipts": 0,
+      "AfterReceipts": 0,
+      "BeforeControlStartMs": 5587.0909,
+      "AfterControlStartMs": 2272.9901,
+      "StartReductionPercent": 59.317109016429285,
+      "BeforeControlEndMs": 5637.7625,
+      "AfterControlEndMs": 2283.2711,
+      "EndReductionPercent": 59.50040286372476,
+      "BeforeControlStartAllocation": 2055927728,
+      "AfterControlStartAllocation": 798377232,
+      "BeforeControlEndAllocation": 2056411488,
+      "AfterControlEndAllocation": 798548336,
+      "BeforeInstrumentedMs": 5623.737,
+      "AfterInstrumentedMs": 2097.8789,
+      "BeforeInstrumentedAllocation": 2056184912,
+      "AfterInstrumentedAllocation": 798476952,
+      "BeforeCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "AfterCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "BeforeCopyMs": 4047.1443,
+      "AfterCopyMs": 456.5009,
+      "AfterSnapshotCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterValidationCalls": [
+        5,
+        5,
+        5
+      ],
+      "AfterCommitCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterPublicationCalls": [
+        2,
+        2,
+        2
+      ]
+    }
+  ],
+  "Limits": [
+    "Same host and fixture shapes, separate serial runs; no statistical confidence or stable tail claim.",
+    "Start/end comparisons pair corresponding uninstrumented control medians from each run.",
+    "Instrumented totals include observer and JIT/GC effects; use controls for latency.",
+    "Allocation volume is not retained memory.",
+    "History is synthetic fixture input; measured payments and archive operations use real services."
+  ]
+}

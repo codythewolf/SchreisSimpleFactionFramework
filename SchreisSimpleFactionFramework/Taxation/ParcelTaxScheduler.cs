@@ -299,7 +299,7 @@ public sealed partial class ParcelService
         var candidate = Copy(data);
         var taxes = candidate.Taxes;
         if (calendarChanged) taxes.ReanchorCalendar(day, daysPerMonth);
-        var source = factions?.InfluenceSnapshot().Territory
+        var source = factions?.TerritorySnapshot()
             ?? throw new RecoveryRequiredException("Tax billing requires the faction territory register.");
         var pendingRemoval = taxes.ActivePolicies.Keys.Concat(taxes.OpenCycleCreditorIds()).Distinct()
             .Where(id => factions!.ParcelOwnerRecord(id) is { RemovalPending: true }).ToHashSet();

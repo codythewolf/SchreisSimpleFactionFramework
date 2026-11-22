@@ -83,6 +83,9 @@ public sealed class EconomyTransaction
     public TaxTransactionLink? Tax { get; set; }
     public List<RecurringChargeTerms>? ChargeHistory { get; set; }
     public WalletPaymentTerms? WalletPayment { get; set; }
+    public string? FinalizedUtc { get; set; }
+    // Transient aggregate evidence for an archived record; full coin changes remain in its JSON archive.
+    internal IReadOnlyList<ArchivedLedgerDelta>? ArchivedDeltas { get; set; }
 }
 
 public sealed record WalletPaymentTerms(string RecipientUid, string Currency, long Amount);
@@ -124,7 +127,11 @@ public sealed partial class EconomyWorldData
     [System.Text.Json.Serialization.JsonRequired] public List<EconomyLedger> Ledgers { get; set; } = new();
     [System.Text.Json.Serialization.JsonRequired] public List<EconomyCoffer> Coffers { get; set; } = new();
     [System.Text.Json.Serialization.JsonRequired] public List<EconomyTransaction> Transactions { get; set; } = new();
-    public EconomyWorldData Copy() => JsonSerializer.Deserialize<EconomyWorldData>(JsonSerializer.Serialize(this))!;
+    public List<EconomyArchiveBatch> ArchiveBatches { get; set; } = new();
+    public List<EconomyArchiveReceipt> ArchivedTransactions { get; set; } = new();
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal IEnumerable<EconomyTransaction> TransactionEvidence => Transactions.Concat(ArchivedTransactions.Select(r => r.Evidence));
+    public EconomyWorldData Copy() => EconomyCopies.World(this);
     public void Validate()
     {
         if (SchemaVersion != 1 || Revision < 0 || Ledgers == null || Coffers == null || Transactions == null || Catalogue == null)
@@ -181,9 +188,11 @@ public sealed partial class EconomyWorldData
                 || (c.X.HasValue != c.Y.HasValue || c.X.HasValue != c.Z.HasValue) || (!c.Invalidated && (Ledgers.Single(l => l.Id == c.LedgerId).Closed || !links.Add(c.LedgerId + ":" + c.Currency))))
                 throw new InvalidOperationException("Invalid or duplicate Coffer reservation.");
         var txids = new HashSet<string>();
+        ValidateArchives();
         foreach (var t in Transactions)
             if (!Guid.TryParseExact(t.Id, "N", out _) || !txids.Add(t.Id) || string.IsNullOrWhiteSpace(t.Actor) || string.IsNullOrWhiteSpace(t.Operation)
                 || t.Reason == null || !DateTimeOffset.TryParse(t.Utc, out _) || t.LedgerIds == null || t.LedgerIds.Any(id => !ids.Contains(id)) || t.Changes == null
+                || t.FinalizedUtc != null && !DateTimeOffset.TryParse(t.FinalizedUtc, out _)
                 || !Enum.IsDefined(t.State) || t.Outcome == null || t.Legs == null
                 || (t.ParcelSale == null && t.Fee == null && t.Tax == null && t.State != TransactionState.Posted && (t.Changes.Count != 0 || t.Legs.Count != 0))
                 || t.State == TransactionState.Held && t.ParcelSale == null && t.Tax == null
@@ -199,7 +208,7 @@ public sealed partial class EconomyWorldData
                 || t.Changes.Any(c => c == null || !t.LedgerIds.Contains(c.LedgerId) || !CurrencyCatalogue.IsId(c.Currency) || !Guid.TryParseExact(c.GroupId, "N", out _)
                     || !CurrencyCatalogue.IsItemId(c.EntryId) || string.IsNullOrEmpty(c.Template) || c.Before < 0 || c.After < 0 || c.UnitValue < 1 || c.BeforeUnitValue < 0))
                 throw new InvalidOperationException("Invalid economy transaction history.");
-        foreach (var sale in Transactions.Where(t => t.ParcelSale != null))
+        foreach (var sale in TransactionEvidence.Where(t => t.ParcelSale != null))
         {
             var credit = sale.ParcelSale!;
             credit.Validate();
@@ -234,9 +243,9 @@ public sealed partial class EconomyWorldData
         if (CatalogueIntent is { } intent && !Transactions.Any(t => t.Id == intent.TransactionId
             && t.Operation == "catalogue-prepared" && t.State == TransactionState.Pending))
             throw new InvalidOperationException("Catalogue intent is missing its pending transaction.");
-        foreach (var entry in Transactions.Where(t => t.Fee != null))
+        foreach (var entry in TransactionEvidence.Where(t => t.Fee != null))
             TransactionService.ValidateFee(entry, ParcelPayments);
-        foreach (var entry in Transactions.Where(t => t.WalletPayment != null || t.Operation == "wallet-payment"))
+        foreach (var entry in TransactionEvidence.Where(t => t.WalletPayment != null || t.Operation == "wallet-payment"))
             TransactionService.ValidateWalletPayment(entry);
         ValidateTaxPayments();
     }

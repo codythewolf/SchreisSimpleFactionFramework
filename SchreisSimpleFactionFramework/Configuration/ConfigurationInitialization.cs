@@ -56,7 +56,8 @@ internal static class ConfigurationInitialization
     private static bool RetainedEvidence(ICoreServerAPI api)
     {
         // These files may belong to an unloaded world using the same server-wide configuration.
-        foreach (var entry in new[] { (Directory: "FactionFrameworkCurrency", Pattern: "*.json"), (Directory: "FactionFrameworkAudit", Pattern: "audit-*.jsonl") })
+        foreach (var entry in new[] { (Directory: "FactionFrameworkCurrency", Pattern: "*.json"), (Directory: "FactionFrameworkAudit", Pattern: "audit-*.jsonl"),
+            (Directory: "FactionFrameworkEconomyArchives", Pattern: "*.json") })
             if (Directory.EnumerateFiles(api.GetOrCreateDataPath(entry.Directory), entry.Pattern, SearchOption.AllDirectories).Any()) return true;
         return false;
     }

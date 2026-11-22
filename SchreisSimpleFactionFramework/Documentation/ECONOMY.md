@@ -4,6 +4,16 @@ This specification consolidates the agreed design of 2026-10-27. Implementation 
 
 Parcel taxes use shared in-game billing and ledger-only automatic collection. SoI membership grace uses real time. See the [tax milestone verification](SOI_TAX_IMPLEMENTATION_REVIEW.md#parcel-taxation-verification) for evidence covering the tax integration.
 
+Economy commit candidates copy the supplied replacement economy directly, while detaching all mutable world records. Ledger movement checks inspect current published reservation and inventory-recovery evidence without cloning the economy journal. Posted/held-tax completion checks include archived summaries without changing their proof data. Pending/posted publications, validation, world-save authority and recovery behavior remain unchanged.
+
+See [write-preparation verification](ECONOMY_WRITE_PREPARATION_2026-11-21.md) for copy-isolation/recovery coverage, actual restarts and measured large-history improvements.
+
+Payment replay checks use immutable transaction summaries and a captured published revision, with preparation revalidating that revision. Territorial-only consumers receive detached outbox copies, and final world publication serializes directly to UTF-8 bytes. See [scoped registry reads and encoding](ECONOMY_SCOPED_READS_ENCODING_2026-11-21.md). These refinements do not combine pending/posted publications or remove proof/size validation.
+
+Whole-economy snapshots now use explicit deep copies of persisted fields, preserving detached records/collections, opaque coin templates, proof metadata and the legacy reset of transient archive evidence. See [explicit-copy verification](ECONOMY_EXPLICIT_COPIES_2026-11-21.md). Serialized formats and required save/size-check serialization remain unchanged.
+
+Archive checksum verification can reuse a private witness only when every persisted receipt payload value still matches its detached verified snapshot. The witness is not serialized; cold/changed data is rehashed, and all context/structure/domain checks still run. See [proof-reuse verification](ECONOMY_ARCHIVE_PROOF_REUSE_2026-11-21.md). This does not grant trust based solely on a transaction ID or stored hash.
+
 ## Agreed behavior
 
 - Personal, faction and administrator-controlled server ledgers hold multiple currencies. Coin groups preserve item code and complete typed attributes, with a quantity and stable group ID; individual coin objects are not persisted. Holdings are authoritative, with calculated current base-unit totals. There is no gameplay capacity limit; checked quantities, values, serialized sizes and bounded operations provide technical safeguards.
@@ -36,7 +46,9 @@ Arguments containing spaces use quotes, for example `"faction:Test Province"`. A
 | `/ledger deposit <ledger> <currencyTag> [quantity]` | Store the selected hotbar currency stack, or the specified quantity. |
 | `/ledger withdraw <ledger> <currencyTag> <groupId> <quantity>` | Return original coin attributes to carried hotbar/bag storage. Requires space. |
 | `/ledger pay <sourceLedger> <recipientLedger> <currencyTag> <baseUnits>` | Transfer value, issuing generated recipient denominations and payer change. |
-| `/ledger history <ledger> [page]` | Newest first, 20 transactions per page; large details are abbreviated in chat. |
+| `/ledger history <ledger> [page]` | Newest transaction date first, 20 per page, including archived records; large details are abbreviated in chat. |
+| `/ledger archive info` or `/ledger archive preview` | Administrator inspection of retention, eligible history, next batch size and archive directory. No history is removed. |
+| `/ledger archive run` | Administrator archives one verified batch of eligible completed records, retaining operational proof in the world save. |
 | `/ledger disposal <factionLedger> policy Server\|Destroy\|Split` | Leader/admin selects one server-allowed disposal policy. |
 | `/ledger disposal <factionLedger> share <rankNameOrId> <percent>` | Set a direct-rank precedence group's positive percentage, up to two decimal places. Combined shares cannot exceed 100%. Equal-precedence ranks share one allocation. |
 | `/ledger disposal <factionLedger> removeshare <rankNameOrId>` | Remove that precedence group's configured allocation. |
@@ -64,11 +76,16 @@ Faction permission names are `LedgerView`, `LedgerDeposit`, `LedgerWithdraw`, `L
   "SchemaVersion": 1,
   "AllowedDisposalPolicies": [0, 1, 2],
   "CofferRequirements": [],
-  "CofferCost": null
+  "CofferCost": null,
+  "HistoryArchiveEnabled": true,
+  "HistoryRetentionDays": 30,
+  "HistoryArchiveBatchSize": 256
 }
 ```
 
 Disposal values are `0=Server`, `1=Destroy`, `2=Split`; configure a nonempty allowed subset. A Coffer is free unless requirements are configured. An item requirement has `ItemCode`, positive `Quantity`, and `Consume` (false means retain/reserve during the operation). Optional `CofferCost` has `CurrencyId` (the catalogue tag) and positive `BaseUnits`. Both item requirements and currency cost may apply. Costs come from the invoking player's carried inventory, not a selected ledger. Run administrator `/ledger reload` after editing settings. Missing existing configuration fails closed instead of silently restoring free acquisition defaults.
+
+History defaults retain 30 real days after finalization, then start a daily archive sweep. Each pass handles at most 256 records, with further batches spread across minute checks while a backlog remains. Retention accepts 1–36500 days and batch size accepts 1–1024 records. Disabling automatic archival leaves explicit administrator preview/run available. See [history archival](ECONOMY_HISTORY_ARCHIVE.md) for eligibility, recovery safeguards and backup requirements.
 
 Ledger-to-ledger payments and ledger charges also fund explicit parcel purchases, wilderness acquisition and expansion. Currency defaults to carried inventory. A trailing `ledger <reference>` option selects an authorized ledger, independently of recipient ownership. Sale proceeds credit the seller's personal or faction ledger offline. `/currency pay` pays an online player's carried inventory. See [parcel payments and recovery](PARCEL_SALES_LEDGER.md).
 
@@ -86,7 +103,7 @@ Faction dissolution posts one transaction in the same world save as the faction 
 
 | Administrator command | Purpose |
 |---|---|
-| `/ledger transaction <transactionId>` | Inspect a retained world audit record (large records are abbreviated). |
+| `/ledger transaction <transactionId>` | Inspect a live or archived audit record (large records are abbreviated). |
 | `/ledger export <transactionId>` | Export the full record under the server data path `FactionFrameworkEconomyAudit/<id>.json`. |
 | `/ledger freeze <ledger> true\|false "<reason>"` | Explicit audited freeze/unfreeze. |
 | `/ledger adjust <ledger> <currencyTag> add <entryId> <quantity> "<reason>"` | Add generated coins to a frozen, open ledger as an explicit correction. |
@@ -96,7 +113,19 @@ Faction dissolution posts one transaction in the same world save as the faction 
 
 Reasons are required for recovery, freezes and corrections (1–1000 characters). Adjustments are not an automatic repair mechanism. Retain consistent world, player and currency-journal backups; restoring only one can produce an intentionally blocked inconsistency. Do not clear audit/receipt data to force a replay. A missing pending catalogue result must be resolved against its before/after evidence.
 
-Technical safeguards currently include checked whole-number arithmetic, up to 1,000,000,000,000 base units per ledger/currency, up to 100,000 coin groups per ledger/currency, a 1 MiB encoded template limit and a 64 MiB economy register limit. Audit retention counts toward the register bound; reaching it requires administrative review rather than deleting history automatically. These are safety bounds, not advertised gameplay storage capacities. Full item attributes can contain substantial data; they are preserved without per-coin objects. No universal transaction guarantee across arbitrary process termination, external-mod mutation or inconsistent backup restores is claimed.
+Technical safeguards currently include checked whole-number arithmetic, up to 1,000,000,000,000 base units per ledger/currency, up to 100,000 coin groups per ledger/currency, a 1 MiB encoded template limit and a 64 MiB economy register limit. Eligible finalized history is copied to verified JSON archives before its full live records are replaced with compact operational receipts. Receipts and unresolved work still count toward the register bound; reaching it requires administrative review. These are safety bounds, not advertised gameplay storage capacities. Full item attributes can contain substantial data; they are preserved without per-coin objects. No universal transaction guarantee across arbitrary process termination, external-mod mutation or inconsistent backup restores is claimed.
+
+## Scoped runtime reads
+
+The authoritative economy remains in the existing world-save register. `EconomyReadState` provides a server-thread read context for one published world state, with direct indexes for ledger IDs, owner identities, Coffer IDs and faction references. It does not copy or index the transaction journal. Requested ledger records are detached copies; Coffer currency holdings are immutable projections that preserve separate attributed coin groups. Pending parcel reservation IDs are indexed for ledger inspection.
+
+Contexts are invalidated on successful state publication and on load, including reloads that retain the same economy revision. Cached currency projections belong to that context. Catalogue fingerprints are cached against a detached published catalogue, so retained edit drafts cannot mutate active configuration. Readiness checks still reject unavailable state and unresolved or incompatible catalogue migrations.
+
+The 250 ms Coffer safety check and synchronous change notifications remain in use. A refresh pass shares a scoped read context while rechecking each viewer's connection, native interaction range, local claim access, assignment and current direct ledger authority. Unchanged selected-currency fingerprints retain the current view without sending packets. Clicks compare the displayed holdings basis with current state as well as the session revision; a stale click refreshes the view without moving funds. Inventory changes continue through the authoritative transaction service and its existing recovery receipts.
+
+Scoped reads do not create records. Existing commands that ensure a ledger exists retain their explicit transaction-backed creation path. Mutable transaction preparation, journal persistence, storage safeguards and saved schemas are unchanged. Targeted/coalesced notifications and segmented persistence remain separate follow-up work.
+
+The initial implementation and repeated profiling are recorded in [the scoped-read report](SCOPED_ECONOMY_READS_2026-11-21.md).
 
 ## Verification status
 
@@ -128,3 +157,9 @@ Window layout and block-model editing are explained in `COFFER_DESIGN.md`. `Clie
 ## SoI foundation payments
 
 [SoI foundation](SOI_FOUNDATION.md) can require several currencies together. Its `influence` journal records use `Costs` for the full bundle while existing single-currency journal records retain `Cost`. Ledger debits, grant consumption, territorial records and completion proof share one faction-world outcome. Physical item requirements still use the carried-inventory plan. Known failures restore the prior image; uncertain results retain evidence and use the existing administrator `/ledger recover` workflow. Reconciliation checks the recorded bundle and matching ledger debit evidence. Historical audit values remain historical when catalogue values change.
+
+## World-save preparation
+
+World data retains one private copy of its last validated loaded or successfully published native payload for restoration. Native input/output arrays cannot mutate that private copy. A replacement is prepared before native storage and promoted only after success; rejection retains the old payload, uncertain restoration discards it and invokes existing recovery, and every load clears it before reading. Exact loaded bytes, including formatting, are restored on known failure. A new world without saved bytes retains the existing first-write fallback.
+
+Both 64 MiB economy size checks still serialize and count the full UTF-8 payload, now through a counting stream without retaining the complete output array. Finalization can change size, so its final check remains independent. Pending/posted publication, detached copies, validation, save format and commands are unchanged. The restoration snapshot costs one additional whole-world byte array in retained memory. See [implementation and verification](ECONOMY_SAVE_PREPARATION_2026-11-21.md).

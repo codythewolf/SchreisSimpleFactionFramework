@@ -17,7 +17,7 @@ internal sealed partial class TransactionService
             throw new InvalidOperationException("Economy changed while dissolution was being prepared. Retry against current holdings.");
 
         string id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("faction-dissolution/" + faction.Id)))[..32].ToLowerInvariant();
-        if (previous.Transactions.Any(t => t.Id == id))
+        if (previous.TransactionEvidence.Any(t => t.Id == id))
             throw new RecoveryRequiredException("A disposal transaction already exists for this faction. Transaction: " + id);
 
         var source = previous.Ledgers.Single(l => l.Id == closing.Id);

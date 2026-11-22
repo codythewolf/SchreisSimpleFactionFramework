@@ -244,7 +244,7 @@ public sealed partial class ParcelService
         if (observedThrough > api.World.Calendar.TotalDays)
             throw new InvalidOperationException("The tax observation cutoff is ahead of the game calendar.");
         var candidate = Copy(data);
-        var source = factions?.InfluenceSnapshot().Territory
+        var source = factions?.TerritorySnapshot()
             ?? throw new RecoveryRequiredException("Tax billing requires the faction territory register.");
         var reader = new ParcelTaxEligibilityReader(candidate, source, observedThrough);
         int processed = candidate.Taxes.CloseDueCycles(observedThrough, reader.Verify);

@@ -8,7 +8,7 @@ internal sealed partial class TransactionService
     internal FactionOperationResult OpenSale(EconomyWorldData next, CurrencyCredit credit, EconomyParcelPayment? reservation)
     {
         var previous = factions.EconomySnapshot();
-        if (previous.Revision != next.Revision || previous.Transactions.Any(t => t.Id == credit.Id))
+        if (previous.Revision != next.Revision || previous.TransactionEvidence.Any(t => t.Id == credit.Id))
             return FactionOperationResult.Error("Sale request changed or was already recorded.");
         var sale = new EconomyTransaction
         {
@@ -28,9 +28,10 @@ internal sealed partial class TransactionService
     internal void ReconcileSale(string id, ParcelService parcels, Action<EconomyWorldData> validateHoldings)
     {
         var previous = factions.EconomySnapshot();
+        var known = previous.TransactionEvidence.Single(t => t.Id == id && t.ParcelSale != null);
+        if (known.State is not (TransactionState.Pending or TransactionState.Held)) return;
         var next = previous.Copy();
         var sale = next.Transactions.Single(t => t.Id == id && t.ParcelSale != null);
-        if (sale.State is not (TransactionState.Pending or TransactionState.Held)) return;
         var credit = sale.ParcelSale!;
         if (!inventory.IsAvailable)
             throw new RecoveryRequiredException("Inventory receipts unavailable. Sale funding remains reserved.");
@@ -81,13 +82,15 @@ internal sealed partial class TransactionService
     internal void DeliverSale(CurrencyCredit credit, Func<EconomyWorldData, EconomyLedger> creditLedger)
     {
         var previous = factions.EconomySnapshot();
+        var known = previous.TransactionEvidence.Single(t => t.Id == credit.Id && t.ParcelSale != null);
+        if (!MatchesSale(credit, known.ParcelSale))
+            throw new RecoveryRequiredException("Seller receipt and transaction disagree: " + credit.Id);
+        if (known.State == TransactionState.Posted) return;
+        if (known.State != TransactionState.Held)
+            throw new RecoveryRequiredException("Ownership and funding must be verified before seller delivery.");
+
         var next = previous.Copy();
         var sale = next.Transactions.Single(t => t.Id == credit.Id && t.ParcelSale != null);
-        if (!MatchesSale(credit, sale.ParcelSale))
-            throw new RecoveryRequiredException("Seller receipt and transaction disagree: " + credit.Id);
-        if (sale.State == TransactionState.Posted) return;
-        if (sale.State != TransactionState.Held)
-            throw new RecoveryRequiredException("Ownership and funding must be verified before seller delivery.");
 
         var target = creditLedger(next);
         int before = sale.Legs.Count;

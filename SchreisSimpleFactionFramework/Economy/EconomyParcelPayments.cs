@@ -67,7 +67,7 @@ public sealed partial class EconomyService
     }
 
     internal EconomyTransaction? FindSale(string id)
-        => factions.TransactionSnapshot(id) is { ParcelSale: not null } sale ? sale : null;
+        => factions.TransactionEvidenceSnapshot(id) is { ParcelSale: not null } sale ? sale : null;
 
     internal void RecoverSale(string id, ParcelService parcels)
     {
@@ -191,7 +191,7 @@ public sealed class ParcelPaymentService
             if (economy == null || !currency.Journal.IsAvailable) throw new RecoveryRequiredException("Payment recovery is unavailable.");
             var errors = new List<string>();
             var data = economy.Data();
-            var sales = data.Transactions.Where(t => t.ParcelSale != null).ToDictionary(t => t.Id);
+            var sales = data.TransactionEvidence.Where(t => t.ParcelSale != null).ToDictionary(t => t.Id);
             foreach (var sale in sales.Values.Where(t => t.State == TransactionState.Pending && !running.Contains(t.Id)))
                 try { economy.RecoverSale(sale.Id, parcels); } catch (Exception ex) { errors.Add(sale.Id + ": " + ex.Message); }
             errors.AddRange(economy.RecoverFees(parcels));

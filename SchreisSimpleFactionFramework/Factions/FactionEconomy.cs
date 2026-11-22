@@ -1,12 +1,30 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 
 namespace FactionFramework;
 
 public sealed partial class FactionService
 {
+    private FactionWorldData? economyReadSource;
+    private EconomyReadState? economyReads;
+    private void InvalidateEconomyReads()
+    {
+        economyReadSource = null;
+        economyReads = null;
+    }
+    internal EconomyReadState ReadEconomy()
+    {
+        if (!IsLoaded) throw new RecoveryRequiredException("Faction/economy world data unavailable. " + LoadError);
+        if (!ReferenceEquals(economyReadSource, factionData))
+        {
+            economyReads = new EconomyReadState(factionData);
+            economyReadSource = factionData;
+        }
+        return economyReads!;
+    }
+    internal bool IsCurrentEconomyRead(EconomyReadState read)
+        => IsLoaded && ReferenceEquals(economyReadSource, factionData) && ReferenceEquals(economyReads, read);
     internal System.Func<string, FactionOperationResult>? CheckEconomyRemoval { get; set; }
     internal Action<FactionWorldData, FactionRecord>? ApplyEconomyRemoval { get; set; }
     internal EconomyWorldData EconomySnapshot()
@@ -23,7 +41,7 @@ public sealed partial class FactionService
     internal IReadOnlyList<string> PostedWalletPaymentIds(string player)
     {
         if (!IsLoaded) throw new RecoveryRequiredException("Faction/economy world data unavailable. " + LoadError);
-        return factionData.Economy.Transactions.Where(t => t.State == TransactionState.Posted
+        return factionData.Economy.TransactionEvidence.Where(t => t.State == TransactionState.Posted
             && t.WalletPayment != null && (t.Actor == player || t.WalletPayment.RecipientUid == player))
             .Select(t => t.Id).ToArray();
     }
@@ -31,8 +49,14 @@ public sealed partial class FactionService
     internal EconomyTransaction? TransactionSnapshot(string id)
     {
         if (!IsLoaded) throw new RecoveryRequiredException("Faction/economy world data unavailable. " + LoadError);
-        var entry = factionData.Economy.Transactions.FirstOrDefault(t => t.Id == id);
-        return entry == null ? null : EconomyService.Copy(entry);
+        return new TransactionArchiveStore(api).Resolve(factionData.Economy, new[] { id }).SingleOrDefault();
+    }
+
+    internal EconomyTransaction? TransactionEvidenceSnapshot(string id)
+    {
+        if (!IsLoaded) throw new RecoveryRequiredException("Faction/economy world data unavailable. " + LoadError);
+        var record = factionData.Economy.TransactionEvidence.SingleOrDefault(t => t.Id == id);
+        return record == null ? null : EconomyService.Copy(record);
     }
 
     internal IReadOnlyDictionary<string, TaxReceivableDisposition> TaxReceivableDispositionSnapshot()
@@ -44,14 +68,14 @@ public sealed partial class FactionService
     {
         if (!IsLoaded) return FactionOperationResult.RecoveryRequired("Faction/economy register unavailable. " + LoadError);
         value.Validate();
-        if (JsonSerializer.SerializeToUtf8Bytes(value).Length > 64 * 1024 * 1024)
+        if (JsonSize.Bytes(value) > 64 * 1024 * 1024)
             return FactionOperationResult.Error("Economy register exceeds the 64 MiB technical safeguard. No funds changed.");
-        var candidate = factionData.Copy(); candidate.Economy = value.Copy();
+        var candidate = factionData.CopyWithEconomy(value);
         return SaveAndActivate(candidate, economyWrite: true);
     }
     private static void ValidateEconomyOwners(FactionWorldData value)
     {
-        if (JsonSerializer.SerializeToUtf8Bytes(value.Economy).Length > 64 * 1024 * 1024)
+        if (JsonSize.Bytes(value.Economy) > 64 * 1024 * 1024)
             throw new InvalidOperationException("Economy register exceeds the 64 MiB technical safeguard.");
         if (value.Economy.Ledgers.Any(l => l.OwnerKind == "faction" && !l.Closed && !value.Factions.Any(f => f.Id == l.OwnerId)))
             throw new InvalidOperationException("A live faction ledger cannot outlive its faction; apply fund disposal in the deletion transaction.");

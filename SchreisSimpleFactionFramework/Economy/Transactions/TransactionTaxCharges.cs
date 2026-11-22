@@ -31,7 +31,7 @@ internal sealed partial class TransactionService
     {
         var previous = factions.EconomySnapshot();
         var next = previous.Copy();
-        var byId = next.Transactions.ToDictionary(t => t.Id);
+        var byId = next.TransactionEvidence.ToDictionary(t => t.Id);
         bool changed = false;
         foreach (var charge in charges)
         {

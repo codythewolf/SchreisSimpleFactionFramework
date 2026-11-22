@@ -4,6 +4,18 @@ This project runs the faction mod inside an isolated, headless Vintage Story ser
 
 Source files are grouped under Commands, Factions, Economy, Parcels, Influence, Taxation, Client and Shared. Assembly attributes live in Properties. Shared contains the common scenario helpers and fault injectors. Fixtures and Run-AtlasTests.ps1 remain at their existing project locations.
 
+## Economy history archival, 2026-11-21
+
+Archive scenarios cover stable payment IDs after compaction/reload, missing/corrupt JSON, rejected checkpoint writes and orphan retry, finalization age, unresolved-work pinning, inventory-review rehydration, carried-payment proof without full archive detail, held/delivered tax and creditor logs, SoI fees, parcel-sale payout markers and automatic backlog/daily scheduling. `EconomyArchiveTests` and `EconomyArchiveValidationTests` cover compact evidence and bounds. Configuration rules include retained archive JSON in the first-run guard.
+
+```powershell
+.\Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~HistoryArchive|FullyQualifiedName~EconomyArchive'
+```
+
+`HistoryArchiveCompactionMeasuresLargeHistoryWithoutChangingHoldings` inserts 1,000 synthetic completed transfers, checks holdings and full audit resolution, and measures real payments before/after batching. Its size assertion is deterministic; timing is recorded rather than used as a pass threshold. `SSFF_ARCHIVE_PROFILE_OUTPUT` optionally selects the report directory for `history-archive-scale.json`; otherwise it uses the test output's TestResults directory. This is a focused archive fixture, separate from opt-in stress profiling.
+
+See the production [archive guide](../SchreisSimpleFactionFramework/Documentation/ECONOMY_HISTORY_ARCHIVE.md) and [verification report](../SchreisSimpleFactionFramework/Documentation/ECONOMY_HISTORY_ARCHIVE_2026-11-21.md). Tests use isolated Atlas data and do not archive live-world history. Run the entire two-stage `HistoryArchiveRestartScenarios` class together; its setup archives real transactions and its restarted stage checks the external files, native checkpoint and exactly-once outcome. Archival verification has passing outcomes for 121 selected current cases, including 22 new cases; normal discovery contains 659 cases.
+
 ## Project review, 2026-11-21
 
 All 630 current cases have passing outcomes across `review-final-batch-1.trx` through `review-final-batch-4.trx` plus `review-final-corrections.trx` (56/56 overlapping follow-up checks). The complete batches initially passed 628 cases; two fixtures were corrected for native ownership-recovery timing and the removed province-specific fallback. Each class, including all restart stages, remained in one batch with its own test output/seed directories. Coverage was checked against discovery for gaps/overlap. Six new cases cover atomic configuration publication and stable-ID/name collisions; notebook recovery coverage was extended. See the production [review report](../SchreisSimpleFactionFramework/Documentation/PROJECT_REVIEW_2026-11-21.md) for scope and limits.
@@ -406,3 +418,87 @@ Production defaults are the seven embedded JSON files under `Configuration/Defau
 The selection contains 25 new cases: 18 resource/filesystem/preservation rule cases, four fresh-server scenarios, and three ordered configuration restart stages. The first-run class intentionally has no ModConfig fixture and checks example founding, the vanilla gear currency, ledger deposits and item-funded parcel acquisition. The partial-profile class checks operator-defined type/currency names and exact file preservation. Missing/invalid settings and retained evidence reject replacement. The restart class saves custom settings and funds, boots with its currency file intentionally absent, then restores that exact file and restarts to verify settings, balances and withdrawals.
 
 Run all of `ConfigurationRestartScenarios` together. Its middle stage deliberately retains an expected unavailable-catalogue startup diagnostic; it is a preservation test. The deferred billing scheduling/restart work is not part of this selection. Report results are recorded in the production Documentation/FEATURE_STATUS.md.
+
+## Opt-in stress profiling
+
+`Profiling/` is excluded from ordinary compilation. To build and run its Atlas workloads explicitly:
+
+```powershell
+.\Run-StressProfiling.ps1 -Suite All
+```
+
+Choose `Matrix`, `History`, `Billing`, `MixedCurrencies`, `Registry`, or `PaymentStages` for an individual suite. The script builds Release with `RunStressProfiling=true`, writes TRX and structured JSON reports to a timestamped `TestResults/Profiling` directory, and restores the ordinary test assembly afterward. Restore packages using the existing `Run-AtlasTests.ps1` workflow first if needed. Set `VINTAGE_STORY` to the installed 1.22.7 game directory. Run suites serially on an otherwise idle machine; parallel profiling processes distort timings.
+
+The matrix uses 64 known players with 16/24 online, nine faction/currency combinations, 0–4 personal parcels, tiered faction parcels and 1–6 SoIs. Coffer measurements verify actual distinct server sessions, packets and conservation. History is synthetic fixture input, independently checked for balanced alternating transfers; timed payments use the real transaction service. Geometry and monthly billing are separate focused sweeps. Reports distinguish setup from sampled operations, record individual wall-time/allocation/GC observations, and count world-register commits in a separate instrumented pass. These are embedded server service measurements, not rendered-client FPS or proof of live-server capacity.
+## Registry/archive comparison benchmark
+
+Run the twenty opt-in registry cases serially:
+
+```powershell
+.\Run-StressProfiling.ps1 -Suite Registry -OutputPath C:\Path\To\DisposableResults
+.\Profiling\Summarize-RegistryProfiling.ps1 -InputPath C:\Path\To\DisposableResults
+```
+
+These reuse the 64-player faction/parcel/SoI layouts and currency profiles. The matrix compares live, archived and mixed history at 24/16 online players; the largest layout additionally tests 10,000 transfers and approximately 58 MiB of live economy JSON. Additional fresh-world cases compare the three billing outcomes in all history states, and a ten-wave case measures receipt growth. The runner restores the ordinary test assembly afterward. `-Suite All` includes the fourteen original cases, these twenty, and the three payment-stage cases below (including the pilot).
+
+Read the production [profiling guide](../SchreisSimpleFactionFramework/Documentation/PERFORMANCE_PROFILING.md#registry-and-archive-comparison) for controls, batch-size choices, save/reload timing scope and sampling limitations. Use the whole fresh-world billing cases: copying a mod register cannot rewind the native calendar. These tests do not alter live configuration, normal world data or gameplay services. All twenty current cases have passing outcomes; the three initial calendar-restoration comparisons were replaced by nine passing fresh-world billing cases. See the production [registry benchmark report](../SchreisSimpleFactionFramework/Documentation/REGISTRY_BENCHMARK_2026-11-21.md) for results and limits.
+
+## Payment write-stage attribution
+
+```powershell
+.\Run-StressProfiling.ps1 -Suite PaymentStages -OutputPath C:\Path\To\DisposableResults
+.\Profiling\Summarize-PaymentStages.ps1 -InputPath C:\Path\To\DisposableResults
+```
+
+`Stage01_Live` and `Stage02_Archived` each run the 1,000 / 10,000 / 35,690-history scales in the largest layout, with three currencies, 24 online players and no open Coffers. `Stage00_Pilot` exercises only 1,000 live history and can be selected directly. All remain excluded from normal discovery. The runner restores the normal assembly after completion.
+
+The test-only `PaymentStageProbe` rewrites reachable payment call sites, preserving targets/opcodes, to measure methods that Release can inline. Publication callbacks remain included in the payment total; unclassified callback work remains in parent self time. Captures distinguish inclusive time from exclusive self time; only exclusive samples partition a payment. Before/after uninstrumented controls expose JIT/GC/order bias. Assertions retain currency conservation, the expected 24 revisions for twelve payments at each scale, two commit/publication calls per payment, coverage counts and timing reconciliation. Setup and patch installation are outside samples. No production source or persistent format changes.
+
+The summarizer requires two completed reports and six scales. It preserves raw captures and reports both time and allocation shares; independent medians are not an additive partition. Read the production [profiling guide](../SchreisSimpleFactionFramework/Documentation/PERFORMANCE_PROFILING.md#payment-write-stage-attribution) for scope and limits.
+## Economy write preparation
+
+`EconomyWritePreparationTests` adds sixteen unit cases for replacement-candidate serialization/copy isolation, live inventory-guard eligibility, and posted/held-tax completion evidence in both live and archived records. Four fresh-world Atlas cases cover draft isolation after publication, inventory review and clearance across new states/reload, new parcel reservations and cancellation, and exactly-once acknowledgement of archived prepared receipts. They use the existing `EconomyScenarios` and `ParcelPaymentScenarios` fixtures.
+
+```powershell
+.\Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~EconomyWritePreparationTests|FullyQualifiedName~ReplacementEconomyCommitDetaches|FullyQualifiedName~ScopedRecoveryReads|FullyQualifiedName~ScopedCompletionEvidence'
+```
+
+The payment-stage suite now asserts nine complete economy copies and three whole-economy snapshots per payment, while retaining five economy validations, two commits, two native register submissions and the existing conservation/revision checks. The historical baseline report retains the original thirteen-copy/five-snapshot counts. Changes in copy count are checked independently of noisy wall-time comparisons; no timing threshold is used as a correctness assertion.
+## Scoped replay, territory reads and UTF-8 publication
+
+`RegistryReadEncodingTests` adds five unit cases for immutable live/archived replay projections, duplicate-ID rejection, captured revision and exact legacy/direct UTF-8 equivalence across escaped text and Unicode. Three fresh-world `EconomyScenarios` cases check replay across archival/reload, canonical bytes at the native StoreData boundary, and detached territorial source history through publication/reload.
+
+```powershell
+.\Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~RegistryReadEncodingTests|FullyQualifiedName~RegistryReadReplay|FullyQualifiedName~RegistryUtf8Payload|FullyQualifiedName~RegistryTerritoryReads'
+```
+
+The current payment-stage benchmark asserts six economy copies, two whole-economy snapshots, five validations and two commits/native submissions per payment. Direct world serialization now produces four UTF-8 payloads (two candidate and two rollback), with no `Serialize<FactionWorldData>` string stage. Historical thirteen-/nine-copy reports remain separate baseline artifacts. Current benchmark conservation, expected revisions and timing reconciliation assertions are retained.
+## Explicit full-economy copies
+
+`EconomyDeepCopyTests` compares an independently populated complete model graph against the former JSON round trip and checks detachment of every non-string reference. Eight unit cases cover nested collections/arrays, null shapes, aliased inputs, transient evidence, malformed UTF-16/dictionary behavior, checked values and non-finite numbers. The reflection fixture populates writable public properties/fields so future model additions cannot silently default in an omitted copy assignment.
+
+`ExplicitEconomyCopiesPreserveLiveArchivedAuditAndReplayWithoutAliasing` adds a fresh-world Atlas check for real live/archived snapshot equivalence, validation, audit detail, isolation and exactly-once replay across reload.
+
+```powershell
+.\Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~EconomyDeepCopyTests|FullyQualifiedName~ExplicitEconomyCopies'
+```
+
+Current payment-stage captures retain six copies, two snapshots, five validations and two commits/submissions, but assert that neither full-economy JSON serialization nor deserialization occurs during the copy path. Required UTF-8 size/save serialization remains. Copies are still detached; the runtime copier uses explicit constructors rather than reflection or serialization.
+## Archive proof-checksum reuse
+
+`ArchiveProofReuseTests` adds five unit cases for private witness reuse/transfer, more than one hundred generated nested payload mutations, changed-valid-proof replacement, transient fields, JSON/cold-start behavior and independent context/structure rejection. `ArchiveProofReuseRetainsTamperRejectionReloadAndExactlyOnceReplay` checks warm/cold tamper rejection, unchanged native bytes/revision, restored reload and replay/audit in a fresh Atlas world.
+
+```powershell
+.\Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~ArchiveProofReuseTests|FullyQualifiedName~ArchiveProofReuseRetains'
+```
+
+The payment-stage profiler now instruments cold `EconomyArchiveReceipt.Checksum` call sites and asserts that unchanged warmed-payment captures never enter that stage. Five validation passes, six copies, two snapshots and two commits/submissions remain. A separate near-limit managed-heap probe warms deserialized receipts only after the latency samples, with full-GC before/after observations; it estimates retained witness cost but includes process-wide/background noise and excludes native memory. The export preserves that probe with the case metadata.
+## World-save preparation
+
+`WorldSavePreparationTests` verifies private byte-array isolation, counted UTF-8 equality across payloads/escaping, serialization exceptions and the actual 64 MiB minus-one/exact/plus-one boundaries. Three fresh-world `EconomyScenarios` cases cover exact formatted-byte restoration and cache promotion, uncertain writes/corrupt reloads, and both early and post-finalization economy size guards without native publication.
+
+```powershell
+.\Run-AtlasTests.ps1 -Filter 'FullyQualifiedName~WorldSavePreparationTests|FullyQualifiedName~CachedRestorationRetains|FullyQualifiedName~UncertainPublicationAnd|FullyQualifiedName~StreamedSizeChecks'
+```
+
+Current payment-stage captures retain both publications and all five validation passes. They expect two world UTF-8 encodings, two private restoration-byte copies and four counted economy UTF-8 size passes. Cold deserialization/initialization is measured separately after each scale's payments, with zero native writes, unchanged bytes/revision and three samples after an excluded warmup. It is an in-process reload with cold proof witnesses, not a new engine process or cold OS cache.

@@ -15,8 +15,13 @@ public sealed class EconomyConfig
     public List<EconomyDisposal> AllowedDisposalPolicies { get; set; } = new() { EconomyDisposal.Server, EconomyDisposal.Destroy, EconomyDisposal.Split };
     public List<FactionItemRequirement> CofferRequirements { get; set; } = new();
     public CurrencyCost? CofferCost { get; set; }
+    public bool HistoryArchiveEnabled { get; set; } = true;
+    public int HistoryRetentionDays { get; set; } = 30;
+    public int HistoryArchiveBatchSize { get; set; } = 256;
     public void Validate()
     {
+        if (HistoryRetentionDays is < 1 or > 36500 || HistoryArchiveBatchSize is < 1 or > 1024)
+            throw new InvalidOperationException("History retention must be 1–36500 real days; archive batches must contain 1–1024 records.");
         if (SchemaVersion != 1 || AllowedDisposalPolicies == null || AllowedDisposalPolicies.Count == 0
             || AllowedDisposalPolicies.Any(p => !Enum.IsDefined(p)) || AllowedDisposalPolicies.Distinct().Count() != AllowedDisposalPolicies.Count
             || CofferRequirements == null || CofferRequirements.Any(r => r == null || r.Quantity < 1 || string.IsNullOrWhiteSpace(r.ItemCode)))
@@ -54,10 +59,25 @@ public sealed partial class EconomyService : IDisposable
     public EconomyWorldData InspectRegister(Caller caller)
     { if (!caller.HasPrivilege(Privilege.controlserver)) throw new InvalidOperationException("Administrator privilege required."); return Data(); }
     internal void Ready()
+        => Ready(factions.ReadEconomy());
+    internal EconomyReadState Read()
+    {
+        var read = factions.ReadEconomy(); Ready(read); return read;
+    }
+    private string? checkedWorldCatalogue, checkedConfiguredCatalogue;
+    private bool catalogueMatches;
+    private void Ready(EconomyReadState read)
     {
         if (!initialized || error != null || !currency.IsLoaded || !factions.IsLoaded) throw new RecoveryRequiredException("Economy unavailable: " + (error ?? factions.LoadError));
-        var data = Data();
-        if (data.CatalogueIntent != null || string.IsNullOrEmpty(data.Catalogue) || !CurrencyCatalogueMigration.Equal(data.Catalogue, currency.Fingerprint)) throw new RecoveryRequiredException("Catalogue migration needs reconciliation before economy operations.");
+        if (!factions.IsCurrentEconomyRead(read)) throw new RecoveryRequiredException("Economy changed during inspection; retry against current state.");
+        if (read.HasCatalogueIntent || string.IsNullOrEmpty(read.Catalogue)) throw new RecoveryRequiredException("Catalogue migration needs reconciliation before economy operations.");
+        string configured = currency.Fingerprint;
+        if (checkedWorldCatalogue != read.Catalogue || checkedConfiguredCatalogue != configured)
+        {
+            catalogueMatches = CurrencyCatalogueMigration.Equal(read.Catalogue, configured);
+            checkedWorldCatalogue = read.Catalogue; checkedConfiguredCatalogue = configured;
+        }
+        if (!catalogueMatches) throw new RecoveryRequiredException("Catalogue migration needs reconciliation before economy operations.");
     }
     public FactionOperationResult ReloadConfig(Caller caller)
     {
@@ -84,6 +104,7 @@ public sealed partial class EconomyService : IDisposable
             var loaded = ConfigurationInitialization.Read<EconomyConfig>(api, ConfigName, allowInitialize: true);
             ValidateConfig(loaded); config = loaded;
             var data = Data();
+            new TransactionArchiveStore(api).CheckWorld(data);
             if (data.CatalogueIntent != null) CompleteCatalogueIntent(data, currency.Snapshot());
             else if (string.IsNullOrEmpty(data.Catalogue) || !CurrencyCatalogueMigration.Equal(data.Catalogue, currency.Fingerprint))
             {
@@ -95,6 +116,7 @@ public sealed partial class EconomyService : IDisposable
             transactions.ReconcileInterrupted();
             RecoverFees();
             Require(currency.UpgradeCatalogueIds());
+            StartHistoryMaintenance();
         }
         catch (Exception ex) { error = ex.Message; api.Logger.Error("{0}", "[FactionFramework] Economy requires review: " + ex); }
     }
@@ -131,8 +153,8 @@ public sealed partial class EconomyService : IDisposable
 
     internal EconomyLedger Resolve(Caller caller, string reference, EconomyRight right, bool movement = true)
     {
-        Ready(); var data = Data();
-        var ledger = data.Ledgers.FirstOrDefault(l => l.Id == reference);
+        var read = Read();
+        var ledger = read.LedgerSnapshot(reference);
         if (ledger == null)
         {
             string kind, owner;
@@ -147,12 +169,13 @@ public sealed partial class EconomyService : IDisposable
                 kind = "faction"; string name = reference[8..]; owner = Faction(name).Id;
             }
             else throw new InvalidOperationException("Use me, player:<nameOrUid>, faction:<nameOrId>, server, or a ledger ID. Quote references containing spaces.");
-            ledger = data.Ledgers.FirstOrDefault(l => l.OwnerKind == kind && l.OwnerId == owner);
+            string? id = read.LedgerId(kind, owner);
+            ledger = id == null ? null : read.LedgerSnapshot(id);
             if (ledger == null)
             {
                 var provisional = new EconomyLedger { OwnerKind = kind, OwnerId = owner };
                 RequireFactionAvailable(provisional, right, movement);
-                Authorize(caller, provisional, right); data.Ledgers.Add(provisional);
+                Authorize(caller, provisional, right); var data = Data(); data.Ledgers.Add(provisional);
                 Require(Commit(data, "ledger-created", Actor(caller), new[] { provisional.Id })); ledger = provisional;
             }
         }
@@ -162,20 +185,22 @@ public sealed partial class EconomyService : IDisposable
         if (movement) Movable(ledger);
         return ledger;
     }
-    internal FactionRecord Faction(string reference) => factions.GetFactions().FirstOrDefault(f => f.Id == reference || f.Name.Equals(reference, StringComparison.OrdinalIgnoreCase)) ?? throw new InvalidOperationException("Unknown faction.");
+    internal FactionRecord Faction(string reference) => factions.ReadEconomy().FactionSnapshot(reference) ?? throw new InvalidOperationException("Unknown faction.");
     private void RequireFactionAvailable(EconomyLedger ledger, EconomyRight right, bool movement)
     {
         if (ledger.OwnerKind == "faction" && (movement || right != EconomyRight.View))
             FactionAuthorization.RequireAvailable(Faction(ledger.OwnerId));
     }
     internal void Authorize(Caller caller, EconomyLedger ledger, EconomyRight right)
+        => Authorize(caller, ledger.OwnerKind, ledger.OwnerId, right, factions.ReadEconomy());
+    private void Authorize(Caller caller, string ownerKind, string ownerId, EconomyRight right, EconomyReadState read)
     {
         if (caller.HasPrivilege(Privilege.controlserver)) return;
         string uid = caller.Player?.PlayerUID ?? throw new InvalidOperationException("An identified player is required.");
-        if (ledger.OwnerKind == "player" && ledger.OwnerId == uid) return;
-        if (ledger.OwnerKind == "faction")
+        if (ownerKind == "player" && ownerId == uid) return;
+        if (ownerKind == "faction")
         {
-            var faction = Faction(ledger.OwnerId);
+            var faction = read.FactionSnapshot(ownerId) ?? throw new InvalidOperationException("Unknown faction.");
             var permission = right switch { EconomyRight.View => FactionPermission.LedgerView, EconomyRight.Deposit => FactionPermission.LedgerDeposit, EconomyRight.Withdraw => FactionPermission.LedgerWithdraw, EconomyRight.Pay => FactionPermission.LedgerPay, _ => FactionPermission.ManageCoffers };
             if (FactionAuthorization.Has(faction, uid, false, permission)) return;
         }
@@ -183,13 +208,13 @@ public sealed partial class EconomyService : IDisposable
     }
     internal void Movable(EconomyLedger ledger, bool completingDissolution = false)
     {
-        var data = Data();
-        var reservations = data.ParcelPayments.Where(p => p.LedgerId == ledger.Id && p.State == "pending").Select(p => p.Id).ToArray();
-        if (reservations.Length > 0)
+        var read = factions.ReadEconomy();
+        var reservations = read.ParcelReservations(ledger.Id);
+        if (reservations.Count > 0)
             throw new RecoveryRequiredException("Ledger has a reserved parcel payment awaiting completion or recovery: " + string.Join(", ", reservations));
         if (ledger.Closed || ledger.Frozen || ledger.Dissolution != null && !completingDissolution)
             throw new InvalidOperationException("Ledger is closed, frozen or reserved for dissolution.");
-        TransactionService.RequireSettledInventory(data, ledger.Id);
+        read.RequireSettledInventory(ledger.Id);
         foreach (var t in currency.Journal.Transactions.Where(t => t.Kind == "economy" && t.ReferenceId == ledger.Id && t.State is "review" or "prepared"))
         {
             if (t.State == "prepared" && HasCommitted(t.ActionId)) currency.Journal.ConfirmWorldCommit(t.Id);
@@ -237,11 +262,11 @@ public sealed partial class EconomyService : IDisposable
     {
         var ledger = InspectLedger(caller, reference);
         if (page < 1) throw new InvalidOperationException("Page must be positive.");
-        var rows = ledger.Currencies.SelectMany(c => c.Coins.Select(g => (Currency: c, Coin: g))).Skip(checked((page-1)*20)).Take(20).ToArray();
+        var rows = ledger.Currencies.SelectMany(c => c.Coins.Select(g => (Currency: c, Coin: g))).Skip(checked((page - 1) * 20)).Take(20).ToArray();
         long count = ledger.Currencies.Sum(c => (long)c.Coins.Count);
         string Clip(string s) => s.Length <= 240 ? s : s[..240] + "...";
-        return $"Ledger {ledger.Id} | Owner: {ledger.OwnerKind}:{ledger.OwnerId} | Frozen: {ledger.Frozen} | Closed: {ledger.Closed}\nPage {page}/{Math.Max(1,(count+19)/20)} | Coin groups: {count}\n"
-            + "Reserved parcel payments: " + (string.Join(", ", Data().ParcelPayments.Where(p => p.LedgerId == ledger.Id && p.State == "pending").Select(p => p.Id)) is string pending && pending.Length > 0 ? pending : "none") + "\n"
+        return $"Ledger {ledger.Id} | Owner: {ledger.OwnerKind}:{ledger.OwnerId} | Frozen: {ledger.Frozen} | Closed: {ledger.Closed}\nPage {page}/{Math.Max(1, (count + 19) / 20)} | Coin groups: {count}\n"
+            + "Reserved parcel payments: " + (string.Join(", ", Read().ParcelReservations(ledger.Id)) is string pending && pending.Length > 0 ? pending : "none") + "\n"
             + (count == 0 ? "No stored coins." : string.Join("\n", rows.Select(r => r.Currency).Distinct().Select(c => c.Tag + ": " + currency.FormatAmount(c.Tag, c.Value))))
             + "\n" + string.Join("\n", rows.Select(r => $"Group {r.Coin.Id} | Currency: {r.Currency.Tag} | Entry: {r.Coin.EntryId} | Quantity: {r.Coin.Quantity} | Item: {Template(r.Coin).GetName()} | Attributes: {Clip(Template(r.Coin).Attributes.ToJsonToken())}"));
     }
@@ -306,13 +331,13 @@ public sealed partial class EconomyService : IDisposable
     {
         var catalogue = currency.Snapshot();
         foreach (var l in data.Ledgers)
-        foreach (var h in l.Currencies)
-        foreach (var g in h.Coins)
-        {
-            var item = catalogue.Currencies.GetValueOrDefault(h.Tag)?.Items.SingleOrDefault(e => e.Id == g.EntryId) ?? throw new InvalidOperationException("Stored holdings reference a missing denomination.");
-            var stack = Template(g);
-            if (stack.StackSize != 1 || !CurrencyService.Matches(item, stack) || g.UnitValue != item.BaseUnits) throw new InvalidOperationException("Stored coin template/value differs from its current denomination; review catalogue migration evidence.");
-        }
+            foreach (var h in l.Currencies)
+                foreach (var g in h.Coins)
+                {
+                    var item = catalogue.Currencies.GetValueOrDefault(h.Tag)?.Items.SingleOrDefault(e => e.Id == g.EntryId) ?? throw new InvalidOperationException("Stored holdings reference a missing denomination.");
+                    var stack = Template(g);
+                    if (stack.StackSize != 1 || !CurrencyService.Matches(item, stack) || g.UnitValue != item.BaseUnits) throw new InvalidOperationException("Stored coin template/value differs from its current denomination; review catalogue migration evidence.");
+                }
     }
     public FactionOperationResult Charge(Caller caller, string source, CurrencyCost cost, string reason, string? transactionId = null)
     {
@@ -320,6 +345,7 @@ public sealed partial class EconomyService : IDisposable
     }
     public void Dispose()
     {
+        if (historyArchiveTick != 0) api.Event.UnregisterGameTickListener(historyArchiveTick);
         if (ReferenceEquals(currency.TransactionEconomy, this)) currency.TransactionEconomy = null;
         api.Event.PlayerDisconnect -= Disconnected;
         if (cofferTick != 0) api.Event.UnregisterGameTickListener(cofferTick);

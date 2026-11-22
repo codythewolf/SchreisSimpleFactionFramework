@@ -1,0 +1,21 @@
+{
+  "Count": 1000,
+  "BeforeBytes": 1707715,
+  "AfterBytes": 1047412,
+  "ReductionPercent": 38.66587808855693,
+  "Batches": 4,
+  "ArchiveMilliseconds": 652.8007,
+  "BeforePaymentMilliseconds": [
+    259.3339,
+    262.92855,
+    342.64595
+  ],
+  "AfterPaymentMilliseconds": [
+    207.3827,
+    322.43475,
+    209.27825
+  ],
+  "Receipts": 1017,
+  "ArchiveBytes": 1719558,
+  "Utc": "2026-11-21T22:57:04.5469487+00:00"
+}

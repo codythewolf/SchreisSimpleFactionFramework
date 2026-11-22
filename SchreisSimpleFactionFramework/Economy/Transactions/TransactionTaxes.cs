@@ -58,7 +58,7 @@ internal sealed partial class TransactionService
         string id, string actor, string reason, string? destination)
     {
         var previous = factions.EconomySnapshot();
-        if (next.Revision != previous.Revision || previous.Transactions.Any(t => t.Id == id))
+        if (next.Revision != previous.Revision || previous.TransactionEvidence.Any(t => t.Id == id))
             return FactionOperationResult.Error("Tax resolution already recorded or the economy changed.");
         var funding = TaxFunding(next, payment);
         var entry = new EconomyTransaction { Id = id, Operation = operation, Actor = actor, Reason = reason,

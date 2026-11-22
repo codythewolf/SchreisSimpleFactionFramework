@@ -12,7 +12,7 @@ The shared initializer creates missing configuration after save-game data become
 | Existing file contains null, malformed JSON or invalid settings | Preserve it and reject its load. Retain an already active valid configuration where supported. |
 | Save data cannot yet be inspected | Do not assume first run or generate defaults. |
 
-Stored register bytes count as evidence even when corrupt. Retained journal/audit files from other worlds also prevent silently regenerating server-wide settings. The seven settings files affect the shared faction/parcel state; the missing-file check conservatively protects that state as a whole. The initializer does not scan other world databases or reconstruct historical settings.
+Stored register bytes count as evidence even when corrupt. Retained inventory journal, audit or economy archive files from other worlds also prevent silently regenerating server-wide settings. The seven settings files affect the shared faction/parcel state; the missing-file check conservatively protects that state as a whole. The initializer does not scan other world databases or reconstruct historical settings. See [economy history archival](ECONOMY_HISTORY_ARCHIVE.md) for archive retention settings and backup requirements.
 
 Each new file is written completely to a temporary sibling and moved into place without replacement. An operator file created concurrently wins. Unrelated files, existing definitions and saved world records are not rewritten. A failed faction-type reload now retains the active in-memory definitions without writing over the edited or missing file.
 

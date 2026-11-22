@@ -381,12 +381,12 @@ public sealed partial class ParcelService
         var selectedBlock = api.World.BlockAccessor.GetBlock(pos);
         pos = selectedBlock.GetInterface<IMultiblockOffset>(api.World, pos)?.GetControlBlockPos(pos) ?? pos;
         var parcel = data.Parcels.FirstOrDefault(p => p.DimensionId == pos.dimension && p.Subplots.Any(s => s.Contains(pos.X, pos.Z)));
-        var nativeAt = parcel == null || rollbackFaults.Count > 0 ? api.World.Claims.Get(pos) : Array.Empty<LandClaim>();
+        var nativeAt = parcel == null || rollbackFaults.Count > 0 ? api.World.Claims.Get(pos) ?? Array.Empty<LandClaim>() : Array.Empty<LandClaim>();
         bool rollbackBlocked = (parcel != null && rollbackFaults.ContainsKey(parcel.Id)) || nativeAt.Any(c => ParcelNativeProtection.IsManaged(c)
             && (rollbackFaults.ContainsKey(c.Description.Substring(ParcelNativeProtection.MarkerPrefix.Length))
                 || !data.Parcels.Any(p => c.Description == ParcelNativeProtection.Marker(p.Id))));
         if (IsLoaded && parcel == null && !rollbackBlocked) return response;
-        if (!IsLoaded && !api.World.Claims.Get(pos).Any(ParcelNativeProtection.IsManaged)) return response;
+        if (!IsLoaded && !(api.World.Claims.Get(pos) ?? Array.Empty<LandClaim>()).Any(ParcelNativeProtection.IsManaged)) return response;
         if (player.WorldData.CurrentGameMode == EnumGameMode.Creative && (player.Role.PrivilegeLevel > 1
             || player.HasPrivilege((flags & EnumBlockAccessFlags.BuildOrBreak) != 0 ? Privilege.buildblockseverywhere : Privilege.useblockseverywhere))) return response;
         if (rollbackBlocked) { claimant = parcel?.Name ?? "Parcel rollback requires review"; return EnumWorldAccessResponse.LandClaimed; }

@@ -9,15 +9,18 @@ namespace FactionFramework;
 internal sealed partial class TransactionService(ICoreServerAPI api, FactionService factions, CurrencyJournal inventory)
 {
     private readonly HashSet<string> active = new(StringComparer.Ordinal);
+    internal bool IsRunning(string id) => active.Contains(id);
 
     // A held tax record already proves that its payer's debit committed.
     internal bool HasPosted(string id)
-        => factions.EconomySnapshot().Transactions.Any(t => t.Id == id
-            && (t.State == TransactionState.Posted || t.State == TransactionState.Held && t.Operation == "tax-collected" && t.Tax != null));
+        => factions.ReadEconomy().HasPosted(id);
 
     internal static void RequireSettledInventory(EconomyWorldData data, string ledgerId)
+        => RequireSettledInventory(data.Transactions, ledgerId);
+
+    internal static void RequireSettledInventory(IEnumerable<EconomyTransaction> transactions, string ledgerId)
     {
-        var unresolved = data.Transactions.FirstOrDefault(t => t.InventoryPlayerUid != null && t.LedgerIds.Contains(ledgerId)
+        var unresolved = transactions.FirstOrDefault(t => t.InventoryPlayerUid != null && t.LedgerIds.Contains(ledgerId)
             && (t.State is TransactionState.Pending or TransactionState.Review || t.State == TransactionState.Posted && t.Outcome.Length > 0));
         if (unresolved != null)
             throw new RecoveryRequiredException("Ledger has an unresolved inventory transaction: " + unresolved.Id);
@@ -29,7 +32,7 @@ internal sealed partial class TransactionService(ICoreServerAPI api, FactionServ
         var previous = factions.EconomySnapshot();
         if (next.Revision != previous.Revision)
             return FactionOperationResult.Error("Economy changed while this operation was prepared. Retry against current holdings.");
-        var existing = previous.Transactions.SingleOrDefault(t => t.Id == id);
+        var existing = previous.TransactionEvidence.SingleOrDefault(t => t.Id == id);
         if (existing != null && (existing.State != TransactionState.Pending || !active.Contains(existing.Id)))
             return FactionOperationResult.Error("Transaction was already recorded and was not repeated.");
 
@@ -99,8 +102,8 @@ internal sealed partial class TransactionService(ICoreServerAPI api, FactionServ
     internal FactionOperationResult ExecuteLedgerPayment(string id, string actor, string[] ledgerIds,
         string request, string reason, Action<EconomyWorldData> prepare)
     {
-        var snapshot = factions.EconomySnapshot();
-        var existing = snapshot.Transactions.SingleOrDefault(t => t.Id == id);
+        var read = factions.ReadEconomy();
+        var existing = read.TransactionReplay(id);
         if (existing != null)
         {
             if (existing.Operation != "payment" || existing.Actor != actor || existing.Request != request)
@@ -112,7 +115,7 @@ internal sealed partial class TransactionService(ICoreServerAPI api, FactionServ
                 _ => FactionOperationResult.RecoveryRequired("Transaction is pending or requires review. It was not repeated.")
             };
         }
-        return Execute(snapshot.Revision, id, "payment", actor, ledgerIds, reason, null, request, next =>
+        return Execute(read.Revision, id, "payment", actor, ledgerIds, reason, null, request, next =>
         {
             prepare(next);
             return Post(next, "payment", actor, ledgerIds, reason, id);
@@ -182,6 +185,16 @@ internal sealed partial class TransactionService(ICoreServerAPI api, FactionServ
             .Where(t => t.EvidenceOnly && (player == null || t.PayerUid == player || t.RecipientUid == player))
             .ToDictionary(t => t.Id) : null;
         bool changed = false;
+        if (receipts != null)
+            foreach (var archived in next.ArchivedTransactions.Where(r => r.Summary.InventoryPlayerUid != null
+                && (player == null || player == r.Summary.InventoryPlayerUid || player == r.Summary.WalletPayment?.RecipientUid)).ToArray())
+            {
+                var receipt = receipts.GetValueOrDefault(archived.Summary.Id);
+                bool settled = archived.Summary.State == TransactionState.Posted ? receipt?.State == "committed" : receipt?.State == "rolledback";
+                if (settled) continue;
+                var restored = new TransactionArchiveStore(api).Resolve(next, new[] { archived.Summary.Id }).Single();
+                next.ArchivedTransactions.Remove(archived); next.Transactions.Add(restored); changed = true;
+            }
         foreach (var entry in next.Transactions.Where(t => !active.Contains(t.Id)
             && (t.State is TransactionState.Pending or TransactionState.Review
                 || t.State == TransactionState.Posted && t.InventoryPlayerUid != null)
@@ -222,7 +235,7 @@ internal sealed partial class TransactionService(ICoreServerAPI api, FactionServ
     private static EconomyTransaction AppendPosted(EconomyWorldData previous, EconomyWorldData next, string operation,
         string actor, IEnumerable<string> ledgerIds, string reason, string? id, bool replacePending = false)
     {
-        var existing = previous.Transactions.SingleOrDefault(t => t.Id == id);
+        var existing = previous.TransactionEvidence.SingleOrDefault(t => t.Id == id);
         if (existing != null && (!replacePending || existing.State != TransactionState.Pending))
             throw new InvalidOperationException("Transaction was already recorded and was not repeated.");
         var audit = new EconomyTransaction

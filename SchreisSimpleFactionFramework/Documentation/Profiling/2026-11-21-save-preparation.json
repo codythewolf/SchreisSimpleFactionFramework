@@ -1,0 +1,542 @@
+{
+  "SchemaVersion": 1,
+  "Baseline": "2026-11-21-payment-stages-proof-reuse.json",
+  "After": "2026-11-21-payment-stages-save-preparation.json",
+  "Comparisons": [
+    {
+      "State": "stages-archived",
+      "History": 1000,
+      "BeforeEconomyBytes": 1791924,
+      "AfterEconomyBytes": 1791924,
+      "AfterWorldBytes": 1968079,
+      "BeforeLiveTransactions": 5,
+      "AfterLiveTransactions": 5,
+      "BeforeReceipts": 1000,
+      "AfterReceipts": 1000,
+      "BeforeControlStartMs": 222.5387,
+      "AfterControlStartMs": 204.0657,
+      "StartReductionPercent": 8.301028090844431,
+      "BeforeControlEndMs": 192.3831,
+      "AfterControlEndMs": 186.4856,
+      "EndReductionPercent": 3.0654979569411323,
+      "BeforeControlStartAllocation": 134908808,
+      "AfterControlStartAllocation": 131633344,
+      "BeforeControlEndAllocation": 103235640,
+      "AfterControlEndAllocation": 114558176,
+      "BeforeInstrumentedMs": 223.95,
+      "AfterInstrumentedMs": 213.5951,
+      "BeforeInstrumentedAllocation": 135008312,
+      "AfterInstrumentedAllocation": 131717992,
+      "BeforeWorldEncodingCalls": [
+        4,
+        4,
+        4
+      ],
+      "AfterWorldEncodingCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterSizeCheckCalls": [
+        4,
+        4,
+        4
+      ],
+      "AfterRestoreCopies": [
+        2,
+        2,
+        2
+      ],
+      "ColdLoad": {
+        "Workload": "stages/1000/cold-load-and-initialize",
+        "Count": 3,
+        "MedianMs": 73.6407,
+        "P95Ms": 78.553,
+        "MaxMs": 78.553,
+        "MedianAllocatedBytes": 32083976,
+        "Gen0": 9,
+        "Gen1": 3,
+        "Gen2": 0
+      },
+      "BeforeCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "AfterCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "BeforeCopyMs": 16.3389,
+      "AfterCopyMs": 16.7352,
+      "AfterSnapshotCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterValidationCalls": [
+        5,
+        5,
+        5
+      ],
+      "AfterCommitCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterPublicationCalls": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "State": "stages-archived",
+      "History": 10000,
+      "BeforeEconomyBytes": 11044231,
+      "AfterEconomyBytes": 11044231,
+      "AfterWorldBytes": 11220386,
+      "BeforeLiveTransactions": 14,
+      "AfterLiveTransactions": 14,
+      "BeforeReceipts": 10000,
+      "AfterReceipts": 10000,
+      "BeforeControlStartMs": 632.7234,
+      "AfterControlStartMs": 533.9716,
+      "StartReductionPercent": 15.607420240819291,
+      "BeforeControlEndMs": 866.3085,
+      "AfterControlEndMs": 551.9035,
+      "EndReductionPercent": 36.29249857296794,
+      "BeforeControlStartAllocation": 272201280,
+      "AfterControlStartAllocation": 250421088,
+      "BeforeControlEndAllocation": 272426288,
+      "AfterControlEndAllocation": 250615664,
+      "BeforeInstrumentedMs": 905.3699,
+      "AfterInstrumentedMs": 557.4558,
+      "BeforeInstrumentedAllocation": 272305168,
+      "AfterInstrumentedAllocation": 250509832,
+      "BeforeWorldEncodingCalls": [
+        4,
+        4,
+        4
+      ],
+      "AfterWorldEncodingCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterSizeCheckCalls": [
+        4,
+        4,
+        4
+      ],
+      "AfterRestoreCopies": [
+        2,
+        2,
+        2
+      ],
+      "ColdLoad": {
+        "Workload": "stages/10000/cold-load-and-initialize",
+        "Count": 3,
+        "MedianMs": 514.0757,
+        "P95Ms": 552.0354,
+        "MaxMs": 552.0354,
+        "MedianAllocatedBytes": 209359456,
+        "Gen0": 62,
+        "Gen1": 23,
+        "Gen2": 0
+      },
+      "BeforeCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "AfterCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "BeforeCopyMs": 227.9577,
+      "AfterCopyMs": 150.5379,
+      "AfterSnapshotCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterValidationCalls": [
+        5,
+        5,
+        5
+      ],
+      "AfterCommitCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterPublicationCalls": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "State": "stages-archived",
+      "History": 35690,
+      "BeforeEconomyBytes": 37453737,
+      "AfterEconomyBytes": 37453737,
+      "AfterWorldBytes": 37629892,
+      "BeforeLiveTransactions": 39,
+      "AfterLiveTransactions": 39,
+      "BeforeReceipts": 35690,
+      "AfterReceipts": 35690,
+      "BeforeControlStartMs": 1819.7916,
+      "AfterControlStartMs": 1718.0855,
+      "StartReductionPercent": 5.588887211041094,
+      "BeforeControlEndMs": 2208.612,
+      "AfterControlEndMs": 1805.8132,
+      "EndReductionPercent": 18.237644276133615,
+      "BeforeControlStartAllocation": 761315696,
+      "AfterControlStartAllocation": 686719352,
+      "BeforeControlEndAllocation": 761486800,
+      "AfterControlEndAllocation": 686857336,
+      "BeforeInstrumentedMs": 2208.2963,
+      "AfterInstrumentedMs": 1772.2346,
+      "BeforeInstrumentedAllocation": 761415728,
+      "AfterInstrumentedAllocation": 686801016,
+      "BeforeWorldEncodingCalls": [
+        4,
+        4,
+        4
+      ],
+      "AfterWorldEncodingCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterSizeCheckCalls": [
+        4,
+        4,
+        4
+      ],
+      "AfterRestoreCopies": [
+        2,
+        2,
+        2
+      ],
+      "ColdLoad": {
+        "Workload": "stages/35690/cold-load-and-initialize",
+        "Count": 3,
+        "MedianMs": 1792.0384,
+        "P95Ms": 2371.173,
+        "MaxMs": 2371.173,
+        "MedianAllocatedBytes": 714576984,
+        "Gen0": 215,
+        "Gen1": 78,
+        "Gen2": 1
+      },
+      "BeforeCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "AfterCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "BeforeCopyMs": 618.0682,
+      "AfterCopyMs": 672.6497,
+      "AfterSnapshotCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterValidationCalls": [
+        5,
+        5,
+        5
+      ],
+      "AfterCommitCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterPublicationCalls": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "State": "stages-live",
+      "History": 1000,
+      "BeforeEconomyBytes": 2444865,
+      "AfterEconomyBytes": 2444865,
+      "AfterWorldBytes": 2621227,
+      "BeforeLiveTransactions": 1003,
+      "AfterLiveTransactions": 1003,
+      "BeforeReceipts": 0,
+      "AfterReceipts": 0,
+      "BeforeControlStartMs": 149.641,
+      "AfterControlStartMs": 148.522,
+      "StartReductionPercent": 0.7477897100393593,
+      "BeforeControlEndMs": 154.3173,
+      "AfterControlEndMs": 155.7791,
+      "EndReductionPercent": -0.9472690359408897,
+      "BeforeControlStartAllocation": 100403120,
+      "AfterControlStartAllocation": 95846736,
+      "BeforeControlEndAllocation": 100573168,
+      "AfterControlEndAllocation": 95987872,
+      "BeforeInstrumentedMs": 156.6484,
+      "AfterInstrumentedMs": 171.962,
+      "BeforeInstrumentedAllocation": 100502584,
+      "AfterInstrumentedAllocation": 95932784,
+      "BeforeWorldEncodingCalls": [
+        4,
+        4,
+        4
+      ],
+      "AfterWorldEncodingCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterSizeCheckCalls": [
+        4,
+        4,
+        4
+      ],
+      "AfterRestoreCopies": [
+        2,
+        2,
+        2
+      ],
+      "ColdLoad": {
+        "Workload": "stages/1000/cold-load-and-initialize",
+        "Count": 3,
+        "MedianMs": 83.786,
+        "P95Ms": 89.1608,
+        "MaxMs": 89.1608,
+        "MedianAllocatedBytes": 30769600,
+        "Gen0": 23,
+        "Gen1": 3,
+        "Gen2": 0
+      },
+      "BeforeCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "AfterCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "BeforeCopyMs": 8.695,
+      "AfterCopyMs": 12.0099,
+      "AfterSnapshotCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterValidationCalls": [
+        5,
+        5,
+        5
+      ],
+      "AfterCommitCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterPublicationCalls": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "State": "stages-live",
+      "History": 10000,
+      "BeforeEconomyBytes": 17582865,
+      "AfterEconomyBytes": 17582865,
+      "AfterWorldBytes": 17759227,
+      "BeforeLiveTransactions": 10003,
+      "AfterLiveTransactions": 10003,
+      "BeforeReceipts": 0,
+      "AfterReceipts": 0,
+      "BeforeControlStartMs": 669.1521,
+      "AfterControlStartMs": 620.8981,
+      "StartReductionPercent": 7.211215506907919,
+      "BeforeControlEndMs": 671.1707,
+      "AfterControlEndMs": 590.5482,
+      "EndReductionPercent": 12.012219842135552,
+      "BeforeControlStartAllocation": 284027928,
+      "AfterControlStartAllocation": 249195992,
+      "BeforeControlEndAllocation": 284195640,
+      "AfterControlEndAllocation": 249334128,
+      "BeforeInstrumentedMs": 645.0928,
+      "AfterInstrumentedMs": 581.375,
+      "BeforeInstrumentedAllocation": 284125064,
+      "AfterInstrumentedAllocation": 249278752,
+      "BeforeWorldEncodingCalls": [
+        4,
+        4,
+        4
+      ],
+      "AfterWorldEncodingCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterSizeCheckCalls": [
+        4,
+        4,
+        4
+      ],
+      "AfterRestoreCopies": [
+        2,
+        2,
+        2
+      ],
+      "ColdLoad": {
+        "Workload": "stages/10000/cold-load-and-initialize",
+        "Count": 3,
+        "MedianMs": 537.6589,
+        "P95Ms": 808.1197,
+        "MaxMs": 808.1197,
+        "MedianAllocatedBytes": 196573000,
+        "Gen0": 39,
+        "Gen1": 20,
+        "Gen2": 1
+      },
+      "BeforeCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "AfterCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "BeforeCopyMs": 90.2858,
+      "AfterCopyMs": 112.1886,
+      "AfterSnapshotCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterValidationCalls": [
+        5,
+        5,
+        5
+      ],
+      "AfterCommitCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterPublicationCalls": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "State": "stages-live",
+      "History": 35690,
+      "BeforeEconomyBytes": 60793445,
+      "AfterEconomyBytes": 60793445,
+      "AfterWorldBytes": 60969807,
+      "BeforeLiveTransactions": 35693,
+      "AfterLiveTransactions": 35693,
+      "BeforeReceipts": 0,
+      "AfterReceipts": 0,
+      "BeforeControlStartMs": 2226.0297,
+      "AfterControlStartMs": 1930.4871,
+      "StartReductionPercent": 13.27666921964249,
+      "BeforeControlEndMs": 2306.6041,
+      "AfterControlEndMs": 1934.6673,
+      "EndReductionPercent": 16.124865120980225,
+      "BeforeControlStartAllocation": 798377512,
+      "AfterControlStartAllocation": 677124928,
+      "BeforeControlEndAllocation": 798547536,
+      "AfterControlEndAllocation": 677264872,
+      "BeforeInstrumentedMs": 2278.3564,
+      "AfterInstrumentedMs": 1885.9492,
+      "BeforeInstrumentedAllocation": 798477744,
+      "AfterInstrumentedAllocation": 677208736,
+      "BeforeWorldEncodingCalls": [
+        4,
+        4,
+        4
+      ],
+      "AfterWorldEncodingCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterSizeCheckCalls": [
+        4,
+        4,
+        4
+      ],
+      "AfterRestoreCopies": [
+        2,
+        2,
+        2
+      ],
+      "ColdLoad": {
+        "Workload": "stages/35690/cold-load-and-initialize",
+        "Count": 3,
+        "MedianMs": 1719.6194,
+        "P95Ms": 2420.03,
+        "MaxMs": 2420.03,
+        "MedianAllocatedBytes": 667946768,
+        "Gen0": 128,
+        "Gen1": 65,
+        "Gen2": 1
+      },
+      "BeforeCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "AfterCopyCalls": [
+        6,
+        6,
+        6
+      ],
+      "BeforeCopyMs": 440.7248,
+      "AfterCopyMs": 470.5339,
+      "AfterSnapshotCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterValidationCalls": [
+        5,
+        5,
+        5
+      ],
+      "AfterCommitCalls": [
+        2,
+        2,
+        2
+      ],
+      "AfterPublicationCalls": [
+        2,
+        2,
+        2
+      ]
+    }
+  ],
+  "Limits": [
+    "Same host and fixture shapes, separate serial runs; no statistical confidence or stable tail claim.",
+    "Start/end comparisons pair corresponding uninstrumented control medians from each run.",
+    "Instrumented totals include observer and JIT/GC effects; use controls for latency.",
+    "Allocation volume is not retained memory.",
+    "History is synthetic fixture input; measured payments and archive operations use real services."
+  ]
+}

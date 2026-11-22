@@ -12,7 +12,7 @@ using Vintagestory.API.Server;
 using Xunit;
 namespace SchreisSimpleFactionFramework.Tests;
 [AtlasDataFiles("Fixtures/ModConfig",TargetPath="ModConfig")]
-public sealed class ParcelPaymentScenarios : StabilityScenarioBase
+public sealed partial class ParcelPaymentScenarios : StabilityScenarioBase
 {
     private FactionFrameworkModSystem Mod=>World.Api.ModLoader.GetModSystem<FactionFrameworkModSystem>();
     private ParcelService Parcels=>Mod.Parcels!;private EconomyService Eco=>Mod.Economy!;private CurrencyService Currency=>Mod.Currencies!;

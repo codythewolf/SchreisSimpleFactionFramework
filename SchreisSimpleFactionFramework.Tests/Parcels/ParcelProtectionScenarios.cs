@@ -18,6 +18,21 @@ public sealed class ParcelProtectionScenarios : StabilityScenarioBase
         string id=Guid.NewGuid().ToString("N");
         var result=Service.Register(id,name,0,plots,"test-admin"); Assert.True(result.Succeeded,result.Message); return id;
     }
+    [AtlasScenario(FreshWorld=true,TimeoutMs=120000)]
+    public async Task UnloadedWildernessClaimLookupsPreserveAccessWithAndWithoutLoadedParcelData()
+    {
+        var visitor=await Ordinary("WildernessProbe");
+        Register("Remote protection",ParcelSubplot.Between(100,100,101,101));
+        var at=new BlockPos(World.Api.WorldManager.MapSizeX-10,100,World.Api.WorldManager.MapSizeZ-10,0);
+        Assert.Null(World.Api.World.Claims.Get(at)); // Native WorldMap can return null for this wilderness coordinate.
+        var selection=new BlockSelection{Position=at};string claimant="unchanged";
+        foreach(var service in new[]{Service,new ParcelService(World.Api,factions:World.Api.ModLoader.GetModSystem<FactionFrameworkModSystem>().Factions)})
+        {
+            Assert.Equal(EnumWorldAccessResponse.Granted,service.CheckOwnerAccess(visitor.Player,selection,EnumBlockAccessFlags.Use,ref claimant,null!,EnumWorldAccessResponse.Granted));
+            Assert.Equal(EnumWorldAccessResponse.LandClaimed,service.CheckOwnerAccess(visitor.Player,selection,EnumBlockAccessFlags.Use,ref claimant,null!,EnumWorldAccessResponse.LandClaimed));
+        }
+        Assert.Equal("unchanged",claimant);NoEngineErrors();
+    }
     private sealed class FailOnceClaims(ILandClaimAPI inner) : ILandClaimAPI
     {
         public bool FailAfterAdd;

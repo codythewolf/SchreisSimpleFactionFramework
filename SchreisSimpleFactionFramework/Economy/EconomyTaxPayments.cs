@@ -37,7 +37,7 @@ public sealed partial class EconomyWorldData
             throw new InvalidOperationException("Invalid saved tax collection state.");
         if (TaxPayments.Count == 0)
         {
-            if (Transactions.Any(t => t.Tax != null))
+            if (TransactionEvidence.Any(t => t.Tax != null))
                 throw new InvalidOperationException("A tax transaction is missing its bill payment record.");
             return;
         }
@@ -45,7 +45,7 @@ public sealed partial class EconomyWorldData
         var fundingIds = new HashSet<string>();
         var deliveries = new HashSet<string>();
         var ledgers = Ledgers.ToDictionary(l => l.Id);
-        var transactions = Transactions.ToDictionary(t => t.Id);
+        var transactions = TransactionEvidence.ToDictionary(t => t.Id);
         foreach (var payment in TaxPayments)
         {
             if (payment == null || !ParcelTaxData.IsId(payment.CycleId) || !seen.Add(payment.CycleId)
@@ -86,13 +86,15 @@ public sealed partial class EconomyWorldData
                 || TaxLedgerChange(delivery, destination.Id, payment.Currency) != (immediate && destination.Id == payment.PayerLedgerId ? 0 : payment.Amount))
                 throw new InvalidOperationException("Tax delivery does not match its creditor ledger credit.");
         }
-        if (Transactions.Any(t => t.Tax != null && !fundingIds.Contains(t.Id) && !deliveries.Contains(t.Id)))
+        if (TransactionEvidence.Any(t => t.Tax != null && !fundingIds.Contains(t.Id) && !deliveries.Contains(t.Id)))
             throw new InvalidOperationException("A tax transaction is missing its bill payment record.");
     }
 
     private static long TaxLedgerChange(EconomyTransaction transaction, string ledger, string currency)
-        => transaction.Changes.Where(c => c.LedgerId == ledger && c.Currency == currency)
-            .Sum(c => checked(c.After * c.UnitValue - c.Before * c.BeforeUnitValue));
+        => transaction.ArchivedDeltas != null
+            ? transaction.ArchivedDeltas.Where(c => c.LedgerId == ledger && c.Currency == currency).Sum(c => c.Amount)
+            : transaction.Changes.Where(c => c.LedgerId == ledger && c.Currency == currency)
+                .Sum(c => checked(c.After * c.UnitValue - c.Before * c.BeforeUnitValue));
 }
 
 public sealed partial class EconomyService

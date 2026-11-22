@@ -73,7 +73,7 @@ internal sealed partial class ParcelTaxCreditorLog
             ? factions.InfluenceSnapshot().Influence.Upkeep.Cycles.ToDictionary(c => c.Id) : new Dictionary<string, InfluenceUpkeepCycle>();
         var issued = world.Taxes.Obligations.Select(b => b.CycleId).ToHashSet();
         var names = world.Parcels.ToDictionary(p => p.Id, p => p.Name);
-        var transactions = economy.Transactions.ToDictionary(tx => tx.Id);
+        var transactions = economy.TransactionEvidence.ToDictionary(tx => tx.Id);
         string ParcelLabel(string parcelId) => names.TryGetValue(parcelId, out var parcelName)
             ? $"'{parcelName}' (ID={parcelId})" : $"parcel ID={parcelId}";
 

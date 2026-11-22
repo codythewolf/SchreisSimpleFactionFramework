@@ -33,7 +33,7 @@ public sealed partial class EconomyService
     private void Disconnected(IServerPlayer player) { dissolutionPreviews.Remove(player.PlayerUID); taxResolutionPreviews.Remove(player.PlayerUID); ForgetCofferPreviews(player.PlayerUID); cofferSessions.Remove(player.PlayerUID); }
     internal EconomyLedger InspectLedger(Caller caller, string reference)
     {
-        Ready(); var archived = Data().Ledgers.FirstOrDefault(l => l.Id == reference);
+        var archived = Read().LedgerSnapshot(reference);
         if (archived != null && caller.HasPrivilege(Privilege.controlserver)) return archived;
         return Resolve(caller, reference, EconomyRight.View, false);
     }

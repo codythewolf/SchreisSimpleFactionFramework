@@ -22,7 +22,20 @@ public sealed class CurrencyService
     public CurrencyJournal Journal { get; }
     public CurrencyService(ICoreServerAPI api, FactionTypeService types, FactionService factions)
     { this.api = api; this.types = types; Journal = new CurrencyJournal(api, factions, () => Fingerprint); }
-    public string Fingerprint => JsonSerializer.Serialize(catalogue);
+    private CurrencyCatalogue? fingerprintSource;
+    private string? fingerprint;
+    public string Fingerprint
+    {
+        get
+        {
+            if (!ReferenceEquals(fingerprintSource, catalogue))
+            {
+                fingerprint = JsonSerializer.Serialize(catalogue);
+                fingerprintSource = catalogue;
+            }
+            return fingerprint!;
+        }
+    }
     public CurrencyCatalogue Snapshot() => JsonSerializer.Deserialize<CurrencyCatalogue>(Fingerprint)!;
     public CurrencyCost? FoundingCost(string typeId) => catalogue.FoundingCosts.TryGetValue(typeId, out var cost)
         ? new CurrencyCost { CurrencyId = cost.CurrencyId, BaseUnits = cost.BaseUnits } : null;
@@ -44,7 +57,7 @@ public sealed class CurrencyService
                 if (!migration.Succeeded) return migration;
             }
             if (upgraded && !persisted) ConfigurationInitialization.Store(api, candidate, ConfigName);
-            catalogue = candidate; IsLoaded = true;
+            PublishCatalogue(candidate); IsLoaded = true;
             return FactionOperationResult.Success("Currency catalogue loaded.");
         }
         catch (Exception ex) { return FactionOperationResult.Error("Currency catalogue unavailable or reload rejected: " + ex.Message); }
@@ -63,13 +76,19 @@ public sealed class CurrencyService
                 if (!migration.Succeeded) return migration;
             }
             else ConfigurationInitialization.Store(api, candidate, ConfigName);
-            catalogue = candidate;
+            PublishCatalogue(candidate);
             return FactionOperationResult.Success("Currency catalogue saved.");
         }
         catch (Exception ex) { return FactionOperationResult.Error("Currency change rejected: " + ex.Message); }
     }
     private void RequireLoaded()
     { if (!IsLoaded) throw new InvalidOperationException("No currency catalogue is loaded. Fix the file and run /currency reload."); }
+
+    private void PublishCatalogue(CurrencyCatalogue candidate)
+    {
+        // Edit callbacks can retain their draft. Publishing a detached value makes cached fingerprints safe.
+        catalogue = JsonSerializer.Deserialize<CurrencyCatalogue>(JsonSerializer.Serialize(candidate))!;
+    }
 
     private void BackupLegacyCatalogue()
     {
@@ -92,27 +111,27 @@ public sealed class CurrencyService
     {
         var captured = new List<CurrencyItemDefinition>();
         foreach (var currency in candidate.Currencies?.Values ?? Enumerable.Empty<CurrencyDefinition>())
-        foreach (var item in currency?.Items ?? Enumerable.Empty<CurrencyItemDefinition>())
-        {
-            if (item?.CapturedAttributes == null) continue;
-            // Legacy entries have no full snapshot; their configured output is the available capture.
-            var attributes = item.CapturedAttributes.Count == 0 ? item.OutputAttributes : item.CapturedAttributes;
-            var duplicate = captured.FirstOrDefault(other => other.ItemCode == item.ItemCode
-                && EqualCapturedAttributes(attributes, other.CapturedAttributes.Count == 0 ? other.OutputAttributes : other.CapturedAttributes));
-            if (duplicate != null)
-                throw new InvalidOperationException($"Duplicate currency entry: '{item.ItemCode}' has the same captured attributes and values as '{duplicate.Id}'.");
-            captured.Add(item);
-        }
+            foreach (var item in currency?.Items ?? Enumerable.Empty<CurrencyItemDefinition>())
+            {
+                if (item?.CapturedAttributes == null) continue;
+                // Legacy entries have no full snapshot; their configured output is the available capture.
+                var attributes = item.CapturedAttributes.Count == 0 ? item.OutputAttributes : item.CapturedAttributes;
+                var duplicate = captured.FirstOrDefault(other => other.ItemCode == item.ItemCode
+                    && EqualCapturedAttributes(attributes, other.CapturedAttributes.Count == 0 ? other.OutputAttributes : other.CapturedAttributes));
+                if (duplicate != null)
+                    throw new InvalidOperationException($"Duplicate currency entry: '{item.ItemCode}' has the same captured attributes and values as '{duplicate.Id}'.");
+                captured.Add(item);
+            }
         candidate.Validate();
         foreach (string removed in catalogue.Currencies.Keys.Except(candidate.Currencies!.Keys))
             if (IsExternallyReferenced?.Invoke(removed) == true) throw new InvalidOperationException("Currency is referenced by an active offer or unsettled credit; clear offers or settle credits first.");
         foreach (var currency in candidate.Currencies!.Values)
-        foreach (var item in currency.Items)
-        {
-            var stack = CreateStack(item);
-            if (!Matches(item, stack)) throw new InvalidOperationException("Output does not match its denomination.");
-            foreach (var attr in item.IdentityAttributes.Concat(item.OutputAttributes).Concat(item.CapturedAttributes)) ReadAttribute(attr.Key, attr.Value);
-        }
+            foreach (var item in currency.Items)
+            {
+                var stack = CreateStack(item);
+                if (!Matches(item, stack)) throw new InvalidOperationException("Output does not match its denomination.");
+                foreach (var attr in item.IdentityAttributes.Concat(item.OutputAttributes).Concat(item.CapturedAttributes)) ReadAttribute(attr.Key, attr.Value);
+            }
         if (types.IsLoaded)
             foreach (string type in candidate.FoundingCosts.Keys)
                 if (!types.TryGetType(type, out _)) throw new InvalidOperationException($"Unknown founding-cost faction type '{type}'.");
