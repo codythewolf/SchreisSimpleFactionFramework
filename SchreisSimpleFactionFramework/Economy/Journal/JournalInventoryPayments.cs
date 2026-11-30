@@ -27,11 +27,13 @@ internal static class JournalInventoryPayments
         var transaction = read.Transaction(id) ?? throw new InvalidOperationException("Unknown inventory payment.");
         Require(transaction.Terms.Origin == new FeatureReference("inventory", id) && transaction.Terms.ContextJson != null, "Not an inventory payment root.");
         var order = JsonSerializer.Deserialize<JournalInventoryOrder>(transaction.Terms.ContextJson, JournalLedgerAdapter.InputOptions) ?? throw new InvalidOperationException("Missing inventory business input.");
-        var request = RootRequest(id, order);
-        JournalRequests.Match(request, read.Request(id) ?? throw new InvalidOperationException("Missing inventory business receipt."));
+        var receipt = read.Request(id) ?? throw new InvalidOperationException("Missing inventory business receipt.");
+        JournalRequests.Match(receipt.Actor == "server" && transaction.Cancelled ? WalletRollbackRequest(id, order) : RootRequest(id, order), receipt);
         return order;
     }
     internal static JournalRequest RootRequest(string id, JournalInventoryOrder order) => new(id, id, order.Player, "inventory.open", JournalLedgerAdapter.Json(order));
+    internal const string WalletRollbackReason = "Payment cancelled. The recipient credit was never saved. The payer inventory was verified.";
+    internal static JournalRequest WalletRollbackRequest(string id, JournalInventoryOrder order) => new(id, id, "server", "inventory.rollback-wallet", JournalLedgerAdapter.Json(order));
     internal static JournalRequest Intent(string id, string root, string actor, IPlayer player, string currency, long amount, EvidenceKind kind, CurrencyInventoryPlan plan)
     {
         var slots = plan.Records().Select(r => new JournalInventorySlot(r.Inventory, r.Index, r.Before, r.After)).ToImmutableArray();
@@ -77,6 +79,13 @@ internal sealed class JournalInventoryPaymentPolicy(ICoreServerAPI api, JournalC
     }
     internal void Authorize(Caller actual, JournalReadView state, JournalRequest request)
     {
+        if (request.Action == "inventory.rollback-wallet")
+        {
+            Require(actual.Type == EnumCallerType.Console && actual.HasPrivilege(Privilege.controlserver)
+                && request.Id == request.TransactionId && state.Transaction(request.Id) == null && provider().CanCancelWallet(request),
+                "A verified and saved carried-payment rollback is required.");
+            return;
+        }
         if (request.Action == "inventory.open")
         {
             var order = JournalLedgerAdapter.Input<JournalInventoryOrder>(request); Require(Enum.IsDefined(order.Kind) && request.Id == request.TransactionId, "Invalid inventory root.");
@@ -130,6 +139,15 @@ internal sealed class JournalInventoryPaymentPolicy(ICoreServerAPI api, JournalC
     internal void Commit(Caller actual, JournalReadView state, JournalCommit commit)
     {
         Authorize(actual, state, commit.Request); var request = commit.Request; var events = commit.Events;
+        if (request.Action == "inventory.rollback-wallet")
+        {
+            var order = JournalLedgerAdapter.Input<JournalInventoryOrder>(request);
+            Require(events.Length == 2 && events[0].Payload is TransactionOpened restored
+                && JournalPersistence.Hash(restored.Terms) == JournalPersistence.Hash(Terms(state, request.Id, order))
+                && events[1].Payload == new TransactionCancelled(JournalInventoryPayments.WalletRollbackReason),
+                "Invalid carried-payment rollback events.");
+            return;
+        }
         if (request.Action == "inventory.open")
         {
             var order = JournalLedgerAdapter.Input<JournalInventoryOrder>(request);

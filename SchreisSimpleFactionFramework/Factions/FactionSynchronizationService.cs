@@ -27,6 +27,9 @@ namespace FactionFramework
         public FactionSynchronizationService(
             ICoreServerAPI api,
             FactionService factions)
+            : this(api, factions, loadOnSaveGameLoaded: true) { }
+
+        internal FactionSynchronizationService(ICoreServerAPI api, FactionService factions, bool loadOnSaveGameLoaded)
         {
             this.api = api;
             this.factions = factions;
@@ -35,7 +38,7 @@ namespace FactionFramework
                 factionId => snapshot.GetValueOrDefault(factionId));
 
             factions.Synchronize = Reconcile;
-            api.Event.SaveGameLoaded += Initialize;
+            if (loadOnSaveGameLoaded) api.Event.SaveGameLoaded += Initialize;
             api.Event.PlayerNowPlaying += OnPlayer;
             retryListenerId = api.Event.RegisterGameTickListener(_ =>
             {

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using HarmonyLib;
+using Microsoft.Data.Sqlite;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 using Vintagestory.Common;
@@ -43,9 +44,10 @@ internal sealed class JournalBillingNativeSave : IDisposable
     private readonly string world;
     private readonly bool requestEnabled;
     private readonly JournalBillingSaveRequest requests = new();
+    private readonly JournalBillingSaveRequest recoveryRequests = new();
     private Write? lastWrite;
     private byte[]? decodedRoot;
-    private long decodedSequence;
+    private JournalSavedRoot? decodedSave;
 
     internal sealed record Write(byte[] Root, int Count, long CommittedAt, double DatabaseMs);
     internal Write? LastWrite => Volatile.Read(ref lastWrite);
@@ -99,16 +101,31 @@ internal sealed class JournalBillingNativeSave : IDisposable
             prefix: new(typeof(JournalBillingNativeSave), nameof(Capture)),
             postfix: new(typeof(JournalBillingNativeSave), nameof(Saved)));
 
-    internal bool Published(long sequence)
+    internal JournalSavedRoot? SavedRoot()
     {
         var root = LastWrite?.Root;
-        if (root == null) return false;
+        if (root == null) return null;
         if (!ReferenceEquals(root, decodedRoot))
         {
-            decodedSequence = JournalPersistence.DecodeManifest(world, root).LastSequence;
+            decodedSave = new(JournalPersistence.HashBytes(root), JournalPersistence.DecodeManifest(world, root).LastSequence);
             decodedRoot = root;
         }
-        return decodedSequence >= sequence;
+        return decodedSave;
+    }
+
+    internal bool Published(long sequence) => SavedRoot()?.Sequence >= sequence;
+
+    internal byte[]? ReadPersistedPlayer(string uid)
+    {
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = server.Config.WorldConfig.SaveFileLocation, Mode = SqliteOpenMode.ReadOnly, DefaultTimeout = 1, Pooling = false
+        }.ToString());
+        db.Open();
+        using var command = db.CreateCommand();
+        command.CommandText = "select data from playerdata where playeruid = $uid";
+        command.Parameters.AddWithValue("$uid", uid);
+        return command.ExecuteScalar() as byte[];
     }
 
     internal void Poll(long? sequence)
@@ -116,6 +133,13 @@ internal sealed class JournalBillingNativeSave : IDisposable
         if (requestEnabled && sequence != null && server.readyToAutoSave
             && !Volatile.Read(ref chunks.BackupInProgress) && !Volatile.Read(ref chunks.runOffThreadSaveNow))
             requests.Poll(sequence, Stopwatch.GetTimestamp(), Published, Request);
+    }
+
+    internal void PollInventoryRecovery(bool pending)
+    {
+        if (pending && requestEnabled && server.readyToAutoSave
+            && !Volatile.Read(ref chunks.BackupInProgress) && !Volatile.Read(ref chunks.runOffThreadSaveNow))
+            recoveryRequests.Poll(0, Stopwatch.GetTimestamp(), _ => false, Request);
     }
 
     private void Request()

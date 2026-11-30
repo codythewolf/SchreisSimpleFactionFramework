@@ -38,9 +38,7 @@ internal sealed class JournalInventoryAdapter(JournalCoordinator bank, JournalLe
             foreach (var evidence in transaction.Evidence) provider.VerifyEvidence(evidence);
             Track(transaction.Id);
         }
-        foreach (var record in provider.Operations())
-            Require(bank.Read().Transaction(record.Operation.Request.TransactionId)?.InventoryPlans?.ContainsKey(record.Operation.Request.Id) == true,
-                "Inventory provider file has no supported authoritative intent.");
+        provider.LoadCrashRecovery();
     }
     private T Run<T>(Caller caller, System.Func<T> action)
     {
@@ -77,7 +75,8 @@ internal sealed class JournalInventoryAdapter(JournalCoordinator bank, JournalLe
             && transaction.Terms.Payer == new Party(PartyKind.Player, uid)
             && transaction.Terms.ContextJson != null
             && JournalInventoryPayments.Order(read, id).Kind == JournalInventoryOrderKind.Wallet
-                ? Result(id, transaction.CancellationReason) : null;
+                ? Result(id, transaction.CancellationReason)
+                : provider.HasWalletRecovery(id, uid) ? new(id, JournalInventoryPaymentStatus.Review, "Waiting for the verified cancellation of the interrupted payment.") : null;
     }
 
     internal void ValidateDeposit(Caller caller, string id, string currency, long? quantity)
@@ -137,6 +136,8 @@ internal sealed class JournalInventoryAdapter(JournalCoordinator bank, JournalLe
             Track(id);
             try
             {
+                if (kind == JournalInventoryOrderKind.Wallet)
+                    provider.PrepareWallet(request, payer, debit!, rules.Online(target), credit!);
                 if (debit != null)
                 {
                     string op = JournalInventoryPayments.IdFor(id, "funding");
@@ -259,6 +260,14 @@ internal sealed class JournalInventoryAdapter(JournalCoordinator bank, JournalLe
     }
     internal void Pulse(DateTimeOffset utc)
     {
+        provider.SettleWalletRecoveries((id, order) => Run(Server, () =>
+        {
+            capacity(1);
+            bank.Submit(JournalInventoryPayments.WalletRollbackRequest(id, order), 0,
+                [new TransactionOpened(rules.Terms(bank.Read(), id, order)), new TransactionCancelled(JournalInventoryPayments.WalletRollbackReason)], utc);
+            Track(id);
+            return true;
+        }));
         if (retry.Count == 0)
         { if (utc < nextRetry) return; retry = new(pending); nextRetry = utc.AddMinutes(1); }
         if (retry.TryDequeue(out string? root)) Run(Server, () => Resume(Server, root, utc));

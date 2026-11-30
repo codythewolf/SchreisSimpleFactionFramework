@@ -22,7 +22,32 @@ Explicit faction-type, secession-policy, land-fee and currency-catalogue edits u
 
 ## Economy backend for development worlds
 
-The server defaults to the existing economy. For a fresh development world, set the server process environment variable `SSFF_ECONOMY_BACKEND` to `journal` before launch. Keep the same setting on restart. Worlds stay with the economy backend that created them. The packaged rehearsal uses a separate Atlas world. [Rehearsal procedure](../Prototypes/EconomyJournal/README.md#packaged-journal-rehearsal)
+An existing world selects its saved economy on startup. Worlds with a journal root reopen with the journal; worlds with legacy records keep the legacy economy. A world with journal evidence and a missing or damaged root requires restoration from a matching backup.
+
+A fresh development world starts on legacy by default. To start one with the journal, set `SSFF_ECONOMY_BACKEND=journal` before the first launch. You can unset it after the first save. The optional `legacy` and `journal` settings are checked against saved ownership. Neither setting migrates a world. [Rehearsal procedure](../Prototypes/EconomyJournal/README.md#packaged-journal-rehearsal)
+
+### Unexpected server stops
+
+The journal requests an initial native save so inventory transactions have an on-disk recovery point. If a forced stop leaves an inventory-only deposit or withdrawal ahead of the last saved journal, the mod can roll it back on the player's next login. This includes Coffer movements that use those same operations. It verifies the original saved journal, the player receipts and exact slot images, then reverses the unpublished movements in order. The ledger keeps its last saved balance. The rollback adds no new ledger debit or credit.
+
+Before a confirmed `/currency pay` changes either inventory, it saves a paired intent for the payer and recipient. If the world journal is still at its preceding save, the payer debit reached disk, and the recipient row still matches its pre-payment save, the payer gets the original items back in their original slots on login. The recipient can stay offline. The journal cancels the original payment ID after the restored inventory and its refund receipt are saved. Replaying a cancelled confirmation reports the recorded result.
+
+If the player moved the affected items and the slot images no longer match, the mod preserves their inventory and blocks that login for administrator review. When the saved journal and provider files cannot establish a safe outcome, including unsupported operations, startup reports the receipt and requires a matching backup. Keep the world, affected player data, configurations, and journal recovery files together. [Offline backups](#optional-backup-during-a-dedicated-server-restart)
+
+## Optional backup during a dedicated server restart
+
+Add [Backup-StoppedServer.ps1](../Tools/Backup-StoppedServer.ps1) to an existing scheduled restart. Have the restart job send `/stop`, wait for the server process to exit, run the backup, then start the server. Use PowerShell 7.2 or later and pass the PID captured before stopping the server. Skip the script when this restart does not need a backup. The restart job must keep the data directory offline while the script runs.
+
+```powershell
+pwsh -NoProfile -File ./Tools/Backup-StoppedServer.ps1 `
+    -DataDirectory 'D:/Vintage Story/ServerData' `
+    -BackupDirectory 'E:/Vintage Story/Snapshots' `
+    -StoppedServerPid $serverProcessId
+```
+
+The data directory is the server's `--dataPath`, with the active world save inside it. Pass `-LogPath` if the server writes `server-main.log` elsewhere. The script checks the latest server session for a clean final save, then copies the data directory to a new UTC-stamped snapshot. This includes the world, player and group data, `ModConfig`, journal inventory evidence, catalogue recovery files, and archive files. It skips the top-level `Cache`, `Backups` and `BackupSaves` directories. Use physical paths and include any separately managed mod files with your deployment.
+
+A successful run prints the completed snapshot path. A failed run reports an error and may leave a `.partial` directory for inspection. Keep completed snapshots together when restoring. To test a restore, copy a completed snapshot to an isolated data directory and update `WorldConfig.SaveFileLocation` in that copy if it points to the original world. Use the same economy backend and verify the balances and journal history before relying on the backup. [Storage and backup trials](ECONOMY_BILLING_SAVE_2026-11-24.md#repeated-storage-and-native-backup-trials-november-27-2026)
 
 ## Bundled JSON files
 

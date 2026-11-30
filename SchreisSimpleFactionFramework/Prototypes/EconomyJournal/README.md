@@ -48,7 +48,7 @@ Run each complete `NativeJournalRestartScenarios`, `ProductionContractRestartSce
 
 ### Packaged journal rehearsal
 
-Use a fresh development world for the first opt-in startup. Set `SSFF_ECONOMY_BACKEND=journal` in the server process and keep that setting when reopening the world. An unset selector or `legacy` starts the existing economy on a legacy world. Each startup refuses a world owned by the other backend. Existing development data stays with the backend that created it.
+Use a fresh development world for the first opt-in startup and set `SSFF_ECONOMY_BACKEND=journal` in the server process. The rehearsal unsets it before reopening the same native save to verify automatic journal selection. Legacy worlds continue to select legacy, as do fresh worlds with no override. Explicit overrides that conflict with saved evidence are rejected. Existing development data stays with the backend that created it.
 
 ```powershell
 $env:SSFF_ECONOMY_BACKEND = 'journal'
@@ -57,6 +57,14 @@ dotnet test Prototypes/EconomyJournal/EconomyJournal.Prototype.Tests.csproj -c R
 ```
 
 Run the complete scenario class together so its restart stage reopens the same save. The rehearsal uses 24 concurrent Atlas players, one currency, 24 Coffers, 72 ledger commands, a parcel sale, and one membership tax bill. Set `SSFF_PACKAGED_JOURNAL_REPORT` to an absolute file path to capture payment round-trip timings. This workload measures packaged startup, command wiring and restart behavior. The matched benchmark further below uses its own retained history, layout and billing load.
+
+### Forced-stop inventory recovery
+
+Run `./Prototypes/EconomyJournal/Test-ForcedStopRecovery.ps1` from the mod project after restoring test dependencies. It builds a separate packaged fixture and exits its first disposable test host on purpose. The runner expects that termination, copies the saved world and receipt files, and starts a second host to verify the carried inventory, saved ledger balance, and a repeat login. Run it separately from other test cases.
+
+Pass `-WalletPayment` to test `/currency pay` with only the payer's newer player row saved. The writer verifies that the paired intent is already on disk before either inventory write. It verifies the recipient's old row byte for byte and stops before the SQLite world-metadata write.
+
+The reader starts from a saved 3-gear debit, with 7 gears in the payer inventory and 2 in the recipient inventory. It checks that recovery restores the payer to 10 gears before the recipient joins, leaves the recipient at 2, and cancels the original transaction without changing either of its original receipt files. A second restart checks that a later inventory change survives and that repeating confirmation has no financial effect.
 
 ### Packaged full-history benchmark
 

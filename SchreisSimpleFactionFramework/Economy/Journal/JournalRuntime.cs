@@ -1,8 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
@@ -13,7 +11,7 @@ namespace FactionFramework.EconomyJournal;
 internal sealed record JournalRuntimeOptions(bool AllowFreshInitialization = false, int CheckpointAfterPages = 64,
     int TickMilliseconds = 100, bool AutomaticArchives = true, int HistoryRetentionDays = 30, int ArchiveBatchTransactions = 256, bool InventoryAdapters = false,
     bool CofferAdapters = false, bool ParcelAdapters = false, bool CatalogueAdapters = false,
-    JournalBillingPublication BillingPublication = JournalBillingPublication.SaveImage)
+    JournalBillingPublication BillingPublication = JournalBillingPublication.SaveImage, bool RecoverUnpublishedInventory = false)
 {
     internal void Validate(JournalWriterLimits limits)
     {
@@ -23,6 +21,8 @@ internal sealed record JournalRuntimeOptions(bool AllowFreshInitialization = fal
         Require(!InventoryAdapters || limits.MaxJournalPages >= 5, "Inventory payment staging requires at least five journal pages.");
         Require(!CofferAdapters || InventoryAdapters, "Coffers require the inventory/recovery adapter.");
         Require(!ParcelAdapters || InventoryAdapters && limits.MaxJournalPages >= 7, "Parcel payments require native recovery and seven staging pages.");
+        Require(!RecoverUnpublishedInventory || InventoryAdapters && BillingPublication == JournalBillingPublication.RequestNativeSave,
+            "Unpublished inventory recovery needs native save acknowledgement.");
     }
 }
 
@@ -135,7 +135,8 @@ internal sealed class JournalRuntime : IDisposable
             else
             {
                 Require(options.AllowFreshInitialization, "No journal exists; fresh initialization was not explicitly enabled.");
-                Require(!HasPriorEvidence(api, world), "Prior framework/recovery/archive data exists; restore it or use a fresh development world. No migration or reset was performed.");
+                Require(!EconomyStartupSelection.HasJournalEvidence(api, world) && !EconomyStartupSelection.HasLegacyEvidence(api, world),
+                    "Prior framework/recovery/archive data exists; restore it or use a fresh development world. No migration or reset was performed.");
                 bank = JournalCoordinator.Create(store, policy, new(world, 0, json, [], [], [], [], []), false, limits, files);
             }
             Require(options.CatalogueAdapters || bank.Read().CatalogueHash == JournalPersistence.CatalogueHash(json),
@@ -194,7 +195,9 @@ internal sealed class JournalRuntime : IDisposable
             }
             if (options.InventoryAdapters)
             {
-                inventoryProvider = new(api, bank.Read, EnsureWritable, inventoryFiles);
+                inventoryProvider = new(api, bank.Read, EnsureWritable, inventoryFiles,
+                    options.RecoverUnpublishedInventory ? BillingNativeSave!.SavedRoot : null,
+                    options.RecoverUnpublishedInventory ? BillingNativeSave!.ReadPersistedPlayer : null);
                 var rules = new JournalInventoryPaymentPolicy(api, planner, () => inventoryProvider, policy.RequireLedgerRight);
                 policy.Inventory = rules; policy.InventoryProvider = inventoryProvider;
                 Inventory = new(bank, policy, planner, inventoryProvider, rules, Capacity, Notify);
@@ -228,7 +231,7 @@ internal sealed class JournalRuntime : IDisposable
                 }
                 api.Event.PlayerNowPlaying += OnPlayerNowPlaying;
                 foreach (var player in api.Server.Players.Where(p => p.ConnectionState == EnumClientState.Playing))
-                { Inventory.RecoverPlayer(player, DateTimeOffset.UtcNow); Parcels?.RecoverPlayer(player, DateTimeOffset.UtcNow); BillingInventory?.RecoverPlayer(player, DateTimeOffset.UtcNow); GameplayFees?.RecoverPlayer(player, DateTimeOffset.UtcNow); }
+                    if (RecoverUnpublishedInventory(player)) RecoverPlayer(player);
             }
             if (options.CatalogueAdapters)
             {
@@ -356,17 +359,6 @@ internal sealed class JournalRuntime : IDisposable
             }
         }
         catch (InvalidOperationException) when (bank!.IsCheckpointing) { retryCatalogue = utc.AddMinutes(1); }
-    }
-    internal static bool HasPriorEvidence(ICoreServerAPI api, string world)
-    {
-        // Conservative fresh-world gate; there is no attempt to interpret corrupt
-        // old data as empty or reconstruct money from a sidecar/archive.
-        if (api.WorldManager.SaveGame.GetData(FactionService.FactionDataKey) != null || api.WorldManager.SaveGame.GetData(ParcelService.DataKey) != null) return true;
-        string legacy = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(world)));
-        foreach (string path in new[] { "FactionFrameworkCurrency/" + legacy, "FactionFrameworkEconomyArchives/" + JournalPersistence.Hash(world),
-            "FactionFrameworkJournalArchives/" + JournalPersistence.Hash(world), "FactionFrameworkJournalInventory/" + JournalPersistence.Hash(world) })
-            if (Directory.EnumerateFileSystemEntries(api.GetOrCreateDataPath(path)).Any()) return true;
-        return File.Exists(Path.Combine(api.GetOrCreateDataPath("FactionFrameworkJournalCatalogue"), JournalPersistence.Hash(world) + ".json"));
     }
     private void Thread()
     { if (disposed) throw new ObjectDisposedException(nameof(JournalRuntime)); Require(ownerThread == Environment.CurrentManagedThreadId, "Journal host must run on its owning server thread."); }
@@ -577,7 +569,8 @@ internal sealed class JournalRuntime : IDisposable
                     ? BillingCalendar.CutoffPublicationSequence : null;
                 long required = Math.Max(Math.Max(cutoff ?? 0, Dissolution?.PendingPublication ?? 0),
                     Math.Max(fileBasedCatalogueSequence ?? 0, cataloguePublication ?? 0));
-                nativeSave.Poll(required == 0 ? null : required);
+                nativeSave.Poll(required != 0 || options.RecoverUnpublishedInventory && nativeSave.LastWrite == null ? required : null);
+                nativeSave.PollInventoryRecovery(inventoryProvider?.WalletRefundNeedsSave == true);
                 Dissolution?.ObservePublication();
                 if (fileBasedCatalogueSequence is { } loaded && nativeSave.Published(loaded)) fileBasedCatalogueSequence = null;
                 if (cataloguePublication is { } sequence && nativeSave.Published(sequence))
@@ -638,13 +631,34 @@ internal sealed class JournalRuntime : IDisposable
     private T AsServer<T>(System.Func<T> action) => policy!.Run(new Caller { Type = EnumCallerType.Console, CallerPrivileges = [Privilege.controlserver] }, action);
     private void OnPlayerNowPlaying(IServerPlayer player)
     {
-        // The notification can precede the engine's final Playing transition.
-        // Run on the next server tick, after inventory and connection state settle.
+        if (!RecoverUnpublishedInventory(player)) return;
+        // Accepted operations still use the normal next-tick login recovery.
         api.Event.RegisterCallback(_ => {
             if (!IsReady || player.ConnectionState != EnumClientState.Playing) return;
-            try { Inventory?.RecoverPlayer(player, DateTimeOffset.UtcNow); Parcels?.RecoverPlayer(player, DateTimeOffset.UtcNow); BillingInventory?.RecoverPlayer(player, DateTimeOffset.UtcNow); GameplayFees?.RecoverPlayer(player, DateTimeOffset.UtcNow); }
+            try { RecoverPlayer(player); }
             catch (Exception error) { api.Logger.Warning("[FactionFramework] Inventory recovery pending: " + error.Message); }
         }, 1);
+    }
+
+    private bool RecoverUnpublishedInventory(IServerPlayer player)
+    {
+        try { inventoryProvider?.RollbackUnpublished(player); }
+        catch (Exception error)
+        {
+            api.Logger.Error($"[FactionFramework] Forced-stop inventory recovery for {player.PlayerUID} requires review: {error.Message}");
+            player.Disconnect("Your inventory needs administrator review after an interrupted economy operation.");
+            return false;
+        }
+        return true;
+    }
+
+    private void RecoverPlayer(IServerPlayer player)
+    {
+        var now = DateTimeOffset.UtcNow;
+        Inventory?.RecoverPlayer(player, now);
+        Parcels?.RecoverPlayer(player, now);
+        BillingInventory?.RecoverPlayer(player, now);
+        GameplayFees?.RecoverPlayer(player, now);
     }
     private void Notify()
     {

@@ -21,6 +21,7 @@
     <Compile Remove="PackagedEconomyBenchmarkScenarios.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
     <Compile Remove="PackagedSaveTimingProbe.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
     <Compile Remove="PackagedBackupProbe.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
+    <Compile Remove="PackagedJournalForcedStopScenarios.cs" Condition="'$(PackagedJournalCheck)' != 'true' Or '$(ForcedStopCheck)' != 'true'" />
   </ItemGroup>
   <ItemGroup>
     <None Update="Fixtures/GameplayFeeAssets/**/*" CopyToOutputDirectory="PreserveNewest" />
@@ -44,5 +45,8 @@
     <Copy SourceFiles="@(PackagedModFile)" DestinationFolder="$(PackagedModDir)" />
     <Copy SourceFiles="@(PackagedModAsset)" DestinationFiles="@(PackagedModAsset->'$(PackagedModDir)/assets/%(RecursiveDir)%(Filename)%(Extension)')" />
     <WriteLinesToFile File="$(TargetDir)atlas-mods.generated.txt" Lines="$(PackagedModDir)" Overwrite="true" />
+  </Target>
+  <Target Name="PrepareForcedStopSeed" AfterTargets="Build" Condition="'$(ForcedStopCheck)' == 'true'">
+    <MakeDir Directories="$(TargetDir)PackagedForcedStopSeed/data" />
   </Target>
 </Project>

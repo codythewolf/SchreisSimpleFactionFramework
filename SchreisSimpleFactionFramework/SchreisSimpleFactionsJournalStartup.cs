@@ -26,8 +26,6 @@ public partial class FactionFrameworkModSystem
         try
         {
             var save = api.WorldManager.SaveGame;
-            if (save.GetData(JournalPersistence.RootKey) == null && JournalRuntime.HasPriorEvidence(api, save.SavegameIdentifier))
-                throw new RecoveryRequiredException("This world has prior framework data. Start a fresh development world for the journal. Existing records were preserved.");
 
             EconomyService.Require(ConfigurationInitialization.Initialize(api));
             var requirements = new FactionRequirementService(api);
@@ -58,7 +56,8 @@ public partial class FactionFrameworkModSystem
             parcels.Authority = Authority;
             runtime = new JournalRuntime(api, () => configured, factions.ParcelOwnerRecord,
                 new(AllowFreshInitialization: true, CheckpointAfterPages: 512, InventoryAdapters: true, CofferAdapters: true,
-                    ParcelAdapters: true, CatalogueAdapters: true, BillingPublication: JournalBillingPublication.RequestNativeSave),
+                    ParcelAdapters: true, CatalogueAdapters: true, BillingPublication: JournalBillingPublication.RequestNativeSave,
+                    RecoverUnpublishedInventory: true),
                 limits: new(MaxJournalPages: 1536), parcelService: parcels, dissolution: dissolution, billingDomain: billing, feeFactions: factions);
             runtime.Load();
             if (!runtime.IsReady) throw new RecoveryRequiredException(runtime.LoadError?.Message ?? "Journal unavailable.");
@@ -73,7 +72,7 @@ public partial class FactionFrameworkModSystem
             Documents = new ParcelDocumentService(api, parcels, feeCommands.RequireInventory);
             gifts = new ParcelGiftService(api, parcels, factions);
             invitations = new FactionInvitationService(api, types, factions);
-            synchronization = new FactionSynchronizationService(api, factions);
+            synchronization = new FactionSynchronizationService(api, factions, loadOnSaveGameLoaded: false);
             synchronization.Initialize();
             promotionListener = new FactionPromotionListener(api, factions);
             factions.CheckExternalRemoval = parcels.CheckFactionRemoval;
@@ -114,6 +113,8 @@ public partial class FactionFrameworkModSystem
             parcelRetryListener = api.Event.RegisterGameTickListener(_ => parcels.ReconcileProtection(), 15000);
             InfluenceMaintenance = new InfluenceMaintenanceService(api, factions, types);
             InfluenceMaintenance.Start(registerRunGame: false);
+            if (save.GetData(EconomyStartupSelection.JournalOwnerKey) == null)
+                save.StoreData(EconomyStartupSelection.JournalOwnerKey, new byte[] { 1 });
             StartupJournal = runtime;
             api.Logger.Notification("[FactionFramework] Started the opt-in economy journal as the world's sole economy writer.");
         }

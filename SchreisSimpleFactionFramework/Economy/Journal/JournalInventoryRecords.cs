@@ -19,8 +19,16 @@ internal sealed record JournalInventoryInput(string Player, string Currency, lon
 }
 internal sealed record JournalInventorySlot(string Inventory, int Index, string? Before, string? After);
 internal sealed record JournalInventoryOperation(int Schema, string World, JournalRequest Request, JournalInventoryInput Input,
-    string CatalogueHash, ImmutableArray<JournalInventorySlot> Slots);
-internal sealed record JournalInventoryRecord(JournalInventoryOperation Operation, string Hash, JournalInventoryStage Stage, string? Reason);
+    string CatalogueHash, ImmutableArray<JournalInventorySlot> Slots)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JournalCrashInventoryFence? CrashFence { get; init; }
+}
+internal sealed record JournalCrashInventoryFence(string SavedRootHash, long AcceptedSequence);
+internal sealed record JournalSavedRoot(string Hash, long Sequence);
+internal sealed record JournalInventoryRecord(JournalInventoryOperation Operation, string Hash, JournalInventoryStage Stage, string? Reason)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool UnpublishedRollback { get; init; }
+}
 
 // Evidence storage only. The transaction journal decides whether an operation is
 // committed/cancelled; these files cannot create a charge or credit a ledger.
@@ -36,6 +44,8 @@ internal sealed class JournalInventoryFiles : IJournalInventoryFiles
     internal JournalInventoryFiles(string directory) { this.directory = Path.GetFullPath(directory); }
     internal static JournalInventoryFiles ForWorld(ICoreServerAPI api) => new(api.GetOrCreateDataPath(
         "FactionFrameworkJournalInventory/" + JournalPersistence.Hash(api.WorldManager.SaveGame.SavegameIdentifier)));
+    internal static JournalInventoryFiles ForWallets(ICoreServerAPI api) => new(api.GetOrCreateDataPath(
+        "FactionFrameworkJournalInventory/" + JournalPersistence.Hash(api.WorldManager.SaveGame.SavegameIdentifier) + "/wallets"));
     private string PathFor(string id) { Id(id); return Path.Combine(directory, id + ".json"); }
     public IEnumerable<string> Ids()
     {
@@ -87,6 +97,13 @@ internal static class JournalInventoryCodec
         Text(op.Input.Player); JournalConditionalDebits.InventoryInput(op.Input);
         Hash(op.Input.SlotsHash); Require(op.Input.SlotsHash == JournalPersistence.Hash(op.Slots), "Inventory slot plan differs from the journal's accepted fingerprint.");
         Require(op.Input.Kind is EvidenceKind.InventoryFunding or EvidenceKind.InventoryDelivery, "Unsupported inventory evidence kind.");
+        if (op.CrashFence is { } fence)
+        {
+            Hash(fence.SavedRootHash);
+            Require(fence.AcceptedSequence > 0 && op.Input.DebitId == null && op.Input.BillingBasis == null
+                && op.Request.Actor == op.Input.Player, "Invalid unpublished inventory recovery evidence.");
+        }
+        Require(!record.UnpublishedRollback || op.CrashFence != null, "Unpublished rollback is missing its original save boundary.");
         Require(!op.Slots.IsDefaultOrEmpty && op.Slots.Length <= MaxSlots, "Empty or oversized inventory plan.");
         var keys = new HashSet<(string, int)>();
         foreach (var slot in op.Slots)

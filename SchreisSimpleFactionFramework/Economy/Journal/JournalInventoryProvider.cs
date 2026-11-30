@@ -14,7 +14,7 @@ namespace FactionFramework.EconomyJournal;
 // Explicit, inactive native provider. It neither submits transactions nor makes
 // financial decisions. A future adapter must first obtain an accepted inventory
 // intent from the central journal and verify these proofs in its IJournalPolicy.
-internal sealed class JournalInventoryProvider : IDisposable
+internal sealed partial class JournalInventoryProvider : IDisposable
 {
     private static readonly ConditionalWeakTable<object, JournalInventoryProvider> Owners = new();
     private static readonly object OwnershipGate = new();
@@ -25,15 +25,22 @@ internal sealed class JournalInventoryProvider : IDisposable
     private readonly Action ensureWritable;
     private readonly string world;
     private readonly int thread;
+    private readonly Func<JournalSavedRoot?>? savedRoot;
+    private readonly System.Func<string, byte[]?>? readPersistedPlayer;
+    private readonly IJournalInventoryFiles? walletFiles;
     private readonly Dictionary<string, JournalInventoryRecord> records = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CurrencyInventoryPlan> prepared = new(StringComparer.Ordinal);
     private Exception? failure;
     private bool disposed, busy;
-    internal JournalInventoryProvider(ICoreServerAPI api, System.Func<JournalReadView> read, Action ensureWritable, IJournalInventoryFiles? files = null)
+    internal JournalInventoryProvider(ICoreServerAPI api, System.Func<JournalReadView> read, Action ensureWritable, IJournalInventoryFiles? files = null,
+        Func<JournalSavedRoot?>? savedRoot = null, System.Func<string, byte[]?>? readPersistedPlayer = null)
     {
         this.api = api; this.read = read ?? throw new ArgumentNullException(nameof(read)); this.ensureWritable = ensureWritable ?? throw new ArgumentNullException(nameof(ensureWritable));
         world = api.WorldManager.SaveGame.SavegameIdentifier; Text(world); thread = Environment.CurrentManagedThreadId;
         this.files = files ?? JournalInventoryFiles.ForWorld(api);
+        this.savedRoot = savedRoot;
+        this.readPersistedPlayer = readPersistedPlayer;
+        if (readPersistedPlayer != null) walletFiles = JournalInventoryFiles.ForWallets(api);
         lock (OwnershipGate)
         { Require(!Owners.TryGetValue(api.WorldManager.SaveGame, out _), "An inventory provider already owns this world."); Owners.Add(api.WorldManager.SaveGame, this); }
         try
@@ -213,7 +220,8 @@ internal sealed class JournalInventoryProvider : IDisposable
             inventory.ValidateUnchanged(); var rows = inventory.Records();
             Require(rows.All(r => r.PlayerUid == player.PlayerUID), "Only one player's carried inventory may be prepared.");
             var op = new JournalInventoryOperation(1, world, request, input, read().CatalogueHash,
-                rows.Select(r => new JournalInventorySlot(r.Inventory, r.Index, r.Before, r.After)).ToImmutableArray());
+                rows.Select(r => new JournalInventorySlot(r.Inventory, r.Index, r.Before, r.After)).ToImmutableArray())
+                { CrashFence = CaptureCrashFence(request, input) };
             var record = new JournalInventoryRecord(op, JournalPersistence.Hash(op), JournalInventoryStage.Prepared, null);
             JournalInventoryCodec.Validate(record); Caller(caller, record, player);
             if (records.ContainsKey(request.Id))
@@ -335,9 +343,13 @@ internal sealed class JournalInventoryProvider : IDisposable
     internal void RequireReadyForNew(IPlayer player)
     {
         Ready();
+        if (savedRoot != null) Require(savedRoot() != null, "The first journal world save is pending. Retry after it finishes.");
+        Require(!walletRefunds.TryGetValue(player.PlayerUID, out var refunds) || !refunds.Any(walletCancellations.Contains),
+            "An interrupted carried payment is waiting for its saved refund.");
         foreach (var old in records.Values.Where(r => r.Operation.Input.Player == player.PlayerUID))
-            Require(old.Stage == JournalInventoryStage.Restored || old.Stage == JournalInventoryStage.Applied && Decision(old) == JournalInventoryDecision.Completed
-                && Receipt(player, old) == Marker(old, true), "An earlier inventory operation must be reconciled first.");
+            Require(IsWalletRecoveryReceipt(old) || (old.UnpublishedRollback ? Receipt(player, old) == Marker(old, false)
+                : old.Stage == JournalInventoryStage.Restored || old.Stage == JournalInventoryStage.Applied && Decision(old) == JournalInventoryDecision.Completed
+                    && Receipt(player, old) == Marker(old, true)), "An earlier inventory operation must be reconciled first.");
     }
     internal bool CanCancel(string id, IPlayer player)
     {

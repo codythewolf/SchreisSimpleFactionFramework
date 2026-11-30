@@ -2,6 +2,16 @@
 
 This is the central scope index for the current development milestone. Detailed guides describe commands and rules; implementation and verification are separate claims. The latest project-wide review is [PROJECT_REVIEW_2026-11-21.md](PROJECT_REVIEW_2026-11-21.md); the subsequent billing trial is reviewed below. The earlier parcel baseline and its decisions remain in [PARCEL_MILESTONE_REVIEW.md](PARCEL_MILESTONE_REVIEW.md).
 
+## Forced-stop inventory recovery, 2026-11-30
+
+The opt-in journal can roll back unpublished deposits and withdrawals against an exact saved world and player inventory. A packaged Vintage Story 1.22.7 test terminated its test host after SQLite saved player receipts and before it wrote the new journal root. Reopening restored the saved balance and carried items. A repeat login preserved a later inventory edit, and a separate conflicting-slot case preserved the inventory and blocked that login. Both recovery cases and 11 existing startup and inventory-evidence regressions passed. Unmatched and unsupported receipts still require a matching backup. [Recovery behavior](CONFIGURATION.md#unexpected-server-stops) · [Test procedure](../Prototypes/EconomyJournal/README.md#forced-stop-inventory-recovery)
+
+Carried payments save a paired intent before applying either inventory change. Recovery can restore the payer's original inventory when only the debit reached disk, then cancel the original payment after the restoration is saved. The Atlas split-save test checks write order, recovery with the recipient offline, and replay after another restart.
+
+## Saved economy backend selection, 2026-11-30
+
+Startup selects the saved backend before registering economy services. Existing journal worlds reopen without an environment override, and existing legacy worlds stay on legacy. Conflicting overrides, journal evidence without a root, and malformed journal roots block mod startup. The journal records its ownership in subsequent native saves. Fresh worlds default to legacy pending forced-stop recovery verification. [Current startup rules](CONFIGURATION.md#economy-backend-for-development-worlds)
+
 ## Packaged journal storage and backup trials, 2026-11-27
 
 Six 24-player Atlas workloads and native restarts passed on the local Windows machine. Full-retention and automatic-archive cases restricted spending for 25.24–26.63 seconds. Overlapping the cutoff save barrier with a native backup raised that range to 31.00–42.87 seconds. Billing waited for the backup and committed before reopening spending. The two backup databases passed integrity checks, and all four archive-enabled restarts recovered archived history. [Results and scope](ECONOMY_BILLING_SAVE_2026-11-24.md#repeated-storage-and-native-backup-trials-november-27-2026)
@@ -14,7 +24,7 @@ The final native restart verified the saved parcel sale, all 24 Coffers, unchang
 
 ## Packaged journal startup, 2026-11-27
 
-The packaged mod can start the journal as its sole economy writer on a fresh development world. Set `SSFF_ECONOMY_BACKEND=journal` on the server and keep that setting on restart. The legacy economy remains the default. Startup guards protect existing world records and require restoration of missing configuration when there is saved world or retained recovery evidence. [Rehearsal procedure](../Prototypes/EconomyJournal/README.md#packaged-journal-rehearsal)
+This milestone enabled the packaged journal as the sole economy writer on an explicitly selected fresh development world. Startup guards protect existing world records and require restoration of missing configuration when there is saved world or retained recovery evidence. [Rehearsal procedure](../Prototypes/EconomyJournal/README.md#packaged-journal-rehearsal)
 
 On Vintage Story 1.22.7, both packaged Atlas stages and all 36 default-economy configuration and compatibility tests passed. Release builds had zero warnings and errors. The rehearsal exercised 24 concurrently connected players, 72 ledger payments, 24 Coffers, a paid parcel sale, and one native billing cutoff with a frozen creditor. Ledger command round trips took 186 ms at the median and 188 ms at the maximum. The single-bill cutoff completed in 1.48 seconds. A native restart verified all 24 balances, saved parcel ownership, Coffer assignments, carried-payment replay, and exactly-once delivery of the held tax after unfreezing the creditor. Atlas verified server behavior and Coffer view packets. Client rendering requires a connected game client.
 

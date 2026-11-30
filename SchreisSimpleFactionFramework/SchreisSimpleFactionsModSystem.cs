@@ -62,19 +62,31 @@ namespace FactionFramework
             base.StartServerSide(api);
 
             serverApi = api;
-            string? backend = System.Environment.GetEnvironmentVariable(BackendVariable);
-            if (backend == "journal")
+            api.Event.SaveGameLoaded += SelectEconomyBackend;
+        }
+
+        private void SelectEconomyBackend()
+        {
+            var api = serverApi!;
+            EconomyBackend backend;
+            try { backend = EconomyStartupSelection.Read(api, System.Environment.GetEnvironmentVariable(BackendVariable)); }
+            catch (System.Exception error)
+            {
+                JournalStartupError = error.Message;
+                api.Logger.Error("[FactionFramework] Economy startup refused: " + error.Message);
+                return;
+            }
+            if (backend == EconomyBackend.Journal)
             {
                 api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, StartJournalWorld);
                 api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, SaveJournalWorld);
                 return;
             }
-            if (!string.IsNullOrEmpty(backend) && backend != "legacy")
-            {
-                api.Logger.Error("[FactionFramework] Unknown economy backend. Set " + BackendVariable + " to journal or legacy.");
-                return;
-            }
+            StartLegacyWorld(api);
+        }
 
+        private void StartLegacyWorld(ICoreServerAPI api)
+        {
             var requirements = new FactionRequirementService(api);
 
             var types = new FactionTypeService(api, requirements);
@@ -116,7 +128,6 @@ namespace FactionFramework
             factions.CheckExternalChanges = parcels.CheckFactionChanges;
             factions.Changed += parcels.ReconcileAtStartup;
             api.Event.OnTestBlockAccessClaim += parcels.CheckOwnerAccess;
-            api.Event.SaveGameLoaded += LoadLegacyWorld;
             api.Event.GameWorldSave += parcels.Save;
             api.Event.PlayerNowPlaying += parcels.DeliverTaxTransferNotices;
             api.Event.PlayerNowPlaying += parcels.DeliverTaxRemindersOnLogin;
@@ -168,7 +179,7 @@ namespace FactionFramework
                 ? FactionOperationResult.Success(result.Message + "\nSeller ledger credits still pending: " + parcels.Credits().Count(c => c.Delivery == "ledger" && c.PayoutState == "pending")) : result; };
 
             api.Event.PlayerNowPlaying += Economy.ReconcileTransactionReceipts;
-            synchronization = new FactionSynchronizationService(api, factions);
+            synchronization = new FactionSynchronizationService(api, factions, loadOnSaveGameLoaded: false);
             promotionListener = new FactionPromotionListener(api, factions);
             api.Event.GameWorldSave += SaveWithReconciliation;
 
@@ -214,22 +225,13 @@ namespace FactionFramework
 
             //Loads guard service to prevent native "group" commands to be run on faction-associated groups.
             nativeGroupCommandGuard.Register();
-        }
-
-        private void LoadLegacyWorld()
-        {
-            var api = serverApi!;
-            if (api.WorldManager.SaveGame.GetData(EconomyJournal.JournalPersistence.RootKey) != null)
-            {
-                api.Logger.Error("[FactionFramework] This world uses the economy journal. Set " + BackendVariable + " to journal and restart to load its records.");
-                return;
-            }
             LoadConfiguration();
-            parcels!.Load();
-            factions!.Load();
-            currency!.Journal.Load();
+            parcels.Load();
+            factions.Load();
+            currency.Journal.Load();
             api.Event.PlayerNowPlaying += currency.Journal.OnPlayerNowPlaying;
-            Economy!.Initialize();
+            Economy.Initialize();
+            synchronization.Initialize();
         }
 
         private void LoadConfiguration()
@@ -271,7 +273,7 @@ namespace FactionFramework
         {
             TaxNotebookReader?.Dispose();
             TaxNotebookReader = null;
-            if (serverApi != null) serverApi.Event.SaveGameLoaded -= LoadLegacyWorld;
+            if (serverApi != null) serverApi.Event.SaveGameLoaded -= SelectEconomyBackend;
             if (serverApi != null && factions != null)
             {
                 serverApi.Event.GameWorldSave -= SaveWithReconciliation;

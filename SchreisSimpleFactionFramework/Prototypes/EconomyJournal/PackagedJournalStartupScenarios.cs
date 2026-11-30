@@ -17,13 +17,18 @@ namespace EconomyJournalPrototype;
 public sealed class PackagedJournalSeed : IDisposable
 {
     internal static string DirectoryPath => Path.Combine(Path.GetDirectoryName(typeof(PackagedJournalSeed).Assembly.Location)!, "PackagedJournalSeeds");
+    private readonly string? backendOverride = Environment.GetEnvironmentVariable(FactionFrameworkModSystem.BackendVariable);
     internal string World = "", Creditor = "", Bill = "", Sale = "", Parcel = "", Buyer = "", Coffer = "", Leader = "", WalletConfirmation = "";
     internal BlockPos Position = null!;
     internal double CutoffMs;
     internal int LeaderCoins;
     internal IReadOnlyDictionary<string, long> Balances = null!;
     public PackagedJournalSeed() => Clear();
-    public void Dispose() => Clear();
+    public void Dispose()
+    {
+        Environment.SetEnvironmentVariable(FactionFrameworkModSystem.BackendVariable, backendOverride);
+        Clear();
+    }
     private static void Clear()
     {
         string root = Path.GetFullPath(DirectoryPath) + Path.DirectorySeparatorChar;
@@ -50,7 +55,6 @@ public sealed class PackagedJournalStartupScenarios(PackagedJournalSeed seed) : 
 
     private JournalRuntime Ready()
     {
-        Assert.Equal("journal", Environment.GetEnvironmentVariable(FactionFrameworkModSystem.BackendVariable));
         Assert.True(Mod.StartupJournal is { IsReady: true }, Mod.JournalStartupError ?? "The packaged mod did not start its journal.");
         Assert.Null(Mod.Economy);
         Assert.Null(Mod.ParcelPayments);
@@ -63,6 +67,7 @@ public sealed class PackagedJournalStartupScenarios(PackagedJournalSeed seed) : 
     [AtlasScenario(FreshWorld = true, TimeoutMs = 300000)]
     public async Task S01_PackagedJournalRunsOneWriterWith24ConcurrentPlayers()
     {
+        Assert.Equal("journal", Environment.GetEnvironmentVariable(FactionFrameworkModSystem.BackendVariable));
         var host = Ready();
         seed.World = host.Read().WorldId;
         Assert.Single(host.CurrencySnapshot().Currencies);
@@ -184,12 +189,15 @@ public sealed class PackagedJournalStartupScenarios(PackagedJournalSeed seed) : 
         returningLeader.Player.Disconnect();
         await World.Until(() => !returningLeader.IsConnected);
         CopyRestartData();
+        Environment.SetEnvironmentVariable(FactionFrameworkModSystem.BackendVariable, null);
     }
 
     [AtlasScenario(RestartWorld = true, TimeoutMs = 180000)]
     public async Task S02_PackagedRestartRestoresReceiptsCofferAndHeldTaxExactlyOnce()
     {
+        Assert.Null(Environment.GetEnvironmentVariable(FactionFrameworkModSystem.BackendVariable));
         var host = Ready();
+        Assert.Equal(new byte[] { 1 }, Api.WorldManager.SaveGame.GetData(EconomyStartupSelection.JournalOwnerKey));
         Assert.Equal(seed.World, host.Read().WorldId);
         foreach (var (uid, total) in seed.Balances) Assert.Equal(total, Balance(host, new(PartyKind.Player, uid)));
         Assert.Equal(seed.Buyer, Mod.Parcels!.Find(seed.Parcel).OwnerId);
