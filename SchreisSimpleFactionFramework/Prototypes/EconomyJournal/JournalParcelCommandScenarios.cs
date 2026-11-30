@@ -104,28 +104,52 @@ public sealed class JournalParcelCommandScenarios : AtlasScenarioBase
         string stale = await Quote(buyer, "/parcel claim preview", "claim", "Deduct value");
         await Say(buyer, "/parcel claim start", "Temporary subplot");
         await Say(buyer, "/parcel claim discard", "discarded");
-        await Say(buyer, stale, "preview missing");
+        await Say(buyer, "/parcel claim confirm", "preview missing");
+        await Quote(buyer, "/parcel claim preview", "claim", "Deduct value");
+        await Say(buyer, "/parcel claim preview ledger me", "funding ledger has no stored balance");
+        await Say(buyer, "/parcel claim confirm", "preview missing");
         string claim = await Quote(buyer, "/parcel claim preview inventory", "claim", "Payment source: carried inventory");
+        Assert.Contains("/parcel claim confirm", buyer.Client.ChatLines().SelectMany(line => line.Split('\n')));
+        await Say(buyer, stale, "preview missing");
         await Say(buyer, "/parcel buy confirm " + claim.Split(' ')[^1], "parcel operation");
         Assert.Equal(33, InventoryPaymentFixture.Value(buyer.Player));
-        await Say(buyer, claim, "transaction completed");
+        await Say(buyer, "/parcel claim confirm", "transaction completed");
         Assert.Equal(21, InventoryPaymentFixture.Value(buyer.Player));
         string parcel = parcels.Find("Open Range").Id;
         Assert.Equal(4, parcels.Find(parcel).Area);
+        long claimSequence = host.Read().Sequence;
+        await Say(buyer, "/parcel claim confirm", "Begin with /parcel claim new");
+        await Say(buyer, claim, "transaction completed");
+        Assert.Equal(claimSequence, host.Read().Sequence);
+        Assert.Equal(21, InventoryPaymentFixture.Value(buyer.Player));
+
+        await Say(buyer, "/parcel expand select \"Open Range\"", "Selected");
+        await Select(buyer, "expand", 102, 100, 102, 101);
+        string staleExpansion = await Quote(buyer, "/parcel expand preview", "expand", "Additional area: 2");
+        await Say(buyer, "/parcel expand start", "Temporary subplot");
+        await Say(buyer, "/parcel expand discard", "discarded");
+        await Say(buyer, "/parcel expand confirm", "preview missing");
+        await Quote(buyer, "/parcel expand preview", "expand", "Additional area: 2");
+        await Say(buyer, "/parcel expand preview ledger me", "funding ledger has no stored balance");
+        await Say(buyer, "/parcel expand confirm", "preview missing");
+        Assert.Equal(4, parcels.Find(parcel).Area);
+        Assert.Equal(21, InventoryPaymentFixture.Value(buyer.Player));
 
         string ledger = RuntimeFixture.Register(host, ParcelPaymentFixture.Personal(buyer));
         RuntimeFixture.Issue(host, ledger, "2", 1);
-        await Say(buyer, "/parcel expand select \"Open Range\"", "Selected");
-        await Select(buyer, "expand", 102, 100, 102, 101);
         string expansion = await Quote(buyer, "/parcel expand preview ledger me", "expand", "Additional area: 2");
-        await Say(buyer, expansion, "transaction completed");
+        Assert.Contains("/parcel expand confirm", buyer.Client.ChatLines().SelectMany(line => line.Split('\n')));
+        await Say(buyer, staleExpansion, "preview missing");
+        await Say(buyer, "/parcel expand confirm", "transaction completed");
         Assert.Equal(6, parcels.Find(parcel).Area);
         Assert.Equal(4, host.Read().Balance(ledger, "coins"));
         Assert.Equal(20, InventoryPaymentFixture.Value(buyer.Player));
         Assert.Equal(OperationOutcome.Completed, parcels.JournalReceipt(expansion.Split(' ')[^1])!.Outcome);
         long sequence = host.Read().Sequence;
+        await Say(buyer, "/parcel expand confirm", "Select an owned parcel");
         await Say(buyer, expansion, "transaction completed");
         Assert.Equal(sequence, host.Read().Sequence);
+        Assert.Equal(4, host.Read().Balance(ledger, "coins"));
         await World.SaveNow();
     }
 

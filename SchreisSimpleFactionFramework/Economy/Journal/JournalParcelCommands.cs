@@ -99,7 +99,7 @@ internal sealed class JournalParcelCommands : IDisposable
         string rights = expansion ? "Ownership and applied rights stay in effect." : RecipientDescription(order.Recipient);
         return (quote.Id, FactionOperationResult.Success(subject + "\n" + rights + "\n" + Payment(quote)
             + "\nConsumed fees go to the server." + (authorityDescription == null ? "" : "\n" + authorityDescription)
-            + ConfirmLine(expansion ? "expand" : "claim", quote.Id)));
+            + ParcelBoundarySelection.ConfirmationPrompt(expansion ? "expand" : "claim", quote.Id)));
     }
 
     private string RecipientDescription(Party recipient)

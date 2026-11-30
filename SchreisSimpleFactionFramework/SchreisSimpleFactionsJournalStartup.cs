@@ -16,6 +16,7 @@ public partial class FactionFrameworkModSystem
         if (StartupJournal == null) return;
         parcels!.Save();
         SaveWithReconciliation();
+        StartupJournal.FlushForShutdown();
     }
 
     private void StartJournalWorld()

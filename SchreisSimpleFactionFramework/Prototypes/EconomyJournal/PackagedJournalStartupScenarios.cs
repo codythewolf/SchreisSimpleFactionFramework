@@ -157,8 +157,6 @@ public sealed class PackagedJournalStartupScenarios(PackagedJournalSeed seed) : 
         Assert.Equal(0, Balance(host, new(PartyKind.Faction, faction.Id)));
         Assert.Empty(Mod.Factions.TaxPaymentsSnapshot());
         Assert.All(players, player => Assert.True(player.IsConnected));
-        seed.Balances = players.ToDictionary(player => player.Player.PlayerUID, player => Balance(host, Player(player)));
-        seed.LeaderCoins = Coins(leader);
         Assert.True(host.BillingNativeSave!.Requests > 0);
         var ordered = payments.Order().ToArray();
         Console.WriteLine($"Packaged journal, {Online} online, {payments.Count} payment commands, median {ordered[ordered.Length / 2]:0.0} ms, max {ordered[^1]:0.0} ms. One-bill native cutoff {seed.CutoffMs:0.0} ms.");
@@ -169,6 +167,23 @@ public sealed class PackagedJournalStartupScenarios(PackagedJournalSeed seed) : 
             Currency, Coffers = Online, ParcelSales = 1, Bills = 1, BillingDatabaseRequests = host.BillingNativeSave.Requests
         }, new JsonSerializerOptions { WriteIndented = true }));
         await SavePlayers(players);
+
+        // The last inventory change must survive the engine's shutdown save.
+        // Earlier steps force autosaves, so they cannot by themselves exercise this path.
+        var returningLeader = await Join(0);
+        var gearSlot = Assert.Single(InventoryPaymentFixture.Slots(returningLeader.Player), slot => slot.Itemstack?.Collectible == gear);
+        var hotbar = returningLeader.Player.InventoryManager.GetHotbarInventory();
+        int slotIndex = hotbar.GetSlotId(gearSlot);
+        Assert.True(slotIndex >= 0);
+        returningLeader.Player.InventoryManager.ActiveHotbarSlotNumber = slotIndex;
+        await Say(returningLeader, "/ledger deposit me gears 1", "Deposit completed");
+        long lastSequence = host.Read().Sequence;
+        Assert.True(JournalPersistence.DecodeManifest(seed.World, Api.WorldManager.SaveGame.GetData(JournalPersistence.RootKey)).LastSequence < lastSequence);
+        seed.Balances = players.ToDictionary(player => player.Player.PlayerUID, player => Balance(host, Player(player)));
+        seed.LeaderCoins = Coins(returningLeader);
+        returningLeader.Player.Disconnect();
+        await World.Until(() => !returningLeader.IsConnected);
+        CopyRestartData();
     }
 
     [AtlasScenario(RestartWorld = true, TimeoutMs = 180000)]
@@ -244,6 +259,11 @@ public sealed class PackagedJournalStartupScenarios(PackagedJournalSeed seed) : 
         await World.SaveNow();
         var server = (ServerMain)Api.World;
         await World.Until(() => !server.PlayerDataManager.playerDataDirty && !server.PlayerDataManager.playerGroupsDirty, timeoutTicks: 3000);
+        CopyRestartData();
+    }
+
+    private void CopyRestartData()
+    {
         foreach (string part in new[] { "ModConfig", "Playerdata", "FactionFrameworkJournalInventory", "FactionFrameworkJournalCatalogue" })
         {
             string native = Api.GetOrCreateDataPath(part);

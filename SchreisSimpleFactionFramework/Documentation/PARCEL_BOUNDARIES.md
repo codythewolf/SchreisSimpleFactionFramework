@@ -42,13 +42,13 @@ Fixed items and the fixed currency component apply **once per confirmed batch**,
 /parcel expand remove <selectedNewSubplotId>
 /parcel expand discard
 /parcel expand preview [inventory | ledger <sourceLedger>]
-/parcel expand confirm <token>
+/parcel expand confirm
 /parcel expand cancel
 ```
 
 Quote names containing spaces. Stand at the new rectangle's first and opposite corners for `start`/`end`; `add` stages it. Repeat for further rectangles connected to the existing parcel or staged subplots. Selections reserve no land and charge nothing. `remove` removes one staged rectangle; `discard` clears pending corners; `cancel` clears the whole selection.
 
-Subplots cannot overlap existing land or native claims and must leave an edge-connected parcel; holes are allowed. Coordinates are shown relative to world spawn. Preview shows resulting area, new bounds, fixed items, total currency amount and change. Confirm within 60 seconds. Geometry, current authority, configuration, currency catalogue and available inventory are revalidated. Selection edits, record/configuration changes and expired tokens require a fresh preview. Disconnect/restart discards selections and confirmations.
+Subplots cannot overlap existing land or native claims and must leave an edge-connected parcel; holes are allowed. Coordinates are shown relative to world spawn. Preview shows resulting area, new bounds, fixed items, total currency amount and change. Run `/parcel expand confirm` within 60 real seconds to confirm your current preview. Geometry, current authority, configuration, currency catalogue and available inventory are revalidated. Selection edits or a new preview request invalidate the previous preview. If the preview expires or its terms change, run `preview` again. Disconnect/restart discards selections and unconfirmed previews. The preview also shows the optional ID-based command for confirming a specific preview or retrieving its recorded result.
 
 ## Release a whole subplot
 

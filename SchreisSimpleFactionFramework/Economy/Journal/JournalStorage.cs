@@ -42,8 +42,8 @@ internal sealed class NativeJournalData(ISaveGame save) : IJournalNativeRetireme
     }
 }
 
-// Compiled but not created by the mod's startup. The normal save callback is the
-// only point that changes native ModData, keeping our image frozen off-thread.
+// Buffer native ModData until an ordinary save or the final shutdown handoff.
+// The engine can then write the published image without ongoing journal edits.
 internal sealed class WorldSaveJournalStore : IJournalStorage, IDisposable
 {
     private static readonly ConditionalWeakTable<object, WeakReference<WorldSaveJournalStore>> Owners = new();

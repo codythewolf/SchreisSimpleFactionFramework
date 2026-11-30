@@ -140,6 +140,7 @@ public sealed class ParcelWildernessService : IDisposable
                     if (p.Length == 2) { s.AuthorityChoice = parcels.Authority!.ChooseSelection(caller, Territory(s), p[1]); ClearPreview(s); }
                     return FactionOperationResult.Success(parcels.Authority!.Describe(parcels.Authority.Prepare(caller, Territory(s), requireEligibility: false)));
                 case "preview" when p.Length == 1 || p.Length == 2 && p[1] == "inventory" || p.Length == 3 && p[1] == "ledger":
+                    ClearPreview(s);
                     var recipient = purchases.Recipient(caller, s.Kind, s.OwnerId);
                     if (s.Temporary != null) throw new InvalidOperationException("Add or discard the temporary subplot before previewing or confirming.");
                     var authority = parcels.Authority?.Prepare(caller, Territory(s));
@@ -161,20 +162,26 @@ public sealed class ParcelWildernessService : IDisposable
                     return FactionOperationResult.Success($"Acquire '{s.Name}' (ID={s.Id}) | Area: {s.Area} square blocks\nRecipient: "
                         + parcels.OwnerDescription(new() { OwnerKind = s.Kind, OwnerId = s.OwnerId }) + "\n" + Description()
                         + "\nPayment source: " + purchases.Payments.Describe(caller, source) + "\nTotal currency fee: " + cost + payment + "\nAccess: " + (policy == null ? "owner only" : policy.Name + " (ID=" + policy.Id + ")")
-                        + ". Consumed fees go to the server, not a treasury." + (authority == null ? "" : "\n" + parcels.Authority!.Describe(authority)) + "\nConfirm within 60 seconds:\n/parcel claim confirm " + token);
-                case "confirm" when p.Length == 2:
+                        + ". Consumed fees go to the server, not a treasury." + (authority == null ? "" : "\n" + parcels.Authority!.Describe(authority)) + ParcelBoundarySelection.ConfirmationPrompt("claim", token));
+                case "confirm" when p.Length is 1 or 2:
                 {
+                    string? pendingToken = journal == null ? s.Quote?.Token : s.JournalPreview;
+                    if (pendingToken == null || p.Length == 2 && p[1] != pendingToken)
+                        throw new InvalidOperationException("Acquisition preview missing or expired. Run /parcel claim preview.");
                     if (journal != null)
                     {
-                        if (s.JournalPreview != p[1]) throw new InvalidOperationException("Acquisition preview missing or expired.");
-                        var outcome = journal.ConfirmLand(caller, JournalLandKind.Wilderness, s.Id, p[1], now());
-                        s.JournalPreview = null;
-                        if (outcome.Succeeded) selections.Remove(player.PlayerUID);
-                        return outcome;
+                        try
+                        {
+                            var outcome = journal.ConfirmLand(caller, JournalLandKind.Wilderness, s.Id, pendingToken, now());
+                            if (outcome.Succeeded) selections.Remove(player.PlayerUID);
+                            return outcome;
+                        }
+                        finally { ClearPreview(s); }
                     }
-                    var quote = s.Quote ?? throw new InvalidOperationException("No acquisition preview. Run /parcel claim preview.");
+                    var quote = s.Quote!;
                     s.Quote = null;
-                    if (!PreviewConfirmation.Matches(quote.Token, p[1], quote.Expires, now())) throw new InvalidOperationException("Acquisition preview missing or expired.");
+                    if (PreviewConfirmation.IsExpired(quote.Expires, now()))
+                        throw new InvalidOperationException("Acquisition preview missing or expired. Run /parcel claim preview.");
                     var destination = purchases.Recipient(caller, s.Kind, s.OwnerId);
                     if (quote.Selection != Basis(s) || quote.Config != Fingerprint || quote.Catalogue != legacyCurrency!.Fingerprint
                         || quote.LeaderUid != destination.Access || quote.Policy != parcels.DefaultPolicyFingerprint(s.Kind, s.OwnerId))

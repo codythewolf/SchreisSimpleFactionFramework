@@ -613,6 +613,16 @@ internal sealed class JournalRuntime : IDisposable
             api.Logger.Warning("[FactionFramework] Journal maintenance deferred: " + error.Message);
         }
     }
+    internal void FlushForShutdown()
+    {
+        // Vintage Story 1.22.7 disposes server mods before writing the final
+        // save, so the ordinary GameWorldSave subscription cannot publish it.
+        if (!IsReady || !store!.HasUnpublishedData) return;
+        try { store.Flush(); }
+        catch (JournalRecoveryException error)
+        { api.Logger.Error("[FactionFramework] Final journal publication requires review: " + error.Message); }
+    }
+
     private void BeforeSave()
     {
         if (!IsReady || !cleanupDue || auditDepth != 0 || bank!.IsCheckpointing) return;

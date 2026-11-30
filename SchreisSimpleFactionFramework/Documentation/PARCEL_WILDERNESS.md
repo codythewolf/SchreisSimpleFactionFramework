@@ -51,7 +51,7 @@ This requires one token plus 20 crowns plus two crowns per square block. For tok
 /parcel claim remove <subplotId>
 /parcel claim discard
 /parcel claim preview [inventory | ledger <sourceLedger>]
-/parcel claim confirm <token>
+/parcel claim confirm
 /parcel claim cancel
 ```
 
@@ -60,9 +60,9 @@ This requires one token plus 20 crowns plus two crowns per square block. For tok
 3. Run `add` to include the validated rectangle in the pending selection. This does not register land. Add further rectangles by repeating start/end/add.
 4. Inspect `info`, or remove added rectangles by their displayed stable IDs. `discard` clears only the current corner selection; `cancel` removes the entire pending selection.
 5. Run `preview` for the full area, fixed requirements, fixed/area currency costs, total, deduction/change value, recipient and default policy.
-6. Confirm with the returned token within 60 real seconds.
+6. Run `/parcel claim confirm` within 60 real seconds to confirm your current preview. If it expires, run `preview` again. The preview also shows the optional ID-based command for confirming that specific preview or retrieving its recorded result.
 
-Any pending corner selection must be added or discarded before preview/confirmation. Selection edits invalidate its preview. Disconnect/restart discards selections and tokens. Other players' selections do not reserve the same land: only the first successful confirmation can acquire it.
+Any pending corner selection must be added or discarded before preview/confirmation. Selection edits or a new preview request invalidate the previous preview. Disconnect/restart discards selections and unconfirmed previews. Other players' selections do not reserve the same land: only the first successful confirmation can acquire it.
 
 Coordinates are displayed relative to world spawn using the same conversion as existing parcel commands; stored boundaries remain absolute world X/Z columns. Rectangles use inclusive corners. Subplots cannot overlap, must connect by an edge, and may enclose holes. Holes do not count toward area and are not protected. Selection supports the main world only, with the existing 256-subplot cap, map bounds and native full-height volume limit. Ordinary players gain no free enlargement of existing parcels through this workflow; existing administrative subplot tools remain separate.
 

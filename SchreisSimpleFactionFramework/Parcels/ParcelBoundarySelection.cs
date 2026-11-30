@@ -38,6 +38,10 @@ internal abstract class ParcelBoundarySelection(string missingStart, string miss
     internal ParcelCornerSelection? Temporary { get; private set; }
     internal long Area => Plots.Aggregate(0L, (sum, plot) => checked(sum + plot.Area));
 
+    internal static string ConfirmationPrompt(string operation, string token)
+        => $"\nConfirm your current preview within 60 seconds:\n/parcel {operation} confirm"
+            + $"\nOptional confirmation of this specific preview:\n/parcel {operation} confirm {token}";
+
     internal ParcelCornerSelection Start(BlockPos position, int dimension, int mapSizeX, int mapSizeZ, string message)
     {
         ParcelCornerSelection.ValidateStart(position, dimension, mapSizeX, mapSizeZ, message);

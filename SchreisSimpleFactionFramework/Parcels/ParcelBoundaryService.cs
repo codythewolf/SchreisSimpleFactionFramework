@@ -128,6 +128,7 @@ public sealed partial class ParcelBoundaryService : IDisposable
                     if (p.Length == 2) { s.AuthorityChoice = parcels.Authority!.ChooseSelection(caller, Territory(s), p[1]); ClearPreview(s); }
                     return FactionOperationResult.Success(parcels.Authority!.Describe(parcels.Authority.Prepare(caller, Territory(s), requireEligibility: false)));
                 case "preview" when p.Length == 1 || p.Length == 2 && p[1] == "inventory" || p.Length == 3 && p[1] == "ledger":
+                    ClearPreview(s);
                     if (s.Temporary != null) throw new InvalidOperationException("Add or discard pending corners first.");
                     parcel = parcels.ValidateExpansion(caller, s.ParcelId, s.Plots);
                     var authority = parcels.Authority?.Prepare(caller, Territory(s));
@@ -147,19 +148,26 @@ public sealed partial class ParcelBoundaryService : IDisposable
                     return FactionOperationResult.Success($"Expansion preview: '{parcel.Name}' (ID={parcel.Id})\nCurrent area: {parcel.Area} | New blocks: {s.Area} | Resulting area: {checked(parcel.Area + s.Area)} square blocks\n"
                         + string.Join("\n", s.Plots.Select(plot => $"{plot.Id}: {Bounds(plot, parcel.DimensionId)} - {plot.Area} square blocks"))
                         + "\nPayment source: " + Payments.Describe(caller, source) + "\n" + fees.Description() + "\nTotal currency fee: " + amount + payment
-                        + (authority == null ? "" : "\n" + parcels.Authority!.Describe(authority)) + "\nFixed items come from carried inventory; the currency fee uses the selected source. Charged once for this batch. Ownership and applied rules stay unchanged.\nConfirm within 60 seconds:\n/parcel expand confirm " + token);
-                case "confirm" when p.Length == 2:
+                        + (authority == null ? "" : "\n" + parcels.Authority!.Describe(authority)) + "\nFixed items come from carried inventory; the currency fee uses the selected source. Charged once for this batch. Ownership and applied rules stay unchanged."
+                        + ParcelBoundarySelection.ConfirmationPrompt("expand", token));
+                case "confirm" when p.Length is 1 or 2:
                 {
+                    string? pendingToken = journal == null ? s.Quote?.Token : s.JournalPreview;
+                    if (pendingToken == null || p.Length == 2 && p[1] != pendingToken)
+                        throw new InvalidOperationException("Expansion preview missing or expired. Run /parcel expand preview.");
                     if (journal != null)
                     {
-                        if (s.JournalPreview != p[1]) throw new InvalidOperationException("Expansion preview missing or expired.");
-                        var outcome = journal.ConfirmLand(caller, JournalLandKind.Expansion, s.Id, p[1], now());
-                        s.JournalPreview = null;
-                        if (outcome.Succeeded) selections.Remove(player.PlayerUID);
-                        return outcome;
+                        try
+                        {
+                            var outcome = journal.ConfirmLand(caller, JournalLandKind.Expansion, s.Id, pendingToken, now());
+                            if (outcome.Succeeded) selections.Remove(player.PlayerUID);
+                            return outcome;
+                        }
+                        finally { ClearPreview(s); }
                     }
-                    var quote = s.Quote ?? throw new InvalidOperationException("Request a new expansion preview."); s.Quote = null;
-                    if (!PreviewConfirmation.Matches(quote.Token, p[1], quote.Expires, now()) || quote.Parcel != ParcelService.Fingerprint(parcel)
+                    var quote = s.Quote!;
+                    s.Quote = null;
+                    if (PreviewConfirmation.IsExpired(quote.Expires, now()) || quote.Parcel != ParcelService.Fingerprint(parcel)
                         || quote.Selection != Basis(s) || quote.Config != fees.Fingerprint || quote.Currency != legacyCurrency!.Fingerprint || s.Temporary != null)
                         throw new InvalidOperationException("Expansion preview expired or parcel, selection, fees or currency changed.");
                     parcels.ValidateExpansion(caller, s.ParcelId, s.Plots); Payments.Source(caller, quote.Source, fees.Snapshot().Cost(s.Area)); var current = fees.PrepareFees(legacyCurrency!, player, s.Area, quote.Source != null);
