@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
+using FactionFramework.EconomyJournal;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 
@@ -16,14 +17,21 @@ internal sealed partial class ParcelTaxCreditorLog
     private readonly ICoreServerAPI api;
     private readonly ParcelService parcels;
     private readonly FactionService factions;
-    private readonly CurrencyService currency;
+    private readonly System.Func<string, long, string> formatAmount;
+    private readonly JournalRuntime? journal;
 
     internal ParcelTaxCreditorLog(ICoreServerAPI api, ParcelService parcels, FactionService factions, CurrencyService currency)
+        : this(api, parcels, factions, currency.FormatAmount) { }
+
+    internal ParcelTaxCreditorLog(ICoreServerAPI api, ParcelService parcels, FactionService factions, JournalRuntime journal)
+        : this(api, parcels, factions, journal.Billing!.FormatAmount) => this.journal = journal;
+
+    private ParcelTaxCreditorLog(ICoreServerAPI api, ParcelService parcels, FactionService factions, System.Func<string, long, string> formatAmount)
     {
         this.api = api;
         this.parcels = parcels;
         this.factions = factions;
-        this.currency = currency;
+        this.formatAmount = formatAmount;
     }
 
 
@@ -64,7 +72,7 @@ internal sealed partial class ParcelTaxCreditorLog
     internal string Read(string creditorId, string name, bool incomingOnly, int page, TaxLogScope scope = TaxLogScope.Parcel)
     {
         var world = parcels.Snapshot();
-        var economy = factions.EconomySnapshot();
+        var economy = journal == null ? factions.EconomySnapshot() : null;
         var cycles = world.Taxes.Cycles.Where(c => scope != TaxLogScope.Membership && (c.CreditorId == creditorId
             || creditorId == "server" && world.Taxes.CurrentCreditor(c) == creditorId)).ToDictionary(c => c.Id);
         var memberships = scope == TaxLogScope.Parcel ? new Dictionary<string, MembershipTaxCycle>()
@@ -73,7 +81,6 @@ internal sealed partial class ParcelTaxCreditorLog
             ? factions.InfluenceSnapshot().Influence.Upkeep.Cycles.ToDictionary(c => c.Id) : new Dictionary<string, InfluenceUpkeepCycle>();
         var issued = world.Taxes.Obligations.Select(b => b.CycleId).ToHashSet();
         var names = world.Parcels.ToDictionary(p => p.Id, p => p.Name);
-        var transactions = economy.TransactionEvidence.ToDictionary(tx => tx.Id);
         string ParcelLabel(string parcelId) => names.TryGetValue(parcelId, out var parcelName)
             ? $"'{parcelName}' (ID={parcelId})" : $"parcel ID={parcelId}";
 
@@ -84,49 +91,35 @@ internal sealed partial class ParcelTaxCreditorLog
             => entries.Add((order ?? cycle.DueDay, $"Membership | {text} | Member: {parcels.OwnerDescription(new() { OwnerKind = "player", OwnerId = cycle.PlayerUid })} | {(cycle.IssuanceOrder != null ? "Bill" : "Cycle")} ID={cycle.Id}"));
         void AddUpkeep(InfluenceUpkeepCycle cycle, string text, long? order = null)
             => entries.Add((order ?? cycle.DueDay, $"SoI upkeep | {text} | {cycle.Name} | Faction ID={cycle.FactionId} | Bill ID={cycle.Id}"));
-
-        foreach (var payment in economy.TaxPayments.Where(p => p.CreditorId == creditorId
-            && (p.Membership ? scope != TaxLogScope.Parcel : scope != TaxLogScope.Membership)))
+        void AddPayment(string bill, string text, long? order = null)
         {
-            void AddPayment(string text, long? order = null)
-            {
-                if (payment.Upkeep) AddUpkeep(upkeep[payment.CycleId], text, order);
-                else if (payment.Membership) AddMembership(memberships[payment.CycleId], text, order);
-                else if (cycles.TryGetValue(payment.CycleId, out var cycle)) Add(cycle, text, order);
-                else throw new RecoveryRequiredException("A creditor payment has no matching tax cycle.");
-            }
-            var funding = transactions[payment.FundingId];
-            string amount = Amount(payment.Currency, payment.Amount);
-            if (!incomingOnly && (funding.Tax?.WasHeld ?? payment.FundingId != payment.DeliveryTransactionId))
-                AddPayment($"Funds held for delivery | {amount} | {Timestamp(funding.Utc)} | Funding ID={funding.Id}");
-            if (!incomingOnly && payment.Resolution is { } resolution)
-            {
-                var audit = transactions[resolution.TransactionId];
-                string outcome = resolution.Disposition == TaxPaymentDisposition.Treasury ? "Transferred to server treasury"
-                    : payment.RefundPending ? "Refund approved, awaiting claim" : "Returned to original funding source";
-                AddPayment($"{outcome} | {amount} | {Timestamp(audit.Utc)} | Resolution ID={audit.Id}");
-                if (resolution.RefundTransactionId is string refundId)
-                    AddPayment($"Inventory refund claimed | {amount} | {Timestamp(transactions[refundId].Utc)} | Transaction ID={refundId}");
-            }
-            if (payment.DeliveryTransactionId != null)
-            {
-                var delivery = transactions[payment.DeliveryTransactionId!];
-                string receivedUtc = delivery.Tax?.DeliveredUtc ?? delivery.Utc;
-                AddPayment($"Payment received | {amount} | {Timestamp(receivedUtc)} | Transaction ID={delivery.Id}",
-                    incomingOnly ? DateTimeOffset.Parse(receivedUtc, CultureInfo.InvariantCulture).UtcTicks : null);
-            }
+            if (cycles.TryGetValue(bill, out var cycle)) Add(cycle, text, order);
+            else if (memberships.TryGetValue(bill, out var membership)) AddMembership(membership, text, order);
+            else if (upkeep.TryGetValue(bill, out var fee)) AddUpkeep(fee, text, order);
+            else throw new RecoveryRequiredException("A creditor payment has no matching tax cycle.");
         }
+
+        if (journal != null)
+        {
+            var bills = cycles.Keys.Concat(memberships.Keys).Concat(upkeep.Keys).ToHashSet(StringComparer.Ordinal);
+            foreach (var row in JournalTaxLog.Read(journal, creditorId, bills, incomingOnly, Amount))
+                AddPayment(row.Bill, row.Text, incomingOnly ? row.ReceivedUtc?.UtcTicks : null);
+        }
+        else AddLegacyPayments(economy!, creditorId, scope, incomingOnly, AddPayment);
 
         if (!incomingOnly)
         {
             foreach (var cycle in upkeep.Values.Where(c => c.Issued))
                 AddUpkeep(cycle, (cycle.Closure ?? "Bill issued") + $" | {Amount(cycle.Currency, cycle.Amount)} | Due day {cycle.DueDay}");
-            var fundedMembership = economy.TaxPayments.Where(p => p.Membership).Select(p => p.CycleId).ToHashSet();
+            var fundedMembership = economy?.TaxPayments.Where(p => p.Membership).Select(p => p.CycleId).ToHashSet();
+            var journalRead = journal?.Read();
             foreach (var cycle in memberships.Values)
             {
                 if (cycle.IssuanceOrder != null)
                     AddMembership(cycle, $"Bill issued | {Amount(cycle.Currency, cycle.Amount)} | Due day {cycle.DueDay}"
-                        + $" | Unpaid balance: {Amount(cycle.Currency, cycle.Clearance != null || fundedMembership.Contains(cycle.Id) ? 0 : cycle.Amount)}");
+                        + $" | Unpaid balance: {Amount(cycle.Currency, cycle.Clearance != null
+                            || (journalRead != null ? journalRead.RecurringChargeFunded(cycle.Id) || journalRead.Transaction(cycle.Id)?.Forgiveness != null
+                                : fundedMembership!.Contains(cycle.Id)) ? 0 : cycle.Amount)}");
                 if (cycle.Closure is { } ended) AddMembership(cycle, $"Cycle ended | {ended.Reason} | Day {ended.GameDay:0.##}");
                 if (cycle.Clearance is { } cleared) AddMembership(cycle, $"Bill cleared | {cleared.Reason} | Actor: {cleared.Actor} | Day {cleared.GameDay:0.##}");
             }
@@ -153,7 +146,7 @@ internal sealed partial class ParcelTaxCreditorLog
                 foreach (var bill in transfer.Disclosure.Bills)
                     if (cycles.TryGetValue(bill.CycleId, out var cycle))
                         Add(cycle, $"Cleared on administrator unassignment | {Amount(bill.Currency, bill.Amount)} | Day {transfer.GameDay:0.##}");
-            foreach (var retry in economy.TaxRetries.Where(r => r.CreditorId == creditorId))
+            foreach (var retry in economy?.TaxRetries.Where(r => r.CreditorId == creditorId) ?? [])
                 if (cycles.TryGetValue(retry.CycleId, out var cycle))
                     Add(cycle, $"{Retry(retry.Outcome)} | {retry.Attempts} attempt(s) | First day {retry.FirstDay} | Latest day {retry.LastDay}");
                 else if (memberships.TryGetValue(retry.CycleId, out var memberCycle))
@@ -164,7 +157,7 @@ internal sealed partial class ParcelTaxCreditorLog
                 if (cycles.TryGetValue(billId, out var cycle))
                     Add(cycle, $"Bill forgiven | {Amount(cycle.Terms.Currency, forgiveness.Amount)} | Day {forgiveness.GameDay:0.##}"
                         + $" | Actor: {forgiveness.Actor} | Reason: {forgiveness.Reason} | Forgiveness ID={forgiveness.Id}");
-            foreach (var resolution in economy.TaxReceivableResolutions.Values)
+            foreach (var resolution in journalRead?.TaxReceivableResolutions ?? economy?.TaxReceivableResolutions.Values.AsEnumerable() ?? [])
                 foreach (var bill in resolution.Bills)
                     if (cycles.TryGetValue(bill.CycleId, out var cycle))
                         Add(cycle, $"Creditor dissolved | {(resolution.Disposition == TaxReceivableDisposition.Forgive ? "Bill forgiven" : "Bill reassigned to server treasury")}"
@@ -185,9 +178,38 @@ internal sealed partial class ParcelTaxCreditorLog
             .Skip((page - 1) * PageSize).Take(PageSize).Select(e => e.Text)));
     }
 
+    private void AddLegacyPayments(EconomyWorldData economy, string creditorId, TaxLogScope scope, bool incomingOnly, Action<string, string, long?> add)
+    {
+        var transactions = economy.TransactionEvidence.ToDictionary(tx => tx.Id);
+        foreach (var payment in economy.TaxPayments.Where(p => p.CreditorId == creditorId
+            && (p.Membership ? scope != TaxLogScope.Parcel : scope != TaxLogScope.Membership)))
+        {
+            var funding = transactions[payment.FundingId];
+            string amount = Amount(payment.Currency, payment.Amount);
+            if (!incomingOnly && (funding.Tax?.WasHeld ?? payment.FundingId != payment.DeliveryTransactionId))
+                add(payment.CycleId, $"Funds held for delivery | {amount} | {Timestamp(funding.Utc)} | Funding ID={funding.Id}", null);
+            if (!incomingOnly && payment.Resolution is { } resolution)
+            {
+                var audit = transactions[resolution.TransactionId];
+                string outcome = resolution.Disposition == TaxPaymentDisposition.Treasury ? "Transferred to server treasury"
+                    : payment.RefundPending ? "Refund approved, awaiting claim" : "Returned to original funding source";
+                add(payment.CycleId, $"{outcome} | {amount} | {Timestamp(audit.Utc)} | Resolution ID={audit.Id}", null);
+                if (resolution.RefundTransactionId is string refundId)
+                    add(payment.CycleId, $"Inventory refund claimed | {amount} | {Timestamp(transactions[refundId].Utc)} | Transaction ID={refundId}", null);
+            }
+            if (payment.DeliveryTransactionId is { } deliveryId)
+            {
+                var delivery = transactions[deliveryId];
+                string receivedUtc = delivery.Tax?.DeliveredUtc ?? delivery.Utc;
+                add(payment.CycleId, $"Payment received | {amount} | {Timestamp(receivedUtc)} | Transaction ID={delivery.Id}",
+                    incomingOnly ? DateTimeOffset.Parse(receivedUtc, CultureInfo.InvariantCulture).UtcTicks : null);
+            }
+        }
+    }
+
     private string Amount(string tag, long value)
     {
-        try { return currency.FormatAmount(tag, value); }
+        try { return formatAmount(tag, value); }
         catch (InvalidOperationException) { return $"{value} {tag} base units"; }
     }
 

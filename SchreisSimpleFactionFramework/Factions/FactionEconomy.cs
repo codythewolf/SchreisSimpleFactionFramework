@@ -6,6 +6,10 @@ namespace FactionFramework;
 
 public sealed partial class FactionService
 {
+    internal bool HasCurrencyFactionType(string id) => types.TryGetType(id, out _);
+    internal bool InfluenceReferencesCurrency(string tag) => UpkeepUsesCurrency(tag) || types.GetTypes().Any(t =>
+        t.Value.Influence?.Upkeep?.Currency == tag || (t.Value.Influence ?? InfluenceSettings.Defaults(t.Key)).Founding
+        .Concat((t.Value.Influence ?? InfluenceSettings.Defaults(t.Key)).Relocation).Any(r => r.Type.Reference == tag && r.Type.Kind is InfluenceRuleKind.CurrencyCost or InfluenceRuleKind.LedgerBalance));
     private FactionWorldData? economyReadSource;
     private EconomyReadState? economyReads;
     private void InvalidateEconomyReads()
@@ -27,6 +31,7 @@ public sealed partial class FactionService
         => IsLoaded && ReferenceEquals(economyReadSource, factionData) && ReferenceEquals(economyReads, read);
     internal System.Func<string, FactionOperationResult>? CheckEconomyRemoval { get; set; }
     internal Action<FactionWorldData, FactionRecord>? ApplyEconomyRemoval { get; set; }
+    internal System.Func<IReadOnlyDictionary<string, TaxReceivableDisposition>>? JournalTaxReceivableDispositions { get; set; }
     internal EconomyWorldData EconomySnapshot()
     {
         if (!IsLoaded) throw new RecoveryRequiredException("Faction/economy world data unavailable. " + LoadError);
@@ -62,7 +67,7 @@ public sealed partial class FactionService
     internal IReadOnlyDictionary<string, TaxReceivableDisposition> TaxReceivableDispositionSnapshot()
     {
         if (!IsLoaded) throw new RecoveryRequiredException("Faction/economy world data unavailable. " + LoadError);
-        return ParcelTaxData.DissolvedBillIndex(factionData.Economy.TaxReceivableResolutions.Values);
+        return JournalTaxReceivableDispositions?.Invoke() ?? ParcelTaxData.DissolvedBillIndex(factionData.Economy.TaxReceivableResolutions.Values);
     }
     internal FactionOperationResult CommitEconomy(EconomyWorldData value)
     {

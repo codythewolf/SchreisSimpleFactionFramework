@@ -1,0 +1,34 @@
+{
+  "MeasuredUtc": "2026-11-22T23:51:23.3450203+00:00",
+  "Scope": "Synchronous contract preparation/load with two accounts and completed transfer summaries; not production payments, native saves or the final incremental writer.",
+  "Runtime": ".NET 10.0.14",
+  "Results": [
+    {
+      "History": 1000,
+      "ValidateMs": 60.9508,
+      "PrepareMs": 248.2441,
+      "LoadMs": 191.1799,
+      "PreparedBytes": 1001430,
+      "PreparationAllocationBytes": 29142712,
+      "Pages": 12
+    },
+    {
+      "History": 10000,
+      "ValidateMs": 159.0118,
+      "PrepareMs": 481.0157,
+      "LoadMs": 1691.0359,
+      "PreparedBytes": 10017861,
+      "PreparationAllocationBytes": 276426536,
+      "Pages": 84
+    },
+    {
+      "History": 35690,
+      "ValidateMs": 193.427,
+      "PrepareMs": 1501.6656,
+      "LoadMs": 2820.9861,
+      "PreparedBytes": 35829054,
+      "PreparationAllocationBytes": 983105424,
+      "Pages": 284
+    }
+  ]
+}

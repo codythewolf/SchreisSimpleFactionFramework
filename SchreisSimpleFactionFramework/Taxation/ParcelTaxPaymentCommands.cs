@@ -9,13 +9,14 @@ namespace FactionFramework;
 internal sealed class ParcelTaxPaymentCommands
 {
     private sealed record Quote(string ParcelId, int OwnershipEvents, ParcelTaxCollectionBill Bill, string? LedgerId,
-        string Catalogue, long? CarriedValue, DateTimeOffset Expires, string Token);
+        string? Catalogue, long? CarriedValue, DateTimeOffset Expires, string Token, EconomyJournal.JournalTaxCommandQuote? Journal = null);
 
     private readonly ICoreServerAPI api;
     private readonly ParcelService parcels;
     private readonly FactionService factions;
-    private readonly EconomyService economy;
-    private readonly CurrencyService currency;
+    private readonly EconomyService? economy;
+    private readonly CurrencyService? currency;
+    private readonly EconomyJournal.JournalTaxCommands? journal;
     private readonly PreviewStore<Quote> quotes = new(q => q.Expires, q => q.Token);
 
     internal ParcelTaxPaymentCommands(ICoreServerAPI api, ParcelService parcels, FactionService factions, EconomyService economy, CurrencyService currency)
@@ -27,7 +28,10 @@ internal sealed class ParcelTaxPaymentCommands
         this.currency = currency;
     }
 
-
+    internal ParcelTaxPaymentCommands(ICoreServerAPI api, ParcelService parcels, FactionService factions, EconomyJournal.JournalTaxCommands journal)
+    {
+        this.api = api; this.parcels = parcels; this.factions = factions; this.journal = journal;
+    }
 
     private void Authorize(Caller caller, ParcelRecord parcel, FactionPermission permission)
     {
@@ -44,7 +48,7 @@ internal sealed class ParcelTaxPaymentCommands
 
     private string Amount(string tag, long amount)
     {
-        try { return currency.FormatAmount(tag, amount); }
+        try { return journal == null ? currency!.FormatAmount(tag, amount) : journal.Amount(tag, amount); }
         catch (InvalidOperationException) { return $"{amount} {tag} base units"; }
     }
 
@@ -58,16 +62,17 @@ internal sealed class ParcelTaxPaymentCommands
             var parcel = parcels.Find(caller, args[0]);
             Authorize(caller, parcel, FactionPermission.ViewParcelTaxBills);
             var taxes = parcels.Snapshot().Taxes;
-            var payments = factions.TaxPaymentsSnapshot().ToDictionary(p => p.CycleId);
+            var payments = journal == null ? factions.TaxPaymentsSnapshot().ToDictionary(p => p.CycleId) : null;
             var lines = parcels.TaxBills(parcel.Id).Select(entry =>
             {
                 var (cycle, bill) = entry;
                 long balance = taxes.OutstandingAmount(bill);
-                payments.TryGetValue(cycle.Id, out var payment);
-                string status = TaxStatus(payment, taxes.Forgiveness.ContainsKey(cycle.Id)
+                var payment = payments?.GetValueOrDefault(cycle.Id);
+                var recorded = journal?.Display(cycle.Id);
+                string status = recorded?.Status ?? TaxStatus(payment, taxes.Forgiveness.ContainsKey(cycle.Id)
                     || taxes.DissolvedBills?.GetValueOrDefault(cycle.Id) == TaxReceivableDisposition.Forgive
                     ? "Forgiven" : balance == 0 ? "Cleared" : "Unpaid");
-                long displayed = payment?.Amount ?? (balance == 0 ? bill.Amount : balance);
+                long displayed = recorded?.Amount ?? payment?.Amount ?? (balance == 0 ? bill.Amount : balance);
                 return $"{cycle.Id} | {ParcelTaxData.ChargeLabel(cycle.CreditorId)} | {status} | {Amount(cycle.Terms.Currency, displayed)} | Creditor: {Creditor(taxes.CurrentCreditor(cycle))} | Due: elapsed game day {cycle.DueDay}";
             }).ToArray();
             return FactionOperationResult.Success(lines.Length == 0 ? $"No issued tax bills for '{parcel.Name}'."
@@ -97,13 +102,14 @@ internal sealed class ParcelTaxPaymentCommands
             if (args.Length == 1)
                 filter = factions.GetFactions().FirstOrDefault(f => f.Id == args[0] || f.Name.Equals(args[0], StringComparison.OrdinalIgnoreCase))?.Id
                     ?? (ParcelTaxData.IsId(args[0]) ? args[0] : throw new InvalidOperationException("Unknown faction."));
-            var payments = factions.TaxPaymentsSnapshot().Where(p => p.Membership).ToDictionary(p => p.CycleId);
+            var payments = journal == null ? factions.TaxPaymentsSnapshot().Where(p => p.Membership).ToDictionary(p => p.CycleId) : null;
             var bills = factions.MembershipTaxSnapshot().Cycles.Where(c => c.PlayerUid == uid && c.IssuanceOrder != null
                 && (filter == null || c.FactionId == filter)).OrderByDescending(c => c.IssuanceOrder);
             var lines = bills.Select(cycle =>
             {
-                payments.TryGetValue(cycle.Id, out var payment);
-                return $"{cycle.Id} | {TaxStatus(payment, cycle.Clearance == null ? "Unpaid" : "Cleared: " + cycle.Clearance.Reason)}"
+                var payment = payments?.GetValueOrDefault(cycle.Id);
+                var status = journal?.Display(cycle.Id)?.Status ?? TaxStatus(payment, cycle.Clearance == null ? "Unpaid" : "Cleared: " + cycle.Clearance.Reason);
+                return $"{cycle.Id} | {status}"
                     + $" | {Amount(cycle.Currency, cycle.Amount)} | Creditor: {Creditor(cycle.FactionId)} | Due: elapsed game day {cycle.DueDay}";
             }).ToArray();
             return FactionOperationResult.Success(lines.Length == 0 ? "No issued membership tax bills." : "Membership tax bills\n" + string.Join("\n", lines));
@@ -150,16 +156,21 @@ internal sealed class ParcelTaxPaymentCommands
                 void Revalidate()
                 {
                     var (_, ownershipEvents, bill) = ReadPayment(caller, quote.ParcelId, quote.Bill.CycleId, membership);
-                    if (ownershipEvents != quote.OwnershipEvents || bill != quote.Bill || currency.Fingerprint != quote.Catalogue)
+                    if (ownershipEvents != quote.OwnershipEvents || bill != quote.Bill || currency?.Fingerprint != quote.Catalogue)
                         throw new InvalidOperationException("Tax bill, payer or currency changed. Request a new preview.");
                 }
 
-                if (quote.LedgerId != null) return economy.PayTaxFromLedger(caller, quote.LedgerId, quote.Bill, Revalidate);
+                if (quote.Journal != null)
+                {
+                    Revalidate();
+                    return journal!.Confirm(caller, quote.Journal, now);
+                }
+                if (quote.LedgerId != null) return economy!.PayTaxFromLedger(caller, quote.LedgerId, quote.Bill, Revalidate);
                 Revalidate();
-                economy.RequireTaxPaymentAvailable(quote.Bill.CycleId);
+                economy!.RequireTaxPaymentAvailable(quote.Bill.CycleId);
                 var inventory = new CurrencyInventoryPlan(api.World);
                 var cost = new CurrencyCost { CurrencyId = quote.Bill.Currency, BaseUnits = quote.Bill.Amount };
-                if (currency.Prepare(inventory, player, cost).Paid != quote.CarriedValue)
+                if (currency!.Prepare(inventory, player, cost).Paid != quote.CarriedValue)
                     throw new InvalidOperationException("Carried payment or change differs from the preview. Request a new preview.");
                 return currency.Journal.Execute(token, "economy", quote.Bill.CycleId, player, null, cost, inventory, () =>
                 {
@@ -174,28 +185,35 @@ internal sealed class ParcelTaxPaymentCommands
                 throw new InvalidOperationException($"Use {command} {(membership ? "" : "<parcel> ")}<billId> [inventory | ledger <ledger>], then {command} confirm <token>.");
             string billId = options.Arguments[^1];
             var (subject, events, payable) = ReadPayment(caller, options.Arguments[0], billId, membership);
-            economy.RequireTaxPaymentAvailable(billId);
             string? ledgerId = null;
             long? carriedValue = null;
             string source;
-            if (options.Source != null)
+            EconomyJournal.JournalTaxCommandQuote? journalQuote = null;
+            if (journal != null)
             {
+                journalQuote = journal.Preview(caller, payable, options.Source, now);
+                source = journalQuote.Source;
+            }
+            else if (options.Source != null)
+            {
+                economy!.RequireTaxPaymentAvailable(billId);
                 var ledger = economy.Resolve(caller, options.Source, EconomyRight.Pay);
                 if ((ledger.Currencies.SingleOrDefault(h => h.Tag == payable.Currency)?.Value ?? 0) < payable.Amount)
                     throw new InvalidOperationException("The selected ledger cannot cover this bill in full.");
-                currency.Resolve(payable.Currency);
+                currency!.Resolve(payable.Currency);
                 ledgerId = ledger.Id;
                 source = $"ledger {ledger.OwnerKind}:{ledger.OwnerId} (ID={ledger.Id})";
             }
             else
             {
+                economy!.RequireTaxPaymentAvailable(billId);
                 var cost = new CurrencyCost { CurrencyId = payable.Currency, BaseUnits = payable.Amount };
-                var selection = currency.Prepare(new CurrencyInventoryPlan(api.World), player, cost);
+                var selection = currency!.Prepare(new CurrencyInventoryPlan(api.World), player, cost);
                 carriedValue = selection.Paid;
                 source = $"carried currency | Deduct: {Amount(payable.Currency, selection.Paid)} | Change: {Amount(payable.Currency, selection.Change)}";
             }
-            string confirmation = PreviewConfirmation.NewToken();
-            quotes[player.PlayerUID] = new(subject, events, payable, ledgerId, currency.Fingerprint, carriedValue, now.AddSeconds(60), confirmation);
+            string confirmation = journalQuote?.Token ?? PreviewConfirmation.NewToken();
+            quotes[player.PlayerUID] = new(subject, events, payable, ledgerId, currency?.Fingerprint, carriedValue, now.AddSeconds(60), confirmation, journalQuote);
             string label = membership ? "Membership tax payment"
                 : $"{ParcelTaxData.ChargeLabel(parcels.TaxBills(subject).Single(entry => entry.Cycle.Id == billId).Cycle.CreditorId)} payment for '{parcels.Find(subject).Name}'";
             return FactionOperationResult.Success($"{label} | Bill: {billId}\n"

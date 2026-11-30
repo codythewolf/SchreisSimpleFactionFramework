@@ -166,6 +166,10 @@ Server administrators configure the world policy. Draft arguments are `<currency
 
 Administrator `/ledger archive info` and `/ledger archive preview` report eligibility without removing history. `/ledger archive run` archives one eligible batch. `/ledger history <ledger> [page]`, `/ledger transaction <id>`, `/ledger export <id>` and currency history inspection can resolve archived detail under their existing permissions. See [archive settings, recovery and backup requirements](ECONOMY_HISTORY_ARCHIVE.md).
 
+## Billing progress and control
+
+`/ledger billing status` displays progress without exposing private balances. Server administrators may use `/ledger billing pause` and `/ledger billing resume`. Pause state persists across restart; affected spending remains restricted while paused. The batch attempt limit and real-time interval are administrator economy settings, reloaded with `/ledger reload`. See [batched billing and temporary restrictions](BATCHED_BILLING.md).
+
 ## Command source
 
 `Commands/ModCommandRegistration.cs` registers mod chat commands, aliases, argument parsers and API privileges. `Commands/ModCommandHandlers.cs` contains the handler class in a single file, with methods alphabetized within sections for each service or feature. Feature services own gameplay operations. Native command guards and network callbacks live with their respective services.

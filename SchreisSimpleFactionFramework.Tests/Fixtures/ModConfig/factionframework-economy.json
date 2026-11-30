@@ -6,5 +6,6 @@
     2
   ],
   "CofferRequirements": [],
-  "CofferCost": null
+  "CofferCost": null,
+  "BillingBatchIntervalMilliseconds": 0
 }

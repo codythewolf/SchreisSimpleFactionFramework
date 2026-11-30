@@ -61,10 +61,7 @@ public sealed partial class EconomyService
     {
         // 1.22.7 exposes the BlockPos range helper as a non-public default interface method.
         // Use that native check rather than inventing a different interaction distance; fail closed if it changes.
-        var range = typeof(IPlayer).GetMethod("IsInInteractionRangeOf", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
-            null, new[] { typeof(BlockPos), typeof(float) }, null);
-        if (range == null || range.Invoke(player, new object[] { pos, 0f }) is not true) throw new InvalidOperationException("Coffer is outside interaction range or the native range check is unavailable.");
-        if (!api.World.Claims.TryAccess(player, pos, access)) throw new InvalidOperationException("Local land protection denies this operation.");
+        CofferLocalAccess.Require(api.World, player, pos, access);
     }
     internal void CanPlace(IPlayer player, string id, BlockPos pos)
     {
@@ -101,15 +98,26 @@ public sealed partial class EconomyService
         return Attempt(() =>
         {
             Ready(); var player = caller.Player ?? throw new InvalidOperationException("Coffer acquisition requires a player inventory.");
-            var block = api.World.GetBlock(new AssetLocation(CofferCode)) ?? throw new InvalidOperationException("Coffer block asset is unavailable.");
-            var plan = new CurrencyInventoryPlan(api.World); plan.Include(player);
-            foreach (var r in config.CofferRequirements)
-                if (r.Consume) plan.Deduct(player, s => s.Item?.Code.ToString() == r.ItemCode, r.Quantity); else plan.Reserve(player, s => s.Item?.Code.ToString() == r.ItemCode, r.Quantity);
-            if (config.CofferCost != null) currency.Prepare(plan, player, config.CofferCost);
-            plan.Insert(player, new ItemStack(block, 1), 1);
+            var plan = PrepareCofferAcquisition(api.World, player, config, (inventory, fee) => currency.Prepare(inventory, player, fee));
             Require(transactions.ExecuteInventory(Data(), "coffer-acquired", Actor(caller), [],
                 "Unassigned block; consumed server acquisition requirements.", player, plan, "coffer-acquisition", config.CofferCost));
         });
+    }
+    internal static CurrencyInventoryPlan PrepareCofferAcquisition(IWorldAccessor world, IPlayer player, EconomyConfig config,
+        Action<CurrencyInventoryPlan, CurrencyCost> payment)
+    {
+        var block = world.GetBlock(new AssetLocation(CofferCode)) ?? throw new InvalidOperationException("Coffer block asset is unavailable.");
+        var plan = new CurrencyInventoryPlan(world);
+        plan.Include(player);
+        foreach (var requirement in config.CofferRequirements)
+        {
+            bool Matches(ItemStack stack) => stack.Item?.Code.ToString() == requirement.ItemCode;
+            if (requirement.Consume) plan.Deduct(player, Matches, requirement.Quantity);
+            else plan.Reserve(player, Matches, requirement.Quantity);
+        }
+        if (config.CofferCost != null) payment(plan, config.CofferCost);
+        plan.Insert(player, new ItemStack(block, 1), 1);
+        return plan;
     }
     public FactionOperationResult BindCoffer(Caller caller, string reference, string tag, BlockPos pos)
     {

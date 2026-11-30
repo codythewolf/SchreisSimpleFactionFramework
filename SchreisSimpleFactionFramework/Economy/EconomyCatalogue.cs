@@ -26,6 +26,7 @@ public sealed partial class EconomyService
             : FactionOperationResult.RecoveryRequired("Economy initialization failed. Restore its configuration/evidence, then use /ledger reconcilecatalogue or restart before changing currency definitions.");
         try
         {
+            TransactionService.RequireBillingComplete(factions.BillingRestrictions);
             var data = Data();
             if (data.CatalogueIntent != null)
             { CompleteCatalogueIntent(data, next); return FactionOperationResult.Success("Pending catalogue migration reconciled."); }

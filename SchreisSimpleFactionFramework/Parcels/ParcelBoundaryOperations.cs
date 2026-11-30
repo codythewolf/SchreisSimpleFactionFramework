@@ -56,7 +56,8 @@ public sealed partial class ParcelService
         if (parcel.Subplots.Count == 1) throw new InvalidOperationException("The final subplot cannot be released here. Use /parcel releaseall <parcel> to release the entire parcel.");
         ValidateSelection(parcel.DimensionId, parcel.Subplots.Where(s => s.Id != subplotId).ToList(), parcel.Id); return parcel;
     }
-    internal FactionOperationResult CommitBoundaries(Caller caller, string id, string expected, IReadOnlyList<ParcelSubplot> additions, string? releaseId, string eventId, string? expectedTaxRelease = null)
+    internal FactionOperationResult CommitBoundaries(Caller caller, string id, string expected, IReadOnlyList<ParcelSubplot> additions, string? releaseId, string eventId,
+        string? expectedTaxRelease = null, ParcelJournalReceipt? journalReceipt = null)
     {
         bool expansion = releaseId == null;
         try
@@ -73,6 +74,11 @@ public sealed partial class ParcelService
                 var released = next.Subplots.Single(s => s.Id == releaseId);
                 ApplyTaxRelease(candidate, caller, id, released, eventId, expectedTaxRelease ?? "", gameDay);
                 next.Subplots.Remove(released);
+            }
+            if (journalReceipt != null)
+            {
+                if (!expansion) throw new InvalidOperationException("Only an expansion has a journal acquisition receipt.");
+                CompleteJournalTransfer(candidate, eventId, journalReceipt);
             }
             next.BoundaryHistory.Add(new() { Id = eventId, ActorUid = caller.Player?.PlayerUID ?? "server", Operation = expansion ? "expansion" : "release",
                 GameTotalDays = gameDay, AreaBefore = previous.Area, AreaAfter = next.Area,

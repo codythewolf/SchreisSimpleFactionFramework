@@ -1,6 +1,194 @@
 # Feature status
 
-This is the central scope index for the current development milestone. Detailed guides describe commands and rules; implementation and verification are separate claims. The latest review is [PROJECT_REVIEW_2026-11-21.md](PROJECT_REVIEW_2026-11-21.md). The earlier parcel baseline and its decisions remain in [PARCEL_MILESTONE_REVIEW.md](PARCEL_MILESTONE_REVIEW.md).
+This is the central scope index for the current development milestone. Detailed guides describe commands and rules; implementation and verification are separate claims. The latest project-wide review is [PROJECT_REVIEW_2026-11-21.md](PROJECT_REVIEW_2026-11-21.md); the subsequent billing trial is reviewed below. The earlier parcel baseline and its decisions remain in [PARCEL_MILESTONE_REVIEW.md](PARCEL_MILESTONE_REVIEW.md).
+
+## Packaged journal storage and backup trials, 2026-11-27
+
+Six 24-player Atlas workloads and native restarts passed on the local Windows machine. Full-retention and automatic-archive cases restricted spending for 25.24–26.63 seconds. Overlapping the cutoff save barrier with a native backup raised that range to 31.00–42.87 seconds. Billing waited for the backup and committed before reopening spending. The two backup databases passed integrity checks, and all four archive-enabled restarts recovered archived history. [Results and scope](ECONOMY_BILLING_SAVE_2026-11-24.md#repeated-storage-and-native-backup-trials-november-27-2026)
+
+## Packaged journal full-history benchmark, 2026-11-27
+
+Three six-window workloads on Vintage Story 1.22.7 ran with 24 online Atlas players, 35,690 retained transfers, three currencies, and 355 bills. The affected account's observed spending restriction was 24.9, 25.1, and 41.4 seconds, compared with 24.6 seconds in the earlier journal-host run. Billing reached the financial-state phase in 22.1–22.3 seconds. The SQLite write took about 2.0 seconds in two runs and 18.4 seconds in the slower run. The longest measured busy server pass was about 1.15 seconds. A payment and a Coffer withdrawal and redeposit in an unrelated currency succeeded during the restriction. Opening and closing balances and final SoI states matched the earlier workload. [Benchmark procedure](../Prototypes/EconomyJournal/README.md#packaged-full-history-benchmark) · [Earlier billing measurements](ECONOMY_BILLING_SAVE_2026-11-24.md)
+
+The final native restart verified the saved parcel sale, all 24 Coffers, unchanged balances and SoI states, and nine duplicate payment requests without additional debits. Startup recorded 17 rejected billing retries before players rejoined. Those retries moved no funds. Unfreezing the creditor delivered all 16 held payments once. The benchmark exercises server behavior with headless clients. The journal remains opt-in.
+
+## Packaged journal startup, 2026-11-27
+
+The packaged mod can start the journal as its sole economy writer on a fresh development world. Set `SSFF_ECONOMY_BACKEND=journal` on the server and keep that setting on restart. The legacy economy remains the default. Startup guards protect existing world records and require restoration of missing configuration when there is saved world or retained recovery evidence. [Rehearsal procedure](../Prototypes/EconomyJournal/README.md#packaged-journal-rehearsal)
+
+On Vintage Story 1.22.7, both packaged Atlas stages and all 36 default-economy configuration and compatibility tests passed. Release builds had zero warnings and errors. The rehearsal exercised 24 concurrently connected players, 72 ledger payments, 24 Coffers, a paid parcel sale, and one native billing cutoff with a frozen creditor. Ledger command round trips took 186 ms at the median and 188 ms at the maximum. The single-bill cutoff completed in 1.48 seconds. A native restart verified all 24 balances, saved parcel ownership, Coffer assignments, carried-payment replay, and exactly-once delivery of the held tax after unfreezing the creditor. Atlas verified server behavior and Coffer view packets. Client rendering requires a connected game client.
+
+## Journal tax forgiveness and transaction history, 2026-11-25
+
+The opt-in journal supports individual parcel and membership tax forgiveness. It rechecks the bill and the caller's authority at confirmation, blocks waivers during pending funding, and retains the reason and receipt for audit. `/currency ledger` shows sale payout status and other visible currency activity. `/ledger history` shows scoped postings from verified live and archived records. [Command behavior and tests](../Prototypes/EconomyJournal/README.md#tax-forgiveness-and-transaction-history)
+
+The Release build had zero warnings or errors. On Vintage Story 1.22.7, 18 distinct opt-in cases and five normal-startup compatibility cases passed against the same production assembly. Sixteen opt-in cases passed in the combined run. Both native forgiveness stages passed on rerun after the fixture promoted its payer from Initiate to Member through the normal faction service.
+
+## Journal faction dissolution and tax receivables, 2026-11-25
+
+The opt-in journal uses the existing disposal and dissolution commands. A Leader or administrator can forgive unpaid parcel taxes or reassign them to the server treasury. The journal records that decision with distribution, ledger closure and Coffer invalidation. The faction remains pending until the native database confirms the posting. Retrying removal reuses the same posting. The existing checks for native membership, owned parcels and unsettled payments still apply. [Command and recovery behavior](ECONOMY_JOURNAL_DISSOLUTION_2026-11-23.md)
+
+The Release build had zero warnings or errors. On Vintage Story 1.22.7, 21 focused journal cases and five regular-mod compatibility cases passed. The native restart fixture verified that a pending faction resumed from a checkpoint without paying out again. It also covered a rejected approval, forgiveness, treasury reassignment, and subsequent payment to the treasury.
+
+## Journal creditor reporting and tax notebooks, 2026-11-25
+
+The opt-in journal supplies creditor payment history to `/faction taxlog` and live tax notebooks. Full views include held funds, retry outcomes and refunds. Incoming-only views show credits posted to the creditor in delivery order. Notebook issuance still requires faction permission, and any holder can read its saved scope. [Commands and coverage](../Prototypes/EconomyJournal/README.md#creditor-logs-and-tax-notebooks)
+
+The Release build had zero warnings or errors. On Vintage Story 1.22.7, 32 focused journal and archive checks and five regular-mod compatibility checks passed. Atlas verified a nine-payment notebook across two pages and a native restart, plus held funds, carried refunds, and treasury receipts. The connected-client book window was outside this verification.
+
+## Live journal currency catalogue, 2026-11-25
+
+The opt-in journal supports live `/currency` catalogue edits and reloads with the existing syntax and permissions. Accepted edits are audited and affect stored balances, payments, and founding requirements. Command changes are written back to JSON after a confirmed world save. Startup can finish an interrupted file update, and operator edits are preserved. Exact stored coins remain withdrawable after their currency is disabled. [Command behavior and test coverage](../Prototypes/EconomyJournal/README.md#live-currency-catalogue)
+
+On Vintage Story 1.22.7, 18 opt-in Atlas cases and 17 regular-mod compatibility cases passed against the same assembly. Coverage included live founding costs, a held payment blocking revaluation, stale payment confirmations, exact withdrawal from a disabled currency, and native restart recovery without reapplying an accepted revaluation.
+
+## Journal administrator and recovery commands, 2026-11-24
+
+The opt-in journal supports ledger freezes, explicit coin corrections, verified live and archived audit inspection and export, evidence-based recovery, parcel payment reconciliation, economy settings reload and archive administration. Recovery attempts record the administrator and reason under a linked audit ID. They use the inventory, parcel, fee and billing adapters to resolve proven outcomes. [Command behavior and test coverage](../Prototypes/EconomyJournal/README.md#journal-administrator-commands)
+
+The Release build had zero warnings. On Vintage Story 1.22.7, 28 journal checks and 7 normal-mod compatibility checks passed against the final assembly. Coverage included archived audit reads, pending-cutoff restrictions on balance reductions, a held tax payment delivered while its payer was offline, and a recovery audit retained across native restarts.
+
+## Journal Coffer and parcel payment commands, 2026-11-24
+
+The opt-in host now registers Coffer acquisition and assignment commands and the existing parcel sale, unowned offer, purchase, wilderness acquisition, and expansion commands. Coffer fees and assignment changes use the journal. Parcel commands keep their existing land selection and fee settings, disclose tax obligations before purchase, and settle through either carried currency or an authorized ledger. Repeating a recorded parcel confirmation reports the existing result. [Command coverage](../Prototypes/EconomyJournal/README.md#coffer-and-parcel-payment-commands)
+
+The Release build had zero warnings. On Vintage Story 1.22.7, Atlas passed 30 journal cases and 20 regular-mod compatibility cases, including native restart coverage for parcel sale settlement and Coffer recovery. Atlas exercised server commands and block-entity behavior. A connected game client is required to verify Coffer window rendering.
+
+## Journal ledger and carried-payment commands, 2026-11-24
+
+The opt-in host now routes ledger inspection, deposits, withdrawals and ledger payments through the journal. It also runs carried-payment previews and confirmations through the native inventory adapter. These routes share the existing syntax and ledger rights. A recorded confirmation reports its outcome after restart without moving more currency. Billing and balance operations share the same `/ledger` root. Normal startup continues to use the existing economy. [Command coverage](../Prototypes/EconomyJournal/README.md#ledger-and-carried-payment-commands)
+
+The Release build had zero warnings. Atlas passed 20 journal checks and 10 active-mod compatibility checks on Vintage Story 1.22.7, including native restarts, delegated ledger permissions and catalogue changes that invalidate carried-payment previews.
+
+## Journal fees for founding, SoIs and Coffers, 2026-11-24
+
+The opt-in journal handles faction and child-faction founding, SoI founding and relocation, and Coffer acquisition. Each operation keeps its carried items and optional multicurrency ledger reservation under one transaction ID. It posts to the fee recipient after confirming the saved faction or SoI action or the native Coffer grant. Known failures release the reservation and restore exact carried stacks. The legacy writer refuses a world with a saved journal root.
+
+Five focused Atlas scenarios passed on Vintage Story 1.22.7. They cover exact item restoration after rejected founding, child founding, multicurrency SoI payment and grant handling, relocation settlement after a native restart while the payer is offline, and paid Coffer issuance with a simulated interruption. The final build passed all 17 targeted journal checks and 11 active-mod compatibility checks. The normal startup cutover and remaining command and reporting integration are separate work. [Journal scenario guide](../Prototypes/EconomyJournal/README.md#gameplay-fees)
+
+## Native save requests after billing, 2026-11-24
+
+With a 1,536-page ceiling and 355 bills, the opt-in journal's cutoff spent 24.6 seconds restricting affected accounts when it requested a native save, compared with 297.2 seconds on normal autosave. Both runs waited for the native metadata commit. Balances and influence states matched, and both native restarts recovered their held funds. A skipped database write kept the cutoff pending until a retry committed. [Trial and verification](ECONOMY_BILLING_SAVE_2026-11-24.md)
+
+## Journal checkpoint timing during billing, 2026-11-24
+
+At 355 bills and 35,690 retained transfers, completing a checkpoint before the cutoff still produced a 147.0-second restriction, compared with 140.4 seconds in the matched control. Two further Atlas trials brought the restriction to 25.9 seconds with a 1,536-page ceiling and 53.5 seconds with 512 records per checkpoint step. Each trial requested a save as soon as billing reached its publication barrier. [Checkpoint experiment](ECONOMY_CHECKPOINT_TIMING_2026-11-24.md)
+
+## Matched economy benchmark, 2026-11-24
+
+At 35,690 retained transfers and 24 online Atlas players, median ledger payment time fell from 1,726 ms to 13.5 ms. Both backends produced identical per-ledger balances and passed their native restart checks. The journal's monthly cutoff held affected accounts for 296.8 seconds with native autosave, versus 26.9 seconds on the current economy. Requesting a save at the journal's publication barrier reduced that restriction to 140.1 seconds, including checkpoint catch-up. All 12 follow-up stages across the three 16-player fixtures passed. [Workload and results](ECONOMY_MATCHED_BENCHMARK_2026-11-24.md)
+
+## Journal billing commands and native save timing, 2026-11-24
+
+The opt-in journal uses the existing command syntax for parcel and membership tax inspection and payments, SoI upkeep payments, held-payment resolution, refund claims, and billing status, pause and resume. Normal gameplay starts with the existing economy.
+
+Native Atlas profiling settled 24 and 96 SoI bills per cutoff. An immediate save completed the cutoff 418–492 ms after the publication barrier. A deliberate 1,500 ms save delay extended that wait to 1,810–1,851 ms. All 36 sampled unrelated ledger payments succeeded during the wait. See [command coverage and profile results](ECONOMY_JOURNAL_RECURRING_CHARGES_2026-11-23.md#tax-and-billing-commands-in-the-opt-in-host).
+
+Verification passed 17 journal billing and recovery cases, two native profiling cases and 18 active-mod compatibility cases. The Release build had zero warnings and the active-mod test package used the same production DLL as the journal tests.
+
+## Journal-backed carried bills and held-fund resolution, 2026-11-23
+
+The opt-in replacement records manual carried payments against their bills, resumes interrupted native debits, and queues held credits for the creditor when its ledger unfreezes. Administrator resolutions send held funds to the treasury or return them to the original funding source. Carried refunds are claimable by the actual inventory payer. Verification passed **103/103** journal regression cases, **78/78** cases in the final focused journal run, and **18/18** active-mod compatibility cases. See [settlement behavior](ECONOMY_JOURNAL_RECURRING_CHARGES_2026-11-23.md#carried-payments-and-held-fund-resolution).
+
+## Replacement journal calendar integration, 2026-11-23
+
+An opt-in server host now runs the existing calendar against the replacement journal and reads assessments from the actual world registers. The native save publishes the billing cursor with its journal root before SoI financial state changes can complete a cutoff. The journal regression passed **89/89** cases, including a native restart with membership dues, parcel maintenance and SoI upkeep and tests for missing, corrupt and rejected cursor publications. The active-mod compatibility suite passed **18/18** cases. Normal gameplay startup still uses the existing economy. See [calendar integration](ECONOMY_JOURNAL_RECURRING_CHARGES_2026-11-23.md#native-calendar-integration).
+
+## Economy journal dissolution and recurring charges, 2026-11-23
+
+The inactive dissolution adapter publishes distribution, ledger closure and Coffer invalidation before final faction removal. The recurring charge adapter records original assessments, revisions, waivers, automated and explicit ledger debits, and held deliveries. The replacement billing runner shares the existing phase order and can replay a cutoff from an older cursor. The focused journal suite passed **26/26**, including native world-save and host-reload scenarios. A later rerun of the two quote and cursor scenarios passed **2/2**. The active-mod billing compatibility run passed **17/17**. The existing mod continues to run its normal commands and billing scheduler through the live economy. See [dissolution](ECONOMY_JOURNAL_DISSOLUTION_2026-11-23.md) and [recurring charges](ECONOMY_JOURNAL_RECURRING_CHARGES_2026-11-23.md).
+
+## Economy journal parcel acquisitions and startup catalogue changes, 2026-11-23
+
+The inactive replacement now uses one purchase record for unowned offers, wilderness acquisition and expansion. Carried inventory and ledger funding retain separate source and owner records, with kept item checks, native item receipts, exact ledger reservation release and inventory returns. The parcel register commits the ownership or expansion receipt with the native protection projection. The startup catalogue adapter automatically journals validated offline edits, including denomination conversion and revaluation. Historical definitions allow existing native receipts to remain verifiable.
+
+The combined journal regression passed **245/245** correctness cases. The active-mod land compatibility suite passed **39/39**. See [parcel acquisition](ECONOMY_JOURNAL_PARCEL_ACQUISITION_2026-11-23.md) and [startup catalogue changes](ECONOMY_JOURNAL_CATALOGUE_STARTUP_2026-11-23.md).
+
+## Economy journal listed parcel-sale adapter, verified 2026-11-23
+
+The inactive replacement now coordinates listed parcel sales through one financial record: exact ledger reservations with declared change or proven native inventory funding, durable ownership receipts, held seller proceeds and linked inventory refunds. Ownership, rights/policy reset and tax responsibility still commit through the existing parcel service. Offline settlement uses the accepted creditor identity; repeated confirmations and restart recovery do not repeat ownership, debits or payouts. Compact fingerprints bind the quote without copying the parcel's whole history into the journal.
+
+Final verification passed **239/239** isolated journal cases, including **19 new parcel cases** and two actual parcel-sale server restarts. The expanded active-mod compatibility suite passed **60/60**, covering existing sales/restarts, unowned purchases, gifts, ownership/restarts and the earlier economy/Coffer/authorization checks. No cases were skipped. Production and both test projects build cleanly in Release and their production DLL copies match. See [the parcel-sale review](ECONOMY_JOURNAL_PARCEL_SALES_2026-11-23.md) and [verification record](Profiling/2026-11-23-journal-parcel-sales.json).
+
+This is the first parcel/domain adapter: normal gameplay and existing commands still use the old economy. No new commands, exposed configuration, migration or Git commit are introduced. Unowned offers/item requirements, wilderness/expansion and wider domain adapters, catalogue/dissolution/billing integration, provider/domain-evidence retirement and the coordinated gameplay cutover remain. No new connected-client UI test, full active-gameplay regression or sustained multiplayer sale benchmark is claimed. Earlier milestone results below remain historical.
+
+## Economy journal exact deposits and Coffer backend, verified 2026-11-23
+
+The inactive replacement now supports exact selected-stack deposits and cursor/carried Coffer transfers through the central journal. Coin attributes are preserved, exact groups merge only when their templates match, and interrupted native debits recover without repeating items. Coffer assignment/reservation/location records survive checkpoints and restarts; stale packets, duplicate locations and unauthorized sessions are rejected. Views read the selected currency account, refresh after its changes, and recheck access on an independent 250 ms timer.
+
+Final verification passed **220/220** isolated journal cases, including **11 new deposit/Coffer cases** and two actual Coffer-related server restarts. The targeted active-mod regression passed **17/17**, including actual legacy Coffer blocks, native range/claim protection and packets. Release production and test builds are clean and tested DLL copies match. These are backend/server checks, not a new connected-client visual test or the complete active gameplay suite.
+
+The normal startup still uses the existing economy. No commands, exposed configuration keys, migration or Git commit are added. Coffer acquisition requirements, parcel/domain receipts, catalogue/dissolution/billing adapters, provider-evidence retirement and the coordinated gameplay cutover remain. See [the deposit/Coffer review](ECONOMY_JOURNAL_COFFERS_2026-11-22.md) and [verification record](Profiling/2026-11-22-journal-coffers.json). Earlier milestone results below remain historical.
+
+## Economy journal real carried-payment and withdrawal orchestration, 2026-11-22
+
+The inactive host now has an explicit inventory-adapter opt-in. Real caller authorization, native change handling, exact-group withdrawals, held-fund delivery and linked withdrawal refunds share the authoritative journal. Business context and typed inventory-intent/cancellation records survive checkpoints; native proofs establish side effects independently of financial settlement. Login recovery runs after the native playing-state transition, and bounded periodic retries resume funded deliveries without another debit.
+
+The new focused suite passed 16/16, including two actual server restarts and checks against actor spoofing/invented native proofs. The complete isolated journal regression passed 209/209 with no skipped cases, and final active-mod compatibility passed 14/14 targeted cases; builds are clean. Production startup and existing commands still use the legacy economy; no new commands/config keys or migration are enabled. Deposits, Coffers, domain/billing adapters and gameplay cutover remain. See [the payment/withdrawal review](ECONOMY_JOURNAL_INVENTORY_PAYMENTS_2026-11-22.md) for verification and limitations; earlier sections describe historical milestones.
+
+## Economy journal native inventory provider, 2026-11-22
+
+An inactive native provider now prepares exact carried-currency slot plans against accepted journal requests, applies them once, persists player receipts and verifies inventory proofs. Observation establishes native outcomes independently of financial settlement; reconciliation only acts on confirmed journal decisions and known images. Provider files hold evidence, while the central journal retains financial authority. The ledger-only host refuses inventory-backed history until its host/recovery adapter is available, including finalized transactions with missing sidecars.
+
+Verification passed 192/192 in the broad journal run and 23/23 in the final inventory run after strengthening restored-proof checks: 193 distinct journal cases with passing latest outcomes, including two actual inventory restarts. Final active-mod compatibility passed 14/14 targeted cases; the full active gameplay suite was not repeated. Builds are clean. Intent/settlement authorization is synthetic in these isolated provider fixtures; native inventory work and proof verification use the production provider. Production carried-payment/withdrawal orchestration, host/login integration and all gameplay cutover remain. There are no new commands/configuration keys or migration. See [the inventory-provider review](ECONOMY_JOURNAL_INVENTORY_2026-11-22.md) for scope, verification and remaining work.
+
+## Economy journal runtime and real ledger adapter, 2026-11-22
+
+The inactive replacement now has an explicit server-lifetime host for incremental checkpoints, archive checks and save-boundary cleanup. Its ledger-only policy binds real callers and existing direct-rank permissions, verifies native currency/change plans and records payment intent separately from funding attempts. Duplicate outcomes survive restart; a rejected attempt remains unfunded and requires an explicit new retry request. Startup refuses the legacy writer, unexplained prior data, catalogue mismatch and unsupported unresolved provider work.
+
+Production startup, commands, billing, inventory and Coffers still use the existing economy. No new commands, configuration keys or migration are enabled. Verification passed 170/170 isolated journal cases, including 15 new runtime cases and two actual runtime restarts, plus 14 targeted active-mod economy/authorization compatibility cases. Builds are clean. This is not the full active-mod gameplay suite or a runtime load benchmark. Inventory/domain recovery, wider gameplay adapters and the coordinated cutover remain. See [the runtime/adapter review](ECONOMY_JOURNAL_RUNTIME_2026-11-22.md) for scope and verification; earlier milestone reports below describe their historical results.
+
+## Economy journal archives and native-page retirement, 2026-11-22
+
+The inactive replacement can export settled checkpointed event detail to flushed, immutable, read-back-verified JSON batches after the default 30 real days. Native history indexes carry exact archive locations; balances, operational summaries, request fingerprints and refund budgets remain in world-save data. Separate bounded cleanup traces both current/previous roots, verifies replacement copies and removes only unreachable private native pages at the save boundary. It preserves foreign data and supports interrupted/faulted cleanup without treating audit-file loss as authorization to charge again.
+
+This does not activate the replacement or change existing `/ledger archive` commands/configuration. Actual authorization/provider policies, lifecycle/scheduling and gameplay adapters remain required. See [the archive/retirement implementation review](ECONOMY_JOURNAL_ARCHIVING_2026-11-22.md). Earlier coordinator/prototype reports below describe their respective historical milestones.
+
+Verification passed 155/155 isolated journal cases, including 25 archive cases and two actual archive restarts; all builds are clean. A 1,000-transfer synthetic native profile reduced private mod-data from 4,092,716 to 1,522,302 bytes (62.8%) while retaining full detail externally and leaving operational state unchanged. Grouped proof checks remove repeated batch validation, and ordinal dictionary serialization fixes locale-sensitive commit hashes. This is not full sustained gameplay or a matched whole-world save benchmark; large-scale maintenance remains to be measured before activation.
+
+## Economy journal state coordinator and incremental writer, 2026-11-22
+
+The second replacement phase implements checked immutable state reduction, scoped reads, idempotent request handling, actual typed-event replay, exact reservations, linked refunds and incremental checkpoint publication. A single-owner native buffer publishes only at the standard world-save callback; uncertain publication blocks spending and preserves recovery evidence. Immutable history indexes keep old audit detail separate from operational reads. Production startup, commands, billing and Coffers still use the existing economy; no migration or gameplay cutover is enabled.
+
+Verification passed 130/130 isolated journal cases, including 30 coordinator cases and two actual coordinator restarts. All builds are clean; the existing active-mod test project compiled but its gameplay suite was not repeated. The 35,690-record synthetic coordinator fixture measured a final payment median of 2.624 ms and maximum of 18.535 ms; an earlier combined run's 940.653 ms outlier remains recorded. This is not full gameplay or sustained-load evidence.
+
+The mandatory caller/currency/provider policy boundary has no permissive production implementation. Archive export/compaction, safe native-page retirement, host scheduling and real gameplay/recovery adapters remain prerequisites for activation. See [the implementation review and verification](ECONOMY_JOURNAL_COORDINATOR_2026-11-22.md). The earlier record-contract/prototype measurements below remain historical phase results.
+
+## Economy journal record model and persistence contract, 2026-11-22
+
+The first production replacement phase adds immutable event/request/state contracts and strict world/version-bound checkpoint/journal serialization under `Economy/Journal`. It represents reservations, held delivery, linked refund budgets, catalogue definitions, expected versions, actual funding sources and zero-currency actions. Startup, commands and gameplay services still use the existing economy; the new format is not active and no data is migrated.
+
+Verification has 100 distinct passing cases: the 97-case combined run plus the final 58-case contract run after three new safeguards/cases. The latter includes 54 fast cases, three native stages with two real restarts and one shape profile. The 42 earlier prototype cases retain passing coverage. Builds are clean; the existing test project compiles, but the 725-case production regression was not repeated. The 35,690-record checkpoint shape is 34.17 MiB; its synchronous preparation/load is not the future live writer or a payment benchmark. The coordinator, incremental publication, real provider authorization/recovery, archive/retirement and gameplay adapters remain. See [the review](ECONOMY_JOURNAL_CONTRACTS_2026-11-22.md).
+
+## Journal/checkpoint architecture prototype, 2026-11-22
+
+An isolated test project now exercises immutable account state, bounded journal publication, incremental checkpoints, retained replay receipts and native world-save buffering. The final run passed 42/42 cases, including two native restarts and profiling at 1,000/10,000/35,690 retained transactions. Final transfer medians were 0.250/0.420/0.514 ms for the simplified one-currency, 64-account fixture. These are not matched production comparisons or a claim about final billing/Coffer latency.
+
+Engine inspection identified an off-thread mod-data enumeration hazard for direct multi-key publication. The prototype buffers logical writes until the normal save callback, leaving its published native image unchanged during background saving. Audit/archive indexing, safe storage retirement, large-account deltas and full transaction/domain recovery remain prerequisites for adoption. The production economy is unchanged; experimental sources are excluded from the mod project. See [the review and limitations](ECONOMY_JOURNAL_PROTOTYPE_2026-11-22.md) and [standalone project](../Prototypes/EconomyJournal/README.md).
+
+## Scoped billing preparation reads, 2026-11-22
+
+Charge preparation now uses immutable term projections instead of copying the whole faction/economy world. Unchanged synchronization takes no economy snapshots or publication; changed charges/cutoff markers use one candidate. Full archive files are outside this operational path. The archive performance policy prioritizes live work and consolidation/creation; slower audit inspection is acceptable maintenance work.
+
+Verification passed 32/32 targeted cases plus baseline/refined preparation workload/restart pairs (2/2 each). Matched initial callbacks decreased from 6.713 to 6.057 seconds live and 7.756 to 6.145 seconds archived. This is an incremental improvement with single-observation limits, not staged assessment or a hard latency cap. Ordinary discovery is 725; the full suite was not repeated. No commands, config keys, save fields or live data changed. See [the review](BILLING_PREPARATION_READS_2026-11-22.md).
+
+## Batched billing trial, 2026-11-22
+
+The shared transaction service now commits bounded billing attempts with separate per-bill evidence and a saved continuation. Membership/parcel collection, held delivery and SoI upkeep share this path. Trial settings are 32 attempts and a 1,000 ms real interval. Temporary scoped spending and sensitive-record restrictions, administrator pause/resume and priority-checked manual payments are implemented. Their final adoption remains conditional on review of the measured delay.
+
+The full sustained workload/restart passed 2/2. Each 355-bill cutoff used 12 batches and finished in 38.115/37.035 seconds with yields, compared with the previous 421.748/393.422-second continuous passes. Longest settlement batches were 2.235/2.381 seconds; initial callbacks remain 6.451/7.591 seconds. Published-cohort restrictions lasted 28.607/26.851 seconds. Ordinary payment medians remained 1.913/1.746 seconds. See [the review and limitations](BILLING_BATCHING_REVIEW_2026-11-22.md), [operational guide](BATCHED_BILLING.md) and [structured measurements](Profiling/2026-11-22-batched-billing.json).
+
+Ordinary verification covers 723 distinct discovered cases with passing latest outcomes and no gaps. The initial four batches passed 721/723; a corrected restart fixture and its dependent stage passed the focused rerun, together with the strengthened after-write rollback scenario. Production DLL hashes match the broad run, rerun and restored build. Both ordinary/profiling builds are clean, and whitespace checks pass. See [the coverage record](Profiling/2026-11-22-billing-regression.json). No live data/configuration or agent-made Git commit is changed.
+
+## Sustained economy stability, 2026-11-21
+
+The two new opt-in sustained/restart stages passed on their first full-size run (about 26 minutes). The largest fixture processed 120 real payments across live and archived phases, 12 Coffer round trips, 12 saves and two full 355-bill monthly cutoffs, then restored funds, issuance, all 24 Coffers and exactly-once replay across three currencies after a real restart. Payment medians were 1.966 s live / 1.713 s archived, with no upward window-median drift; managed heap settled without runaway retained growth during this bounded run.
+
+The material open finding is **monthly native server-queue pauses of about 7 minutes 2 seconds live / 6 minutes 33 seconds archived**. Correctness passed, but the user's acceptance of individual payment latency does not imply acceptance of these aggregate pauses. Billing work scheduling/publication batching needs discussion before closing this performance phase. See [the report](ECONOMY_SUSTAINED_STABILITY_2026-11-21.md) and [structured results](Profiling/2026-11-21-sustained-economy.json).
+
+Batch-settlement semantics are now agreed: separate bill records/outcomes, full-or-unpaid amounts, preserved priority and held funds, no automatic netting, atomic publication/restoration of each batch and durable continuation before the next cutoff. These rules are design decisions only. Processing limits, pacing and interleaved-operation rules remain to be settled before implementation; see the report's decision register.
+
+Fixture-only pilot corrections addressed a wrong block code, the server-ledger destination of upkeep and restored client capacity. The final pilot passed 2/2; the existing payment-stage pilot passed 1/1. Release builds are clean. Ordinary discovery remains 711; there are 39 opt-in cases. No production source, live data/configuration or agent-made commit changed. The earlier full 711-case regression is not repeated in this test-only iteration.
 
 ## Economy save preparation and full regression, 2026-11-21
 

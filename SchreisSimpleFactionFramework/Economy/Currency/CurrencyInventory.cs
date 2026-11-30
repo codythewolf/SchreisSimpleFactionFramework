@@ -100,6 +100,17 @@ public sealed class CurrencyInventoryPlan
         int index = inventory.GetSlotId(slot); if (index < 0 || slot is ItemSlotBackpack) throw new InvalidOperationException("Invalid owned slot.");
         entries.Add(new Entry { Player = player, Inventory = inventory.ClassName, Index = index, Slot = slot, Before = slot.Itemstack?.Clone(), After = slot.Itemstack?.Clone() });
     }
+    internal void Replace(IPlayer player, ItemSlot slot, string? expected, string? replacement)
+    {
+        IncludeSlot(player, slot);
+        var entry = entries.Single(e => ReferenceEquals(e.Slot, slot));
+        if (Encode(entry.Before) != expected) throw new RecoveryRequiredException("The fee outcome cannot be reversed without overwriting a changed inventory slot.");
+        var target = Decode(replacement, world);
+        if (target != null && (target.StackSize > Math.Min(target.Collectible.MaxStackSize, slot.MaxSlotStackSize)
+            || !slot.CanHold(new DummySlot(target))))
+            throw new RecoveryRequiredException("The original fee stack no longer fits its recorded slot.");
+        entry.After = target;
+    }
     public long InsertCapacity(IPlayer player, ItemStack template)
     {
         var source = new DummySlot(template);

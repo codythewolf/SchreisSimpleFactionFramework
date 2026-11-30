@@ -1,0 +1,51 @@
+{
+  "SchemaVersion": 1,
+  "MeasuredUtc": "2026-11-22T08:38:07.9414806+00:00",
+  "Kind": "Matched preparation-only workload",
+  "History": 35690,
+  "KnownPlayers": 64,
+  "Online": 24,
+  "Factions": 43,
+  "Parcels": 326,
+  "SoIs": 103,
+  "Currencies": 3,
+  "Rows": [
+    {
+      "State": "live",
+      "InitialBeforeMs": 6713.2376,
+      "InitialAfterMs": 6056.5148,
+      "InitialReductionPercent": 9.782504942175741,
+      "CutoffBeforeMs": 37314.6152,
+      "CutoffAfterMs": 36096.5342,
+      "BatchMaxBeforeMs": 2483.1417,
+      "BatchMaxAfterMs": 1976.9732,
+      "LockBeforeMs": 28134.1557,
+      "LockAfterMs": 27866.0301,
+      "Attempts": 355,
+      "BatchesBefore": 12,
+      "BatchesAfter": 12
+    },
+    {
+      "State": "archived",
+      "InitialBeforeMs": 7756.4783,
+      "InitialAfterMs": 6145.0363,
+      "InitialReductionPercent": 20.77543361398948,
+      "CutoffBeforeMs": 40293.0074,
+      "CutoffAfterMs": 34787.2939,
+      "BatchMaxBeforeMs": 2347.2157,
+      "BatchMaxAfterMs": 2000.8337,
+      "LockBeforeMs": 28093.1958,
+      "LockAfterMs": 26736.5598,
+      "Attempts": 355,
+      "BatchesBefore": 12,
+      "BatchesAfter": 12
+    }
+  ],
+  "Limits": [
+    "One observation per history state/build; separate native worlds and fixed order, so this is not a statistical bound.",
+    "Full history/topology and two cutoffs, with four regular payments/four Coffer round trips/four saves; not the 120-payment stability run.",
+    "Initial callback includes assessment and first settlement batch.",
+    "Archived state follows live state; report comparisons match each state across builds.",
+    "Native/headless/controlled tick evidence, not client rendering/network latency or filesystem fsync."
+  ]
+}

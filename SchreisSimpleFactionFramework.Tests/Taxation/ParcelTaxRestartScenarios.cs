@@ -99,12 +99,17 @@ public sealed class ParcelTaxRestartScenarios : StabilityScenarioBase, IClassFix
         World.Api.WorldManager.SaveGame.StoreData(ParcelService.DataKey, JsonSerializer.SerializeToUtf8Bytes(data));
         Parcels.Load();
 
+        var billing = World.Api.LoadModConfig<EconomyConfig>(EconomyService.ConfigName);
+        billing.BillingBatchAttempts = 1; billing.BillingBatchIntervalMilliseconds = 0;
+        World.Api.StoreModConfig(billing, EconomyService.ConfigName); Good(Economy.ReloadConfig(Admin));
         Deposit(payer, 2);
         Economy.ProcessTaxCollections(Parcels, day);
         Good(Economy.Freeze(Admin, CreditorLedger, true, "Hold delivery across restart"));
         Deposit(payer, 3);
         Economy.ProcessTaxCollections(Parcels, day + 1);
         CheckSavedState();
+        Assert.Equal(2, Economy.PendingBilling!.Cursor);
+        Good(Economy.BillingControl(Admin, "pause"));
 
         await Disconnect(leader, payer);
         await FlushNativeFiles();
@@ -125,6 +130,9 @@ public sealed class ParcelTaxRestartScenarios : StabilityScenarioBase, IClassFix
     public async Task S02_RestartDeliversAndCollectsExactlyOnce()
     {
         CheckSavedState();
+        Assert.True(Economy.PendingBilling!.Paused);
+        Assert.Equal(2, Economy.PendingBilling.Cursor);
+        Good(Economy.BillingControl(Admin, "resume"));
         Good(Economy.Freeze(Admin, CreditorLedger, false, "Resume held delivery"));
         Assert.Equal(5, Balance("faction", creditorId));
 
@@ -133,6 +141,8 @@ public sealed class ParcelTaxRestartScenarios : StabilityScenarioBase, IClassFix
         Deposit(payer, 5);
         Economy.ProcessTaxCollections(Parcels, day + 2);
         Economy.ProcessTaxCollections(Parcels, day + 3);
+        for (int i = 0; i < 12 && Economy.PendingBilling != null; i++) Economy.ProcessTaxCollections(Parcels, day + 3);
+        Assert.Null(Economy.PendingBilling);
         Good(Economy.Freeze(Admin, CreditorLedger, false, "Repeat delivery trigger"));
 
         var register = Economy.InspectRegister(Admin);

@@ -1,0 +1,569 @@
+{
+  "LocalDate": "2026-11-22",
+  "RecordedUtc": "2026-11-23T04:36:19.7448668+00:00",
+  "Scope": "Inactive native inventory provider; no production payment orchestration or gameplay activation",
+  "Game": "1.22.7",
+  "Api": "1.22.0",
+  "Target": "net10.0",
+  "BroaderJournalRun": {
+    "Evidence": "C:\\Users\\Schrei\\Documents\\Codex\\work\\economy-inventory-2026-11-22\\inventory-full.trx",
+    "SHA256": "636C11245A00B9612EE5952476C85B4C1B891CE60D79B8E4081E20C826C73284",
+    "Total": 192,
+    "Passed": 192,
+    "Failed": 0,
+    "Skipped": 0,
+    "Start": "2026-11-22T21:19:16.9675231-07:00",
+    "Finish": "2026-11-22T21:30:38.6746198-07:00",
+    "Cases": [
+      "EconomyJournalPrototype.CoordinatorTests.RootWriteFailureBeforeOrAfterAcceptanceNeverPublishesOneSidedBalances(accepted: True)",
+      "EconomyJournalPrototype.JournalRuntimeScenarios.CorruptPriorFrameworkEvidenceIsNotTreatedAsAnEmptyWorld",
+      "EconomyJournalPrototype.JournalTests.InvalidOrUnfundableRequestsChangeNoSavedState(kind: \"actor\")",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidRefundEvidenceCannotCreateOrEraseValue(fault: \"unpaid\")",
+      "EconomyJournalPrototype.ProductionContractTests.UnknownOrCorruptFormatsAreRejectedWithoutMigration(fault: \"kind-number\")",
+      "EconomyJournalPrototype.JournalRuntimeScenarios.FreshInitializationAndCatalogueMismatchNeverSilentlyResetData",
+      "EconomyJournalPrototype.CoordinatorTests.AuthorityCurrencyPlannerAndProviderChecksAreMandatoryAndPrecedePublication",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.CorruptOrUnsupportedEvidenceIsRejected(fault: \"unknown-stage\")",
+      "EconomyJournalPrototype.JournalTests.FailedCheckpointStepLeavesPublishedRootUsableAndAbandonsAdvancedEnumerator(accepted: True)",
+      "EconomyJournalPrototype.JournalRetirementNativeScenarios.MissingArchiveAfterPreparationDefersCleanupWithoutBlockingPayments",
+      "EconomyJournalPrototype.ProductionContractTests.UnknownOrCorruptFormatsAreRejectedWithoutMigration(fault: \"unknown-field\")",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.CorruptOrUnsupportedEvidenceIsRejected(fault: \"wrong-input\")",
+      "EconomyJournalPrototype.ProductionContractTests.PreparedCheckpointOwnsReturnedBytesAndMissingPagesFailClosed",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidLifecycleTotalsAreRejected(fault: \"cancel-funded\")",
+      "EconomyJournalPrototype.JournalTests.InvalidOrUnfundableRequestsChangeNoSavedState(kind: \"negative\")",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.CorruptOrUnsupportedEvidenceIsRejected(fault: \"foreign-inventory\")",
+      "EconomyJournalPrototype.NativeJournalFailureScenarios.PaymentsAfterTheSaveCallbackRemainPrivateUntilTheNextNativeSave",
+      "EconomyJournalPrototype.ProductionContractTests.IdentityOnlyChangesCannotBeMisreportedAsCollectedPayments",
+      "EconomyJournalPrototype.JournalRetirementNativeScenarios.FinancialPublicationFailureNeverRunsQueuedRetirement",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidRefundEvidenceCannotCreateOrEraseValue(fault: \"unlinked\")",
+      "EconomyJournalPrototype.ProductionContractRestartScenarios.S03_RestartRetainsIndependentRequestIdentityAndUnresolvedRecovery",
+      "EconomyJournalPrototype.CoordinatorRestartScenarios.S02_RestartReplaysFundingAndCommitsDeliveryAndRefundDuringCheckpoint",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidJournalCommitCannotBeEncoded(fault: \"gap\")",
+      "EconomyJournalPrototype.JournalTests.EveryAcceptedWriteSnapshotDuringRolloverAndCheckpointIsRecoverable",
+      "EconomyJournalPrototype.ProductionContractTests.ExplicitAdjustmentsHaveBalancedSystemLegsAndMandatoryReasons",
+      "EconomyJournalPrototype.CoordinatorNativeFailureScenarios.SaveCallbackFreezesNativeImageWhileLogicalPaymentsContinue",
+      "EconomyJournalPrototype.ProductionContractTests.UnknownOrCorruptFormatsAreRejectedWithoutMigration(fault: \"missing-field\")",
+      "EconomyJournalPrototype.CoordinatorWorkflowTests.AdministrativePostingsCannotConsumeHeldFundsOutsideTheirTransactionAccounting",
+      "EconomyJournalPrototype.ProductionContractTests.RefundsPreserveGrossHistoryAndRemainBackedByTheirLinkedPayment(funded: False, held: True)",
+      "EconomyJournalPrototype.CoordinatorTests.ChargeFailureDoesNotWaiveDebtAndTermChangesStopAfterFunding",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidLifecycleTotalsAreRejected(fault: \"held-negative\")",
+      "EconomyJournalPrototype.JournalArchiveRestartScenarios.S01_ArchiveAndRetireNativeCopiesWithoutChangingBalances",
+      "EconomyJournalPrototype.ProductionContractTests.MultiCurrencyAssessmentRequiresAnAtomicFullFundingState",
+      "EconomyJournalPrototype.JournalArchiveTests.InterleavedRetirementProofsReadEachBatchOnceWithoutAnUnboundedCache",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.CorruptOrUnsupportedEvidenceIsRejected(fault: \"missing-stage\")",
+      "EconomyJournalPrototype.ProductionContractTests.RefundsPreserveGrossHistoryAndRemainBackedByTheirLinkedPayment(funded: False, held: False)",
+      "EconomyJournalPrototype.JournalTests.UncertainRestorationBlocksWriterAndReopenDoesNotRepeatAcceptedPayment",
+      "EconomyJournalPrototype.JournalTests.IncompleteOrCorruptPublishedStateFailsClosed(fault: \"sequence\")",
+      "EconomyJournalPrototype.SaveBufferTests.PaymentsAndCheckpointStepsDoNotMutateNativeKeysDuringBackgroundEnumeration",
+      "EconomyJournalPrototype.ProductionContractTests.UnknownOrCorruptFormatsAreRejectedWithoutMigration(fault: \"duplicate-field\")",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidJournalCommitCannotBeEncoded(fault: \"rejected-change\")",
+      "EconomyJournalPrototype.CoordinatorNativeFailureScenarios.ForeignNativeRootIsPreservedAndBlocksTheStoreInsteadOfBeingOverwritten",
+      "EconomyJournalPrototype.JournalRuntimeScenarios.MaintenanceCoexistsWithWritesAndSynchronousAuditWithoutImplicitCollection",
+      "EconomyJournalPrototype.JournalProfilingScenarios.MeasureNativePublicationAcrossRetainedHistorySizes",
+      "EconomyJournalPrototype.NativeJournalRestartScenarios.S01_SaveCommittedJournalWithAnUnfinishedCheckpoint",
+      "EconomyJournalPrototype.ProductionContractRestartScenarios.S02_RestartReadsTypedEventsAndPublishesTheExplicitProjection",
+      "EconomyJournalPrototype.JournalRuntimeScenarios.FactionRightsAreDirectAndRecoveryBlocksSpendingEvenForItsLeader",
+      "EconomyJournalPrototype.ProductionContractTests.CatalogueChangesWithNoStoredCoinsStillRetainTheirDefinitionsAndReason",
+      "EconomyJournalPrototype.CoordinatorTests.IncrementalCheckpointKeepsConcurrentPaymentsAndCompleteAuditReferences",
+      "EconomyJournalPrototype.CoordinatorTests.RootWriteFailureBeforeOrAfterAcceptanceNeverPublishesOneSidedBalances(accepted: False)",
+      "EconomyJournalPrototype.CoordinatorWorkflowTests.CorruptButChecksummedReplayRejectsInsteadOfInventingAnOpeningBalance",
+      "EconomyJournalPrototype.JournalRetirementNativeScenarios.NewWritesInvalidateRetirementAndCheckpointPagesCannotBeSweptWhileStaged",
+      "EconomyJournalPrototype.JournalTests.InvalidOrUnfundableRequestsChangeNoSavedState(kind: \"zero\")",
+      "EconomyJournalPrototype.JournalArchiveTests.RootFaultAfterArchivePublicationRetainsNativeHistoryAndDoesNotImportOrphans(accepted: False)",
+      "EconomyJournalPrototype.ProductionContractTests.FundingCarriesAccountAndCatalogueVersionsForTheFutureCommitCoordinator",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.PlanCannotSpendAnUnacceptedIntentOrChangeItsAmountOrNonCurrencyItems",
+      "EconomyJournalPrototype.CoordinatorTests.HeldAndRecipientRefundsConsumeOneClaimAndPreserveOriginalGrossAmounts(held: True)",
+      "EconomyJournalPrototype.CoordinatorTests.ReservationPreventsOtherSpendingAndConditionalFundingWaitsForDomainEvidence",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.EvidenceWriteFailuresBeforeAndAfterApplicationBlockFurtherNativeWork",
+      "EconomyJournalPrototype.JournalRuntimeOptionTests.InvalidPacingCannotArmAHost(pages: 0, tick: 100)",
+      "EconomyJournalPrototype.ProductionContractTests.OneTransactionCanHaveMultipleEventsAndIndependentRequestReceipts",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.KnownCancelledPlanRestoresOnlyKnownImagesAndUnknownSlotsNeedReview",
+      "EconomyJournalPrototype.CoordinatorWorkflowTests.InventoryAdaptersSupplyProofButReplayNeverDeductsPhysicalItems",
+      "EconomyJournalPrototype.JournalTests.CheckpointCapturesASequenceWhilePaymentsContinueAndRetainsOldReceipts",
+      "EconomyJournalPrototype.ProductionContractTests.UnknownOrCorruptFormatsAreRejectedWithoutMigration(fault: \"payload\")",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidRefundEvidenceCannotCreateOrEraseValue(fault: \"cycle\")",
+      "EconomyJournalPrototype.CoordinatorTests.FailedCheckpointIsAbandonedWithoutDroppingCommitsAndStaleWritersCannotOverwrite",
+      "EconomyJournalPrototype.CoordinatorTests.FailedCandidatesLeaveEveryPublishedRecordAndBalanceUnchanged",
+      "EconomyJournalPrototype.JournalArchiveProfilingScenarios.MeasureVerifiedArchiveCreationAndBoundedNativeRetirement",
+      "EconomyJournalPrototype.JournalInventoryRestartScenarios.S03_ActualRestartRetainsReceiptAndDoesNotReplayOverLaterInventoryUse",
+      "EconomyJournalPrototype.ProductionContractTests.ReservationsMatchExactGroupsAndCannotOverlapBeyondAvailableQuantity",
+      "EconomyJournalPrototype.JournalArchiveTests.AuditRejectsWrongWorldCorruptionAndDuplicateRows(mutation: \"checksum\")",
+      "EconomyJournalPrototype.ProductionContractTests.ZeroCurrencyDomainActionsRemainRepresentableWithoutInventingPayments",
+      "EconomyJournalPrototype.JournalRuntimeRestartScenarios.S01_SavePaidAndRejectedRequestsWithRealTemplatesAndPolicy",
+      "EconomyJournalPrototype.JournalTests.StaleSecondWriterCannotOverwriteAnotherCommittedMovement",
+      "EconomyJournalPrototype.ProductionContractTests.LedgerReservationCannotBecomeCollectedBeforeDomainCompletion",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.LedgerOnlyHostCannotBypassFinalizedInventoryRecoveryWhenSidecarsAreMissing",
+      "EconomyJournalPrototype.JournalRuntimeScenarios.PublishedArchiveEvidencePreventsUnrecordedFreshInitialization",
+      "EconomyJournalPrototype.JournalTests.InvalidOrUnfundableRequestsChangeNoSavedState(kind: \"currency\")",
+      "EconomyJournalPrototype.JournalArchiveTests.RootFaultAfterArchivePublicationRetainsNativeHistoryAndDoesNotImportOrphans(accepted: True)",
+      "EconomyJournalPrototype.ProductionContractTests.RequestFingerprintUsesCanonicalBusinessInputWithoutRequestIdOrEventTime",
+      "EconomyJournalPrototype.JournalTests.FailedCheckpointStepLeavesPublishedRootUsableAndAbandonsAdvancedEnumerator(accepted: False)",
+      "EconomyJournalPrototype.JournalTests.IncompleteOrCorruptPublishedStateFailsClosed(fault: \"corrupt-page\")",
+      "EconomyJournalPrototype.JournalTests.IncompleteOrCorruptPublishedStateFailsClosed(fault: \"wrong-currency\")",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidLifecycleTotalsAreRejected(fault: \"reserved-funded\")",
+      "EconomyJournalPrototype.JournalArchiveTests.ArchiveFailureLeavesNativeAuthorityUnchanged(phase: \"after\")",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.NativeEvidenceFilesVerifyWritesAndPreserveInterruptedTemporaryFiles",
+      "EconomyJournalPrototype.JournalTests.SegmentCapacityAppliesBackpressureUntilCheckpointCompletes",
+      "EconomyJournalPrototype.ProductionContractTests.ConditionalCancellationRequiresAnEstablishedNotCompletedOutcome(state: 1)",
+      "EconomyJournalPrototype.ProductionContractTests.RefundsPreserveGrossHistoryAndRemainBackedByTheirLinkedPayment(funded: True, held: True)",
+      "EconomyJournalPrototype.CoordinatorRestartScenarios.S01_SaveRealCoordinatorWithHeldFundsAndUnfinishedCheckpoint",
+      "EconomyJournalPrototype.JournalTests.InvalidOrUnfundableRequestsChangeNoSavedState(kind: \"missing\")",
+      "EconomyJournalPrototype.ProductionContractTests.ArchivedPrefixCanRemainWhileANewRefundClaimPinsTheCurrentSummary",
+      "EconomyJournalPrototype.JournalArchiveTests.AuditRejectsWrongWorldCorruptionAndDuplicateRows(mutation: \"world\")",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidLifecycleTotalsAreRejected(fault: \"partial\")",
+      "EconomyJournalPrototype.ProductionContractTests.ConditionalCancellationRequiresAnEstablishedNotCompletedOutcome(state: 0)",
+      "EconomyJournalPrototype.SaveBufferTests.DirectMultiKeyPublicationCanExposeNewRootAfterEnumeratingAnOlderPageSet",
+      "EconomyJournalPrototype.JournalArchiveTests.MultiCurrencyArchiveRoundTripsPreserveExactHashesAcrossLocales(locale: \"tr-TR\")",
+      "EconomyJournalPrototype.ProductionContractTests.CommitTailLoadsAfterCheckpointWithoutAssumingOneEventPerTransaction",
+      "EconomyJournalPrototype.ProductionContractRestartScenarios.S01_SaveProductionCheckpointAndJournalWithUnpublishedLaterPages",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.AcceptedIntentNativeReceiptAndCentralSettlementPreventDuplicateDebit",
+      "EconomyJournalPrototype.JournalRuntimeScenarios.RealCallerAndNativeChangePlannerPayExactlyAndRetainRequestOutcomes",
+      "EconomyJournalPrototype.JournalArchiveRestartScenarios.S03_RestartRetainsGrossRefundAndTwoVerifiedArchiveBatches",
+      "EconomyJournalPrototype.JournalTests.InvalidOrUnfundableRequestsChangeNoSavedState(kind: \"insufficient\")",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.CorruptOrUnsupportedEvidenceIsRejected(fault: \"unknown-field\")",
+      "EconomyJournalPrototype.JournalRetirementNativeScenarios.BoundedCleanupLeavesForeignDataAndCurrentHistoryUntouched",
+      "EconomyJournalPrototype.CoordinatorNativeFailureScenarios.NativeAcceptedWriteFailureRetainsPrivateEvidenceAndStopsFurtherSpending",
+      "EconomyJournalPrototype.JournalArchiveTests.MultiCurrencyArchiveRoundTripsPreserveExactHashesAcrossLocales(locale: \"en-US\")",
+      "EconomyJournalPrototype.JournalRuntimeScenarios.MissingRecoveryProviderBlocksStartupRatherThanIgnoringPreparedWork",
+      "EconomyJournalPrototype.JournalTests.InvalidOrUnfundableRequestsChangeNoSavedState(kind: \"same\")",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidRefundEvidenceCannotCreateOrEraseValue(fault: \"excess\")",
+      "EconomyJournalPrototype.JournalTests.RejectedRootPublicationRestoresExactBytes(accepted: True)",
+      "EconomyJournalPrototype.CoordinatorWorkflowTests.UncommittedProofReferencesAndRewrittenEstablishedEvidenceRejectBeforePublication",
+      "EconomyJournalPrototype.ProductionContractTests.RefundsPreserveGrossHistoryAndRemainBackedByTheirLinkedPayment(funded: True, held: False)",
+      "EconomyJournalPrototype.JournalRuntimeOptionTests.InvalidPacingCannotArmAHost(pages: 64, tick: 0)",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.CorruptOrUnsupportedEvidenceIsRejected(fault: \"checksum\")",
+      "EconomyJournalPrototype.CoordinatorTests.MissingAuditDetailsDoNotRecreateFundsOrDisableCurrentBalanceReads",
+      "EconomyJournalPrototype.CoordinatorWorkflowTests.DistributionConsumesApprovedFundsAndClosureCannotDiscardRemainingMoney",
+      "EconomyJournalPrototype.CoordinatorWorkflowTests.MultiCurrencyConditionalFundingIsAtomicEvenWhenTheSecondAccountIsStale",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidRefundEvidenceCannotCreateOrEraseValue(fault: \"wrong-payee\")",
+      "EconomyJournalPrototype.JournalArchiveTests.FilePublicationIsImmutableAndRejectsPathTraversal",
+      "EconomyJournalPrototype.JournalArchiveTests.ProviderPolicyAndReviewPreventArchivalEvenAfterRetentionExpires",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.ChangedSlotsAreNotSilentlyReplacedAndLedgerHostRefusesProviderEvidence",
+      "EconomyJournalPrototype.ProductionContractTests.MissingOrLegacyWorldDataNeverBecomesFreshMoney",
+      "EconomyJournalPrototype.JournalArchiveTests.AuditRejectsWrongWorldCorruptionAndDuplicateRows(mutation: \"duplicate\")",
+      "EconomyJournalPrototype.ProductionContractTests.LargeAccountsAreCheckpointedAsIndividualCoinRows",
+      "EconomyJournalPrototype.JournalRuntimeScenarios.AdmissionBackpressureStartsCheckpointBeforeAddingAPartialPayment",
+      "EconomyJournalPrototype.JournalTests.IncompleteOrCorruptPublishedStateFailsClosed(fault: \"bad-root\")",
+      "EconomyJournalPrototype.JournalTests.IncompleteOrCorruptPublishedStateFailsClosed(fault: \"missing-receipts\")",
+      "EconomyJournalPrototype.CoordinatorTests.LedgerMetadataEventsAreJournaledAndZeroValueAdminOperationsCannotRepeat",
+      "EconomyJournalPrototype.JournalRuntimeScenarios.PolicyRejectsForgedActorsAndCurrencyPlansAndAllUnimplementedProviders",
+      "EconomyJournalPrototype.NativeJournalRestartScenarios.S03_RestartLoadsCheckpointAndTailAndRejectsAllDuplicatePayments",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidLifecycleTotalsAreRejected(fault: \"delivered-excess\")",
+      "EconomyJournalPrototype.JournalRuntimeRestartScenarios.S02_RestartDoesNotReplayDebitOrAutomaticallyRetryRejectedPayment",
+      "EconomyJournalPrototype.JournalArchiveTests.BoundsSkipOversizedHistoryAndNeverMoveRecoveryTailOutOfNativeStorage",
+      "EconomyJournalPrototype.ProductionContractTests.InventoryEvidenceSurvivesCheckpointingAndMustIdentifyAnExistingRequest",
+      "EconomyJournalPrototype.NativeJournalRestartScenarios.S02_RestartReplaysOnceAndSavesNewCheckpointWithConcurrentPayments",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.UnresolvedOrContradictoryJournalOutcomesNeverOverwriteInventory",
+      "EconomyJournalPrototype.ProductionContractTests.HeldCreditAndDeliveryCannotBorrowAnotherTransactionsEscrow",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.EvenAnAcceptedSlotFingerprintCannotAuthorizeWrongValueOrNonCurrencyChanges",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.MissingReceiptReplaysCommittedDebitOnceButNeverOverwritesUnknownImage",
+      "EconomyJournalPrototype.JournalTests.UnreferencedOrphanAndOldCheckpointPagesAreNotReadOnOpen",
+      "EconomyJournalPrototype.JournalRuntimeRestartScenarios.S03_RestartRetainsFailedAttemptAndExactlyOneLaterFunding",
+      "EconomyJournalPrototype.CoordinatorRestartScenarios.S03_RestartKeepsGrossAmountsRefundsHistoryAndDuplicateProtection",
+      "EconomyJournalPrototype.CoordinatorWorkflowTests.RefundsWaitForEstablishedOriginalOutcomesAndRejectedProofCannotClearReview",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.CorruptOrUnsupportedEvidenceIsRejected(fault: \"duplicate-slot\")",
+      "EconomyJournalPrototype.ProductionContractTests.UnknownOrCorruptFormatsAreRejectedWithoutMigration(fault: \"schema\")",
+      "EconomyJournalPrototype.CoordinatorTests.RealReducerPostsBothAccountsAndReplaysWithoutPolicyOrExternalCalls",
+      "EconomyJournalPrototype.JournalTests.FailedCheckpointActivationCanRetryWithoutDroppingPaymentsAfterCapture",
+      "EconomyJournalPrototype.JournalTests.IncompleteOrCorruptPublishedStateFailsClosed(fault: \"missing-root\")",
+      "EconomyJournalPrototype.ProductionContractTests.RefundReturnsToActualFundingOwnerWhenLiabilityBelongsToSomeoneElse",
+      "EconomyJournalPrototype.JournalTests.RejectedRootPublicationRestoresExactBytes(accepted: False)",
+      "EconomyJournalPrototype.JournalRuntimeOptionTests.InvalidPacingCannotArmAHost(pages: 1024, tick: 100)",
+      "EconomyJournalPrototype.ProductionContractProfilingTests.ProfileCheckpointContractsAtTheAgreedHistorySizes",
+      "EconomyJournalPrototype.JournalInventoryRestartScenarios.S02_ActualRestartReconcilesSavedPlayerAndWorldEvidenceExactlyOnce",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidJournalCommitCannotBeEncoded(fault: \"coin-mismatch\")",
+      "EconomyJournalPrototype.JournalArchiveRestartScenarios.S02_RestartUsesReceiptsForDuplicateAndRefundWithoutRestoringNativeAuditDetail",
+      "EconomyJournalPrototype.JournalTests.IncompleteOrCorruptPublishedStateFailsClosed(fault: \"wrong-world\")",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidJournalCommitCannotBeEncoded(fault: \"unbalanced\")",
+      "EconomyJournalPrototype.JournalTests.JournalDoesNotAcceptValuePreservingCoinReplacement",
+      "EconomyJournalPrototype.JournalArchiveTests.CompactionPreservesOperationalStateAndReceiptsWithoutRequiringArchiveReadsForPayments",
+      "EconomyJournalPrototype.JournalRetirementNativeScenarios.BeforeAndAfterRemovalFaultsOnlyAffectUnreachablePagesAndCanRetry",
+      "EconomyJournalPrototype.ProductionContractTests.AdapterEvidenceMayBelongToAnEarlierRequestOfTheSameTransaction",
+      "EconomyJournalPrototype.JournalArchiveTests.ChangedRootDuringFilePreparationCannotPublishStaleCompaction",
+      "EconomyJournalPrototype.SaveBufferTests.FailedNativeSaveRestoresPriorRootAndBlocksBuffer(accepted: False)",
+      "EconomyJournalPrototype.CoordinatorTests.HeldAndRecipientRefundsConsumeOneClaimAndPreserveOriginalGrossAmounts(held: False)",
+      "EconomyJournalPrototype.ProductionContractTests.ConditionalCancellationRequiresAnEstablishedNotCompletedOutcome(state: 2)",
+      "EconomyJournalPrototype.JournalTests.LedgerMovementPreservesIdentityAndRejectsConflictingReplay",
+      "EconomyJournalPrototype.JournalInventoryRestartScenarios.S01_SaveSettledFundingWithAnOlderKnownPlayerInventoryImage",
+      "EconomyJournalPrototype.JournalTests.OversizedMovementRejectsBeforePublication",
+      "EconomyJournalPrototype.SaveBufferTests.FailedNativeSaveRestoresPriorRootAndBlocksBuffer(accepted: True)",
+      "EconomyJournalPrototype.ProductionContractTests.RevisedChargesRetainOriginalTermsWithoutDuplicatingOrdinaryTerms",
+      "EconomyJournalPrototype.JournalTests.InvalidOrUnfundableRequestsChangeNoSavedState(kind: \"id\")",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.CorruptOrUnsupportedEvidenceIsRejected(fault: \"oversized\")",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidJournalCommitCannotBeEncoded(fault: \"mixed-request\")",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidLifecycleTotalsAreRejected(fault: \"finalize-held\")",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidJournalCommitCannotBeEncoded(fault: \"mint\")",
+      "EconomyJournalPrototype.CoordinatorProfilingTests.MeasureRealReducerAndIncrementalWriterAcrossRetainedHistorySizes",
+      "EconomyJournalPrototype.JournalTests.MixedGenerationWithNewRootButMissingCheckpointPageNeverFallsBackToEmptyBalances",
+      "EconomyJournalPrototype.ProductionContractTests.UnknownOrCorruptFormatsAreRejectedWithoutMigration(fault: \"world\")",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.HeldDeliveryProducesAReceiptAndReconcilesWithoutDuplicatingOutput",
+      "EconomyJournalPrototype.JournalArchiveTests.ArchiveFailureLeavesNativeAuthorityUnchanged(phase: \"readback\")",
+      "EconomyJournalPrototype.ProductionContractTests.CatalogueEventsRetainVerifiedDefinitionsWithoutRequiringAValueChange",
+      "EconomyJournalPrototype.NativeJournalFailureScenarios.AcceptedNativeRootWriteRestoresAndSurvivesNativeSave",
+      "EconomyJournalPrototype.ProductionContractTests.ConditionalCancellationRequiresAnEstablishedNotCompletedOutcome(state: 3)",
+      "EconomyJournalPrototype.CoordinatorTests.FailedRefundCancellationReleasesBudgetAndHeldDeliveryNeverChargesAgain",
+      "EconomyJournalPrototype.JournalTests.IncompleteOrCorruptPublishedStateFailsClosed(fault: \"missing-page\")",
+      "EconomyJournalPrototype.CoordinatorTests.UncertainRootRestorationBlocksFurtherCommitsAndKnownReplayDoesNotDuplicate",
+      "EconomyJournalPrototype.CoordinatorWorkflowTests.RevaluationAndZeroValueCatalogueEditsAreExplicitAndCannotBeRepeated",
+      "EconomyJournalPrototype.JournalArchiveTests.ArchiveFailureLeavesNativeAuthorityUnchanged(phase: \"before\")",
+      "EconomyJournalPrototype.ProductionContractTests.InvalidRefundEvidenceCannotCreateOrEraseValue(fault: \"counter\")",
+      "EconomyJournalPrototype.NativeJournalFailureScenarios.BufferedNativePublicationFailureRestoresRootAndBlocksFurtherPayments"
+    ]
+  },
+  "FinalInventoryRun": {
+    "Evidence": "C:\\Users\\Schrei\\Documents\\Codex\\work\\economy-inventory-2026-11-22\\inventory-proof-final.trx",
+    "SHA256": "8A2C847B83574CC070ACD0FD90F20C23A806C2801E8E0643C0F9637BB7104B3A",
+    "Total": 23,
+    "Passed": 23,
+    "Failed": 0,
+    "Skipped": 0,
+    "Start": "2026-11-22T21:31:03.2378652-07:00",
+    "Finish": "2026-11-22T21:34:06.1565282-07:00",
+    "Cases": [
+      "EconomyJournalPrototype.JournalInventoryCodecTests.CorruptOrUnsupportedEvidenceIsRejected(fault: \"unknown-stage\")",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.MissingReceiptReplaysCommittedDebitOnceButNeverOverwritesUnknownImage",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.KnownCancelledPlanRestoresOnlyKnownImagesAndUnknownSlotsNeedReview",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.AcceptedIntentNativeReceiptAndCentralSettlementPreventDuplicateDebit",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.CorruptOrUnsupportedEvidenceIsRejected(fault: \"duplicate-slot\")",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.RestorationEvidenceRequiresAPlayerReceiptOrSettledJournalDecision",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.CorruptOrUnsupportedEvidenceIsRejected(fault: \"unknown-field\")",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.ChangedSlotsAreNotSilentlyReplacedAndLedgerHostRefusesProviderEvidence",
+      "EconomyJournalPrototype.JournalInventoryRestartScenarios.S01_SaveSettledFundingWithAnOlderKnownPlayerInventoryImage",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.HeldDeliveryProducesAReceiptAndReconcilesWithoutDuplicatingOutput",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.CorruptOrUnsupportedEvidenceIsRejected(fault: \"wrong-input\")",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.CorruptOrUnsupportedEvidenceIsRejected(fault: \"missing-stage\")",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.UnresolvedOrContradictoryJournalOutcomesNeverOverwriteInventory",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.CorruptOrUnsupportedEvidenceIsRejected(fault: \"oversized\")",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.CorruptOrUnsupportedEvidenceIsRejected(fault: \"checksum\")",
+      "EconomyJournalPrototype.JournalInventoryRestartScenarios.S02_ActualRestartReconcilesSavedPlayerAndWorldEvidenceExactlyOnce",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.EvenAnAcceptedSlotFingerprintCannotAuthorizeWrongValueOrNonCurrencyChanges",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.NativeEvidenceFilesVerifyWritesAndPreserveInterruptedTemporaryFiles",
+      "EconomyJournalPrototype.JournalInventoryRestartScenarios.S03_ActualRestartRetainsReceiptAndDoesNotReplayOverLaterInventoryUse",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.PlanCannotSpendAnUnacceptedIntentOrChangeItsAmountOrNonCurrencyItems",
+      "EconomyJournalPrototype.JournalInventoryCodecTests.CorruptOrUnsupportedEvidenceIsRejected(fault: \"foreign-inventory\")",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.LedgerOnlyHostCannotBypassFinalizedInventoryRecoveryWhenSidecarsAreMissing",
+      "EconomyJournalPrototype.JournalInventoryProviderScenarios.EvidenceWriteFailuresBeforeAndAfterApplicationBlockFurtherNativeWork"
+    ]
+  },
+  "UniquePassingJournalCases": 193,
+  "NewInventoryCases": 23,
+  "InventoryNativeCases": 14,
+  "InventoryCodecAndFileCases": 9,
+  "InventoryActualRestarts": 2,
+  "SourceChangesAfterBroaderRun": [
+    "Economy/Journal/JournalInventoryProvider.cs",
+    "Prototypes/EconomyJournal/JournalInventoryProviderScenarios.cs"
+  ],
+  "FinalChange": "Require matching native or journal evidence for restored outcomes, and test the missing-restoration-receipt case",
+  "BroaderRunBinaries": [
+    {
+      "Path": "C:\\Users\\Schrei\\source\\repos\\SchreisSimpleFactionFramework\\SchreisSimpleFactionFramework\\Prototypes\\EconomyJournal\\bin\\Release\\net10.0\\SchreisSimpleFactionFramework.dll",
+      "Hash": "A3F1E1F0B7D7D1DEBE952D4929EB650B5D6B81C1F8298A334CC88B3583547C4B"
+    },
+    {
+      "Path": "C:\\Users\\Schrei\\source\\repos\\SchreisSimpleFactionFramework\\SchreisSimpleFactionFramework\\Prototypes\\EconomyJournal\\bin\\Release\\net10.0\\EconomyJournal.Prototype.Tests.dll",
+      "Hash": "A2AD57C77D9AF0AAFFEA9C460829B6C3CBE119027C7F8726A8DD20AE4F67B97D"
+    }
+  ],
+  "BroaderRunSources": [
+    {
+      "Path": "Economy\\Journal\\JournalArchives.cs",
+      "SHA256": "4A184B72EC57B3D1A6AF339B55C4D954CAA712829D60773A5BDB4E21E9FB776A"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalCheckpointValidation.cs",
+      "SHA256": "F746E694626A4505CE421141B07D2FE53D66C2E88C991D2CF878ECCC8F77E952"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalCoordinator.cs",
+      "SHA256": "BFE5CCB85058F69D908813F4FFE7A4392645E679FA9A90AC74BD51D9DB107DCB"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalCurrencyPlanner.cs",
+      "SHA256": "7F4255B813B81EBCD86DF14C98FB53163DF28B0818C955C4AC6B9A526B8C7FFE"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalDictionaryConverter.cs",
+      "SHA256": "845BEF177BC85C853790FE0D936E5130E37B56F1523FFF37E1E2A13016AA2F67"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalInventoryProvider.cs",
+      "SHA256": "3981B86AEACE40AACF7A9F6C3151F122351CDBC72C039CA18A7903256EDB6CA6"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalInventoryRecords.cs",
+      "SHA256": "C74C7B8CA613F8A7F65423F506FF1BFD1B34E85DE55E53D7200835465B18BAA2"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalLedgerAdapter.cs",
+      "SHA256": "9A49F4FC69BCA16BB646057E4D2D0BB30C974BF249F888145695D3A50907F64B"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalLedgerPolicy.cs",
+      "SHA256": "984A9425FFB54492557090A7045624C8727FAD0BCDDB8E1B841852DFAF2F1115"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalPersistence.cs",
+      "SHA256": "200B0F0FCB67ADFB3209C1AC82872DCD7631A8F00A01FE47472CFBF35AC4C001"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalRecords.cs",
+      "SHA256": "B7CA9019F057BB97D2D8AF4B80E7703F1D0975BCD5884D6BD46DBB5568888938"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalReducer.cs",
+      "SHA256": "6DDD51DCC7F8E9F3D113B385D6F9028102A4391ABC0488ECD42931007C55615D"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalRequests.cs",
+      "SHA256": "979531267A0770704FEF3A35C236E59D068C02A398F5B472C1EA5B84ECCDE73B"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalRetirement.cs",
+      "SHA256": "B550F176778C3F8BA20D043E9EF8FBE831B4AAECCBAF73E20EF3CCB25D7D81F6"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalRuntime.cs",
+      "SHA256": "0BCD886845202CE2E72D31E65D9CE55BBC6B4377E1997DE540D6D4124633920E"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalState.cs",
+      "SHA256": "A5085491F1C6328EF9654B7B42B449F6A6DDFCCD6F762BA788DC22176D510694"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalStorage.cs",
+      "SHA256": "0AD24A10D0C9D6309190BC24A0202A86FFDDC7921A5D9BD63C8D0407A09DC83E"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalValidation.cs",
+      "SHA256": "5488197183EA598E46D926502E85E956D743767D2093A3B06759EBC12A424D59"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalWriter.cs",
+      "SHA256": "6BFCC01E6D67E409CB5A568B6946CD93432C3C3CCE95508155DC7039A8338AEE"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\CoordinatorNativeScenarios.cs",
+      "SHA256": "321C8642C26C0BF2996EB700F46C1408475DACCA312DB124B9C9AA3B3F364C98"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\CoordinatorProfilingTests.cs",
+      "SHA256": "5B9F4C29917C64EF57DE6175609FE6C3132BF794F165772F6D2A5CC9223A492B"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\CoordinatorTests.cs",
+      "SHA256": "8E2DB95E475C4AD7A117E544BCA1DB8934B0CA1BE3BEE2F18B1413A3D16A40F7"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\CoordinatorWorkflowTests.cs",
+      "SHA256": "C6BB4F18866FDB8A8B95269DBAAF6AA0736846E33CF310CE164E025AFFC5C515"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\JournalArchiveNativeScenarios.cs",
+      "SHA256": "8CD8EFC4959A38494E7D8EA24B9F0E246F600005948454A568D5B4C21B92F63E"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\JournalArchiveProfilingScenarios.cs",
+      "SHA256": "62344C625A527B1B3E2C27620B512926275BB89ECD58BEFFC97292953E6E0946"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\JournalArchiveTests.cs",
+      "SHA256": "F18F5EAF61D9B8CDE42B690ED8EB5B97498625D205AEA5FE3313F3563EAB6504"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\JournalEngine.cs",
+      "SHA256": "C013927FAF7EB47766F7137BDED11E99EC6AFE68C6E2810F2848C36E74D92676"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\JournalInventoryProviderScenarios.cs",
+      "SHA256": "FC35B0D775C88E22303AAEA4C01839EA150F121D4CCD5545A8B95A7643636052"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\JournalInventoryRestartScenarios.cs",
+      "SHA256": "59AB36466D2B1A8503D24FECAC0EEC48BC761FDCFAC1C7E110F3B236F1E1287C"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\JournalProfilingScenarios.cs",
+      "SHA256": "4C96AFB0673C1D00F495940FD0B8AD34A41302F8E1AB1A9716C137B92A93AEA7"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\JournalRecords.cs",
+      "SHA256": "E2F7DC1C60F208236ED0D33678C3678552C544F995512F07CBAFECF7B61C63C7"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\JournalRuntimeRestartScenarios.cs",
+      "SHA256": "604588B9974EA1449B44FDDB53221160C2C35612406ABE6BEBC2EC5B4BD63ADD"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\JournalRuntimeScenarios.cs",
+      "SHA256": "2AD000D6DBD1DC19F290225712B7634CD36DE777A0A801FD4451936B5252B9B8"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\JournalTests.cs",
+      "SHA256": "DDB8646BE42D885664B056A29F02228403340CF65A9A5AE51317298BA284D2CA"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\NativeJournalScenarios.cs",
+      "SHA256": "708348A57518A18E12CCE554E8285BB4BFB5608B21A4A34009FAC3B85A94312C"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\ProductionContractProfilingTests.cs",
+      "SHA256": "BC35625A12D930D28EF884B148EE15B4E1E795A7D3F213A3A9540DA22C396238"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\ProductionContractRestartScenarios.cs",
+      "SHA256": "523CCAEC5838190502F33F41195795D103B78EF44E7F88B6BB60FAE4E973349F"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\ProductionContractTests.cs",
+      "SHA256": "96C0D2C8FAD8E6C02D9BB8E5710CDE645C2C589619FBD858A070738C7C27A51F"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\SaveBufferTests.cs",
+      "SHA256": "C11D2F93A81FCD25750F6B200A5A70871EA46B381E41F5D4616D7139989E9557"
+    }
+  ],
+  "FinalProductionCopies": [
+    {
+      "Path": "bin\\Release\\Mods\\mod\\SchreisSimpleFactionFramework.dll",
+      "SHA256": "6964552D7A2ADB50E488247810FF96AE0F11A84377054198B9F627E759F42E67"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\bin\\Release\\net10.0\\SchreisSimpleFactionFramework.dll",
+      "SHA256": "6964552D7A2ADB50E488247810FF96AE0F11A84377054198B9F627E759F42E67"
+    },
+    {
+      "Path": "..\\SchreisSimpleFactionFramework.Tests\\bin\\Release\\net10.0\\SchreisSimpleFactionFramework.dll",
+      "SHA256": "6964552D7A2ADB50E488247810FF96AE0F11A84377054198B9F627E759F42E67"
+    }
+  ],
+  "FinalSources": [
+    {
+      "Path": "Economy\\Journal\\JournalArchives.cs",
+      "SHA256": "4A184B72EC57B3D1A6AF339B55C4D954CAA712829D60773A5BDB4E21E9FB776A"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalCheckpointValidation.cs",
+      "SHA256": "F746E694626A4505CE421141B07D2FE53D66C2E88C991D2CF878ECCC8F77E952"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalCoordinator.cs",
+      "SHA256": "BFE5CCB85058F69D908813F4FFE7A4392645E679FA9A90AC74BD51D9DB107DCB"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalCurrencyPlanner.cs",
+      "SHA256": "7F4255B813B81EBCD86DF14C98FB53163DF28B0818C955C4AC6B9A526B8C7FFE"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalDictionaryConverter.cs",
+      "SHA256": "845BEF177BC85C853790FE0D936E5130E37B56F1523FFF37E1E2A13016AA2F67"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalInventoryProvider.cs",
+      "SHA256": "4DBAD44139571A7A5DC499322A1C732EA6141C0BEF7C3E218B32C98135AD9D79"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalInventoryRecords.cs",
+      "SHA256": "C74C7B8CA613F8A7F65423F506FF1BFD1B34E85DE55E53D7200835465B18BAA2"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalLedgerAdapter.cs",
+      "SHA256": "9A49F4FC69BCA16BB646057E4D2D0BB30C974BF249F888145695D3A50907F64B"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalLedgerPolicy.cs",
+      "SHA256": "984A9425FFB54492557090A7045624C8727FAD0BCDDB8E1B841852DFAF2F1115"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalPersistence.cs",
+      "SHA256": "200B0F0FCB67ADFB3209C1AC82872DCD7631A8F00A01FE47472CFBF35AC4C001"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalRecords.cs",
+      "SHA256": "B7CA9019F057BB97D2D8AF4B80E7703F1D0975BCD5884D6BD46DBB5568888938"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalReducer.cs",
+      "SHA256": "6DDD51DCC7F8E9F3D113B385D6F9028102A4391ABC0488ECD42931007C55615D"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalRequests.cs",
+      "SHA256": "979531267A0770704FEF3A35C236E59D068C02A398F5B472C1EA5B84ECCDE73B"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalRetirement.cs",
+      "SHA256": "B550F176778C3F8BA20D043E9EF8FBE831B4AAECCBAF73E20EF3CCB25D7D81F6"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalRuntime.cs",
+      "SHA256": "0BCD886845202CE2E72D31E65D9CE55BBC6B4377E1997DE540D6D4124633920E"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalState.cs",
+      "SHA256": "A5085491F1C6328EF9654B7B42B449F6A6DDFCCD6F762BA788DC22176D510694"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalStorage.cs",
+      "SHA256": "0AD24A10D0C9D6309190BC24A0202A86FFDDC7921A5D9BD63C8D0407A09DC83E"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalValidation.cs",
+      "SHA256": "5488197183EA598E46D926502E85E956D743767D2093A3B06759EBC12A424D59"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalWriter.cs",
+      "SHA256": "6BFCC01E6D67E409CB5A568B6946CD93432C3C3CCE95508155DC7039A8338AEE"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\JournalInventoryProviderScenarios.cs",
+      "SHA256": "9298BE205046EDA921935AA1859E7FB957946970591FF71C8C3F12DFD66580CC"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\JournalInventoryRestartScenarios.cs",
+      "SHA256": "59AB36466D2B1A8503D24FECAC0EEC48BC761FDCFAC1C7E110F3B236F1E1287C"
+    }
+  ],
+  "ActiveCompatibility": {
+    "Evidence": "C:\\Users\\Schrei\\Documents\\Codex\\work\\economy-inventory-2026-11-22\\inventory-active-compatibility.trx",
+    "SHA256": "AFD6E85B5A13D0F6E8D3DD4FBF02209B948C212D26B0F2AA73FABC54C430F85D",
+    "Total": 14,
+    "Passed": 14,
+    "Failed": 0,
+    "Skipped": 0,
+    "Start": "2026-11-22T21:35:04.1757213-07:00",
+    "Finish": "2026-11-22T21:35:56.1676448-07:00",
+    "Cases": [
+      "SchreisSimpleFactionFramework.Tests.FactionAuthorizationTests.RecoveryBlocksOrdinaryWritesWithoutRemovingInspectionRights(state: \"membership\")",
+      "SchreisSimpleFactionFramework.Tests.EconomyScenarios.DepositWithdrawPreserveCoinGroupsAndPaymentsNormalizeForOfflineRecipients",
+      "SchreisSimpleFactionFramework.Tests.FactionAuthorizationTests.AliasesExpandExactlyAndReturnIndependentArrays(alias: \"manageRankAssignments\", expected: [Promote, Demote])",
+      "SchreisSimpleFactionFramework.Tests.JournalRuntimeCompatibilityScenarios.ActiveLegacyEconomyRefusesASecondWriterBeforeCreatingJournalData",
+      "SchreisSimpleFactionFramework.Tests.FactionAuthorizationTests.AliasesExpandExactlyAndReturnIndependentArrays(alias: \"manageLedger\", expected: [LedgerView, LedgerDeposit, LedgerWithdraw, LedgerPay, ManageCoffers])",
+      "SchreisSimpleFactionFramework.Tests.FactionAuthorizationTests.AliasesExpandExactlyAndReturnIndependentArrays(alias: \"manageMembers\", expected: [Invite, RevokeInvitations, Kick])",
+      "SchreisSimpleFactionFramework.Tests.FactionAuthorizationTests.RecoveryBlocksOrdinaryWritesWithoutRemovingInspectionRights(state: \"ownership\")",
+      "SchreisSimpleFactionFramework.Tests.EconomyScenarios.FullInventoryRejectsWithdrawalAndDirectRankRightsAreIndependent",
+      "SchreisSimpleFactionFramework.Tests.FactionAuthorizationTests.IndividualPermissionNamesAndTaxShortcutsRemainSupported",
+      "SchreisSimpleFactionFramework.Tests.FactionAuthorizationTests.AliasesExpandExactlyAndReturnIndependentArrays(alias: \"manageFactionDetails\", expected: [RenameFaction, EditDescription, EditCharter, ConfigureInvitationLifetime])",
+      "SchreisSimpleFactionFramework.Tests.FactionAuthorizationTests.AliasesExpandExactlyAndReturnIndependentArrays(alias: \"manageSOI\", expected: [FoundSoI, RelocateSoI, DeleteSoI, DisableSoI, ReactivateSoI])",
+      "SchreisSimpleFactionFramework.Tests.FactionAuthorizationTests.AliasesExpandExactlyAndReturnIndependentArrays(alias: \"manageEstablishment\", expected: [ConfigureEstablishmentPolicy, IssueEstablishmentAuthorization, RevokeEstablishmentAuthorization])",
+      "SchreisSimpleFactionFramework.Tests.FactionAuthorizationTests.RecoveryBlocksOrdinaryWritesWithoutRemovingInspectionRights(state: \"removal\")",
+      "SchreisSimpleFactionFramework.Tests.FactionAuthorizationTests.AliasesExpandExactlyAndReturnIndependentArrays(alias: \"manageTaxes\", expected: [ConfigureParcelTaxes, ViewParcelTaxBills, PayParcelTaxes, ViewParcelTaxReceivables, IssueParcelTaxNotebooks, ···])"
+    ]
+  },
+  "ActiveScope": "One legacy-writer refusal, eleven authorization cases, two existing economy scenarios; not the full active gameplay suite",
+  "Builds": {
+    "ProductionWarnings": 0,
+    "ProductionErrors": 0,
+    "StandaloneWarnings": 0,
+    "StandaloneErrors": 0,
+    "ActiveTestWarnings": 0,
+    "ActiveTestErrors": 0
+  },
+  "Caveats": [
+    "Intent and settlement authorization is synthetic in isolated provider fixtures; native provider/proof validation and coordinator are production code",
+    "Controlled split-save mismatch across two actual server restarts; not a forced-termination or power-loss test",
+    "Provider files explicitly carried between Atlas scratch directories; native world/player state saved by the game",
+    "Broader run precedes the final restored-proof guard; final 23-case run covers the only changed production file",
+    "Initial stale-plan and scratch-directory fixture failures corrected before passing runs",
+    "No connected-client check or sustained inventory-provider benchmark",
+    "No production cutover, migration, new commands or Git commit"
+  ]
+}

@@ -43,7 +43,9 @@ public sealed class InfluenceMaintenanceService : IDisposable
     public InfluenceMaintenanceService(ICoreServerAPI api, FactionService factions, FactionTypeService types, Func<DateTimeOffset>? now = null)
     { this.api = api; this.factions = factions; this.types = types; this.now = now ?? (() => DateTimeOffset.UtcNow); }
 
-    public void Start()
+    public void Start() => Start(registerRunGame: true);
+
+    internal void Start(bool registerRunGame)
     {
         if (started || disposed) return;
         started = true;
@@ -52,7 +54,8 @@ public sealed class InfluenceMaintenanceService : IDisposable
         api.Event.PlayerNowPlaying += Login;
         api.Event.PlayerDisconnect += Disconnect;
         listener = api.Event.RegisterGameTickListener(_ => Check(), 15000);
-        api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, Check);
+        if (registerRunGame) api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, Check);
+        else Check();
     }
 
     private void Queue()

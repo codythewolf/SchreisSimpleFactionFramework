@@ -46,7 +46,7 @@ public sealed partial class ParcelService
     {
         RequireLoaded(); return data.Parcels.Any(p => p.PurchaseOffer?.Cost?.CurrencyId == tag || p.SaleOffer?.Price.CurrencyId == tag)
             || data.CurrencyCredits.Any(c => c.CurrencyTag == tag && c.PayoutState != "paid")
-            || data.Taxes.UsesCurrency(tag, ReadFundedTaxCycles(), ReadDissolvedTaxBills());
+            || data.Taxes.UsesCurrency(tag, ReadSettledTaxCycles(), ReadDissolvedTaxBills());
     }
     internal FactionOperationResult EditPurchaseOffer(string reference, Action<ParcelPurchaseOffer> edit, bool clear = false)
     {

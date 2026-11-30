@@ -119,7 +119,7 @@ public sealed partial class ParcelService
     {
         if (data.Taxes.Cycles.Count == 0) return;
         var ids = parcels.Select(parcel => parcel.Id).ToHashSet(StringComparer.Ordinal);
-        string? debtor = data.Taxes.ParcelWithOutstandingTaxes(ids, ReadFundedTaxCycles(), ReadDissolvedTaxBills());
+        string? debtor = data.Taxes.ParcelWithOutstandingTaxes(ids, ReadSettledTaxCycles(), ReadDissolvedTaxBills());
         if (debtor != null)
             throw new InvalidOperationException($"Parcel '{parcels.Single(p => p.Id == debtor).Name}' has unpaid taxes. All participating parcels must be in good standing.");
 

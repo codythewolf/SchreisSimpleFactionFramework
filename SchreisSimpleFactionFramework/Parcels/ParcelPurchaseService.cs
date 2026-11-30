@@ -12,22 +12,33 @@ public sealed class ParcelPurchaseService
 {
     private sealed record Quote(string PayerUid, string ParcelId, string ParcelSnapshot, string OwnerKind, string OwnerId,
         string OwnerAccessUid, string PolicySnapshot, string CatalogueSnapshot, string TaxStamp, DateTimeOffset Expires, string? Source);
-    internal ParcelPaymentService Payments { get; }
+    private readonly ParcelPaymentService? payments;
+    internal ParcelPaymentService Payments => payments ?? throw new InvalidOperationException("Legacy parcel payments are unavailable.");
     private readonly ICoreServerAPI api;
     private readonly ParcelService parcels;
-    private readonly FactionService factions;
-    private readonly CurrencyService currency;
+    private readonly System.Func<string, FactionRecord?> findFaction;
+    private readonly CurrencyService? legacyCurrency;
+    private CurrencyService LegacyCurrency => legacyCurrency ?? throw new InvalidOperationException("Legacy parcel payments are unavailable.");
+    private readonly ParcelCurrencyAccess currency;
     private readonly ParcelTransferService transfers;
     private readonly PreviewStore<Quote> quotes = new(q => q.Expires, owner: q => q.PayerUid);
     private readonly Func<DateTimeOffset> now;
     public ParcelPurchaseService(ICoreServerAPI api, ParcelService parcels, FactionService factions, CurrencyService currency, Func<DateTimeOffset>? now = null, ParcelPaymentService? payments = null)
-    { this.api = api; this.parcels = parcels; this.factions = factions; this.currency = currency; transfers = new(parcels); this.now = now ?? (() => DateTimeOffset.UtcNow); Payments = payments ?? new(currency, parcels); }
+        : this(api, parcels, reference => factions.ReadEconomy().FactionSnapshot(reference), ParcelCurrencyAccess.From(currency), now)
+    { legacyCurrency = currency; this.payments = payments ?? new(currency, parcels); }
+
+    internal ParcelPurchaseService(ICoreServerAPI api, ParcelService parcels, System.Func<string, FactionRecord?> findFaction,
+        ParcelCurrencyAccess currency, Func<DateTimeOffset>? now = null)
+    {
+        this.api = api; this.parcels = parcels; this.findFaction = findFaction; this.currency = currency;
+        transfers = new(parcels); this.now = now ?? (() => DateTimeOffset.UtcNow);
+    }
     private static long Number(string value) => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long number) && number > 0 && number <= CurrencyMath.MaxValue
         ? number : throw new InvalidOperationException("Use a positive whole-number amount.");
     private void ValidateOfferAssets(ParcelPurchaseOffer offer)
     {
         offer.Validate();
-        if (offer.Cost != null) currency.Resolve(offer.Cost.CurrencyId);
+        if (offer.Cost != null) currency.RequireEnabled(offer.Cost.CurrencyId);
         foreach (var item in offer.Requirements)
             if (api.World.GetItem(new AssetLocation(item.ItemCode)) == null) throw new InvalidOperationException("Unknown requirement item: " + item.ItemCode);
     }
@@ -55,7 +66,7 @@ public sealed class ParcelPurchaseService
                 switch (p.Length > 0 ? p[0] : "")
                 {
                     case "price" when p.Length == 3:
-                        currency.Resolve(p[1]); offer.Cost = new() { CurrencyId = p[1], BaseUnits = Number(p[2]) }; offer.PriceConfigured = true; break;
+                        currency.RequireEnabled(p[1]); offer.Cost = new() { CurrencyId = p[1], BaseUnits = Number(p[2]) }; offer.PriceConfigured = true; break;
                     case "free" when p.Length == 1: offer.Cost = null; offer.PriceConfigured = true; break;
                     case "enable" when p.Length == 2:
                         offer.Enabled = bool.Parse(p[1]); if (offer.Enabled) ValidateOfferAssets(offer); break;
@@ -87,7 +98,7 @@ public sealed class ParcelPurchaseService
             if (id != player.PlayerUID) throw new InvalidOperationException("Personal purchases must be for yourself.");
             return (kind, id, id);
         }
-        var faction = factions.GetFactions().FirstOrDefault(f => f.Id == id || f.Name.Equals(id, StringComparison.OrdinalIgnoreCase))
+        var faction = findFaction(id)
             ?? throw new InvalidOperationException("Unknown faction name or ID.");
         FactionAuthorization.RequireAvailable(faction);
         if (faction.LeaderUid != player.PlayerUID && !caller.HasPrivilege(Privilege.controlserver)) throw new InvalidOperationException("Only the faction Leader or a server administrator can purchase for that faction.");
@@ -96,10 +107,10 @@ public sealed class ParcelPurchaseService
     private (CurrencyInventoryPlan Plan, CurrencySelection? Selection) Prepare(IPlayer player, ParcelRecord parcel, bool ledger = false)
     {
         parcels.EnsurePurchaseReady();
-        if (!currency.IsLoaded) throw new InvalidOperationException("Currency configuration unavailable.");
+        if (!LegacyCurrency.IsLoaded) throw new InvalidOperationException("Currency configuration unavailable.");
         if (parcel.OwnerKind != "unowned" || parcel.IsDraft || parcel.PurchaseOffer?.Enabled != true) throw new InvalidOperationException("This parcel has no enabled unowned-parcel purchase offer.");
         if (parcels.ProtectionStatus(parcel.Id).StartsWith("blocked:", StringComparison.Ordinal)) throw new InvalidOperationException("Native parcel protection requires administrator review.");
-        ValidateOfferAssets(parcel.PurchaseOffer); currency.Journal.EnsureReady(player);
+        ValidateOfferAssets(parcel.PurchaseOffer); LegacyCurrency.Journal.EnsureReady(player);
         var plan = new CurrencyInventoryPlan(api.World); plan.Include(player);
         foreach (var requirement in parcel.PurchaseOffer.Requirements)
         {
@@ -107,7 +118,7 @@ public sealed class ParcelPurchaseService
             if (requirement.Consume) plan.Deduct(player, Matches, requirement.Quantity);
             else plan.Reserve(player, Matches, requirement.Quantity);
         }
-        var selection = ledger || parcel.PurchaseOffer.Cost == null ? null : currency.Prepare(plan, player, parcel.PurchaseOffer.Cost);
+        var selection = ledger || parcel.PurchaseOffer.Cost == null ? null : LegacyCurrency.Prepare(plan, player, parcel.PurchaseOffer.Cost);
         return (plan, selection);
     }
     public FactionOperationResult Buy(Caller caller, string[] p)
@@ -123,7 +134,7 @@ public sealed class ParcelPurchaseService
                 if (!quotes.TryMatch(p[1], p[1], player.PlayerUID, now(), out quote)) throw new InvalidOperationException("Purchase preview belongs to another player.");
                 quotes.Remove(p[1]);
                 var parcel = parcels.Find(quote.ParcelId); var recipient = Recipient(caller, quote.OwnerKind, quote.OwnerId);
-                if (ParcelService.Fingerprint(parcel) != quote.ParcelSnapshot || currency.Fingerprint != quote.CatalogueSnapshot
+                if (ParcelService.Fingerprint(parcel) != quote.ParcelSnapshot || LegacyCurrency.Fingerprint != quote.CatalogueSnapshot
                     || recipient.Access != quote.OwnerAccessUid || parcels.DefaultPolicyFingerprint(recipient.Kind, recipient.Id) != quote.PolicySnapshot)
                     throw new InvalidOperationException("Offer, parcel, currency or recipient changed after preview. Request a new preview.");
                 parcels.RequireTaxTransferDisclosure(parcel.Id, recipient.Kind, recipient.Id, quote.TaxStamp);
@@ -143,7 +154,7 @@ public sealed class ParcelPurchaseService
             quotes.RemoveWhere(q => q.PayerUid == player.PlayerUID);
             string token = PreviewConfirmation.NewToken();
             quotes[token] = new(player.PlayerUID, record.Id, ParcelService.Fingerprint(record), target.Kind, target.Id, target.Access,
-                parcels.DefaultPolicyFingerprint(target.Kind, target.Id), currency.Fingerprint, taxes.Stamp, now().AddSeconds(60), source);
+                parcels.DefaultPolicyFingerprint(target.Kind, target.Id), LegacyCurrency.Fingerprint, taxes.Stamp, now().AddSeconds(60), source);
             string payment = preview.Selection == null ? "" : "\nDeduct currency value: " + currency.FormatAmount(record.PurchaseOffer!.Cost!.CurrencyId, preview.Selection.Paid)
                 + "; return change value: " + currency.FormatAmount(record.PurchaseOffer.Cost.CurrencyId, preview.Selection.Change) + ".";
             var defaultPolicy = parcels.DefaultPolicy(target.Kind, target.Id);

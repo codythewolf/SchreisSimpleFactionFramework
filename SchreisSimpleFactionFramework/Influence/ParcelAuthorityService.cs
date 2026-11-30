@@ -19,14 +19,16 @@ public sealed partial class ParcelAuthorityService : IDisposable
     private string? lastFailure;
     public ParcelAuthorityService(ICoreServerAPI api, FactionService factions, FactionTypeService types, ParcelService parcels, Func<DateTimeOffset>? now = null)
     { this.api = api; this.factions = factions; this.types = types; this.parcels = parcels; this.now = now ?? (() => DateTimeOffset.UtcNow); }
-    public void Start()
+    public void Start() => Start(registerRunGame: true);
+
+    internal void Start(bool registerRunGame)
     {
         if (disposed) throw new ObjectDisposedException(nameof(ParcelAuthorityService));
         if (started) return;
         started = true;
         parcels.Authority = this;
         factions.Changed += Check;
-        api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, Check);
+        if (registerRunGame) api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, Check);
         listener = api.Event.RegisterGameTickListener(_ => Check(), 15000);
     }
     private void Check()

@@ -1,0 +1,89 @@
+{
+  "MeasuredUtc": "2026-11-22T17:32:15.7594881+00:00",
+  "Runtime": ".NET 10.0.14",
+  "Game": "1.22.7.0",
+  "Accounts": 64,
+  "CurrencyTypes": 1,
+  "CoinGroupsPerAccount": 1,
+  "OnlineCoffers": 0,
+  "Scope": "Isolated exact-coin ledger transfer with private save buffer and native save callback; not a production end-to-end benchmark.",
+  "IncludesForcedTermination": false,
+  "IncludesStorageRetirement": false,
+  "Results": [
+    {
+      "History": 1000,
+      "Payments": 120,
+      "PaymentMs": {
+        "Median": 0.2498,
+        "P95": 0.5585,
+        "Max": 1.1581
+      },
+      "AllocationBytes": {
+        "Median": 211040,
+        "Max": 407688
+      },
+      "LogicalStoreBytesWritten": 5627402,
+      "LogicalStoreWrites": 120,
+      "CheckpointSteps": 3,
+      "CheckpointStepMaxMs": 0.6144,
+      "CheckpointBeginMs": 0.5487,
+      "CheckpointServiceMs": 1.9101,
+      "CheckpointElapsedMs": 87.4511,
+      "ReloadMs": 7.7408,
+      "NativeSaveMs": 236.766,
+      "RootBytes": 92163,
+      "RetainedJournal": 0,
+      "RetainedTail": 120
+    },
+    {
+      "History": 10000,
+      "Payments": 120,
+      "PaymentMs": {
+        "Median": 0.4197,
+        "P95": 0.8831,
+        "Max": 1.8703
+      },
+      "AllocationBytes": {
+        "Median": 221096,
+        "Max": 418800
+      },
+      "LogicalStoreBytesWritten": 6004186,
+      "LogicalStoreWrites": 120,
+      "CheckpointSteps": 20,
+      "CheckpointStepMaxMs": 3.3904,
+      "CheckpointBeginMs": 0.0733,
+      "CheckpointServiceMs": 29.974800000000005,
+      "CheckpointElapsedMs": 887.6044,
+      "ReloadMs": 36.8562,
+      "NativeSaveMs": 298.7765,
+      "RootBytes": 95583,
+      "RetainedJournal": 0,
+      "RetainedTail": 120
+    },
+    {
+      "History": 35690,
+      "Payments": 120,
+      "PaymentMs": {
+        "Median": 0.5138,
+        "P95": 0.6974,
+        "Max": 4.7859
+      },
+      "AllocationBytes": {
+        "Median": 246824,
+        "Max": 445304
+      },
+      "LogicalStoreBytesWritten": 7019538,
+      "LogicalStoreWrites": 120,
+      "CheckpointSteps": 70,
+      "CheckpointStepMaxMs": 4.7433,
+      "CheckpointBeginMs": 0.7559,
+      "CheckpointServiceMs": 121.85680000000002,
+      "CheckpointElapsedMs": 3208.0229,
+      "ReloadMs": 64.0503,
+      "NativeSaveMs": 912.9735,
+      "RootBytes": 104302,
+      "RetainedJournal": 0,
+      "RetainedTail": 120
+    }
+  ]
+}

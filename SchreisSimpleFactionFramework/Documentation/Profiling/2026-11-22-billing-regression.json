@@ -1,0 +1,67 @@
+{
+  "Cases": 723,
+  "Missing": 0,
+  "Unexpected": 0,
+  "InitialNonpassing": [
+    "SchreisSimpleFactionFramework.Tests.ParcelTaxRestartScenarios.S01_SaveUnpaidHeldAndCreditedBills",
+    "SchreisSimpleFactionFramework.Tests.ParcelTaxRestartScenarios.S02_RestartDeliversAndCollectsExactlyOnce"
+  ],
+  "LatestNonpassing": [],
+  "InitialBatches": [
+    {
+      "Report": "full-batch-1.trx",
+      "Total": 165,
+      "Passed": 165,
+      "Failed": 0
+    },
+    {
+      "Report": "full-batch-2.trx",
+      "Total": 187,
+      "Passed": 187,
+      "Failed": 0
+    },
+    {
+      "Report": "full-batch-3.trx",
+      "Total": 198,
+      "Passed": 198,
+      "Failed": 0
+    },
+    {
+      "Report": "full-batch-4.trx",
+      "Total": 173,
+      "Passed": 171,
+      "Failed": 2
+    }
+  ],
+  "FocusedRerun": [
+    {
+      "Case": "SchreisSimpleFactionFramework.Tests.InfluenceScenarios.BatchedBillingBoundsAttemptsRetainsCommittedBatchesAndResumesSavedCursor",
+      "Outcome": "Passed"
+    },
+    {
+      "Case": "SchreisSimpleFactionFramework.Tests.ParcelTaxRestartScenarios.S01_SaveUnpaidHeldAndCreditedBills",
+      "Outcome": "Passed"
+    },
+    {
+      "Case": "SchreisSimpleFactionFramework.Tests.ParcelTaxRestartScenarios.S02_RestartDeliversAndCollectsExactlyOnce",
+      "Outcome": "Passed"
+    }
+  ],
+  "ProductionHashes": [
+    {
+      "Algorithm": "SHA256",
+      "Hash": "C6EEB2501CD836A4E5F1E626AF9327B9F7C592581437083D6EDDF963A998D193",
+      "Path": "C:\\Users\\Schrei\\source\\repos\\SchreisSimpleFactionFramework\\SchreisSimpleFactionFramework.Tests\\bin\\Release\\net10.0\\SchreisSimpleFactionFramework.dll"
+    },
+    {
+      "Algorithm": "SHA256",
+      "Hash": "4D644F0FD2CAE4377FD15C8F6CDCD66F892A854CAD279C31C2C8A2097EA57403",
+      "Path": "C:\\Users\\Schrei\\source\\repos\\SchreisSimpleFactionFramework\\SchreisSimpleFactionFramework.Tests\\bin\\Release\\net10.0\\SchreisSimpleFactionFramework.Tests.dll"
+    }
+  ],
+  "Notes": [
+    "Restart fixture removed an extra advancement after deposits stopped rewinding unattempted groups.",
+    "The 35-bill scenario additionally verifies rollback after native save accepted a candidate.",
+    "Latest outcomes replace earlier fixture failures; repeated cases are not counted twice."
+  ]
+}

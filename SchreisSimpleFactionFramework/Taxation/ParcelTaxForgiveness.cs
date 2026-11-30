@@ -63,7 +63,7 @@ internal sealed partial class ParcelTaxCreditorLog
     private sealed record ForgivenessPreview(string Token, ParcelTaxCollectionBill Bill, string Reason, DateTimeOffset Expires);
     private readonly PreviewStore<ForgivenessPreview> forgivenessPreviews = new(q => q.Expires, q => q.Token);
 
-    internal FactionOperationResult Forgive(Caller caller, string[] args, EconomyService economy)
+    internal FactionOperationResult Forgive(Caller caller, string[] args, EconomyService? economy = null)
     {
         try
         {
@@ -72,22 +72,30 @@ internal sealed partial class ParcelTaxCreditorLog
             forgivenessPreviews.Prune(now);
             if (args is ["confirm", var token])
             {
+                if (journal?.Billing!.RecordedForgiveness(caller, token, out string? recordedBill) is { } recorded)
+                    return FactionOperationResult.Success($"Forgiveness already recorded for bill {recordedBill}. Receipt ID={recorded.Id}.");
                 if (!forgivenessPreviews.TryMatch(actor, token, actor, now, out var preview))
                     throw new InvalidOperationException("Request a fresh forgiveness preview.");
-                forgivenessPreviews.Remove(actor);
+                if (journal == null) forgivenessPreviews.Remove(actor);
                 var bill = ReadTaxForForgiveness(preview.Bill.CycleId);
-                RequireForgivenessPermission(caller, bill.CreditorId);
+                factions.RequireForgivenessPermission(caller, bill.CreditorId);
                 if (bill != preview.Bill) throw new InvalidOperationException("The tax bill's balance or payer changed. Request a fresh preview.");
-                economy.RequireTaxInventoryResolved(bill.CycleId);
-                if (bill.Membership) factions.ForgiveMembershipTaxBill(bill, actor, preview.Reason);
-                else parcels.ForgiveTaxBill(bill, token, actor, preview.Reason);
+                if (journal != null) journal.Billing!.Forgive(caller, token, bill, preview.Reason, now);
+                else
+                {
+                    economy!.RequireTaxInventoryResolved(bill.CycleId);
+                    if (bill.Membership) factions.ForgiveMembershipTaxBill(bill, actor, preview.Reason);
+                    else parcels.ForgiveTaxBill(bill, token, actor, preview.Reason);
+                }
+                if (journal != null) forgivenessPreviews.Remove(actor);
                 return FactionOperationResult.Success($"Forgave {Amount(bill.Currency, bill.Amount)} on bill {bill.CycleId}.");
             }
             if (args is not [var billId, var reason] || !ParcelTaxData.IsId(billId) || !ParcelTaxData.ValidForgivenessReason(reason))
                 throw new InvalidOperationException("Use /faction taxforgive <billId> <reason> or /faction taxforgive confirm <token>. Quote reasons containing spaces.");
             var unpaid = ReadTaxForForgiveness(billId);
-            RequireForgivenessPermission(caller, unpaid.CreditorId);
-            economy.RequireTaxInventoryResolved(unpaid.CycleId);
+            factions.RequireForgivenessPermission(caller, unpaid.CreditorId);
+            if (journal != null) journal.Billing!.RequireForgivable(unpaid.CycleId);
+            else economy!.RequireTaxInventoryResolved(unpaid.CycleId);
             string confirmation = PreviewConfirmation.NewToken();
             forgivenessPreviews[actor] = new(confirmation, unpaid, reason, now.AddSeconds(60));
             string creditor = unpaid.CreditorId == "server" ? "Server treasury" : factions.ParcelOwnerRecord(unpaid.CreditorId)?.Name ?? unpaid.CreditorId;
@@ -105,14 +113,18 @@ internal sealed partial class ParcelTaxCreditorLog
 
     private ParcelTaxCollectionBill ReadTaxForForgiveness(string billId)
     {
-        parcels.TaxScheduler?.Synchronize();
+        if (journal != null) journal.RequireBillingReady("forgiving a bill");
+        else parcels.TaxScheduler?.Synchronize();
         return factions.CurrentMembershipTaxBill(billId, (long)Math.Floor(api.World.Calendar.TotalDays))
             ?? parcels.ReadBillForForgiveness(billId);
     }
+}
 
-    private void RequireForgivenessPermission(Caller caller, string creditor)
+public sealed partial class FactionService
+{
+    internal void RequireForgivenessPermission(Caller caller, string creditor)
     {
-        if (factions.ParcelOwnerRecord(creditor) is { } faction)
+        if (ParcelOwnerRecord(creditor) is { } faction)
         {
             FactionAuthorization.RequirePermission(faction, caller, FactionPermission.ForgiveParcelTaxes);
             return;

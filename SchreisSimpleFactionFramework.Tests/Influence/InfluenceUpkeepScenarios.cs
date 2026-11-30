@@ -169,7 +169,6 @@ public sealed partial class InfluenceScenarios
         Hold(leaderB, "game:gear-rusty", 5);
         Good(economy.Deposit(As(leaderB), "faction:" + b, "coins"));
         economy.ProcessTaxCollections(parcels, today);
-        economy.ProcessInfluenceFinance(parcels, today, true);
         var funded = economy.InspectRegister(Admin).TaxPayments;
         Assert.Equal(new[] { second, first }, funded.Select(payment => payment.CycleId));
         Assert.DoesNotContain(economy.InspectRegister(Admin).TaxRetries, retry => retry.CycleId == first);

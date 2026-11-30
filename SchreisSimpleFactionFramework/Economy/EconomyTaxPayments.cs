@@ -18,7 +18,7 @@ public sealed partial record EconomyTaxPayment(string CycleId, string? PayerLedg
     internal bool Held => DeliveryTransactionId == null && Resolution == null;
 }
 
-internal sealed record ParcelTaxCollectionBill(string CycleId, long IssuanceOrder, string PayerKind, string PayerId,
+public sealed record ParcelTaxCollectionBill(string CycleId, long IssuanceOrder, string PayerKind, string PayerId,
     string CreditorId, string Currency, long Amount, bool Membership = false, bool Upkeep = false);
 
 public sealed partial class EconomyWorldData
@@ -30,6 +30,9 @@ public sealed partial class EconomyWorldData
 
     private void ValidateTaxPayments()
     {
+        Billing?.Validate();
+        if (Billing is { } run && TaxCutoff is { } pending && run.Day != pending.Day)
+            throw new InvalidOperationException("Billing continuation differs from the saved cutoff.");
         ValidateTaxRetries();
         ValidateTaxReceivableResolutions();
         if (TaxPayments == null || LastTaxCollectionDay < 0 || TaxCollectionThroughOrder < 0 || MembershipTaxCollectionThroughOrder < 0
@@ -99,92 +102,6 @@ public sealed partial class EconomyWorldData
 
 public sealed partial class EconomyService
 {
-    internal void ProcessTaxCollections(ParcelService parcels, long day, bool forceFactionTax = false)
-    {
-        Ready();
-        SynchronizeTaxCharges(parcels, day);
-        var initial = Data();
-        bool daily = initial.LastTaxCollectionDay == null || day > initial.LastTaxCollectionDay;
-        long issued = parcels.TaxIssuanceCount;
-        long membershipIssued = factions.MembershipTaxIssuance;
-        if (!daily && !forceFactionTax && issued <= initial.TaxCollectionThroughOrder
-            && membershipIssued <= initial.MembershipTaxCollectionThroughOrder) return;
-        if (initial.TaxReceivableResolutions.Count != 0)
-            parcels.CheckDissolvedTaxEvidence(initial.TaxReceivableResolutions.Values);
-        var bills = factions.PayableMembershipTaxes(day)
-            .Concat(parcels.PayableTaxes(day, initial.TaxPayments.Where(p => p.IsParcelCharge).ToArray())).ToArray();
-        bool held = initial.TaxPayments.Any(p => p.Held);
-        if (bills.Length == 0 && !held && issued <= initial.TaxCollectionThroughOrder
-            && membershipIssued <= initial.MembershipTaxCollectionThroughOrder) return;
-        var attempts = (daily || forceFactionTax) && held ? DeliverHeldTaxPayments() : new();
-        var newGroups = bills.Where(b => b.IssuanceOrder > (b.Membership ? initial.MembershipTaxCollectionThroughOrder : initial.TaxCollectionThroughOrder))
-            .Select(PayerCurrency).ToHashSet();
-        var ordered = bills.OrderByDescending(b => b.Membership).ThenBy(b => b.IssuanceOrder).ToArray();
-        var payerBills = ordered.Where(b => b.PayerKind != "faction").ToArray();
-        var factionBills = ordered.Where(b => b.PayerKind == "faction").ToArray();
-        CollectPass(payerBills, daily, out _);
-        // A faction's payment can fund its creditor's bill in this cutoff. Retry only while a pass settles a bill.
-        while (CollectPass(factionBills, true, out var remaining)) factionBills = remaining;
-
-        bool CollectPass(ParcelTaxCollectionBill[] pass, bool allGroups, out ParcelTaxCollectionBill[] remaining)
-        {
-            var blocked = new HashSet<(string Kind, string Owner, string Currency)>();
-            var retry = new List<ParcelTaxCollectionBill>();
-            bool progressed = false;
-            foreach (var bill in pass)
-            {
-                var group = PayerCurrency(bill);
-                if (blocked.Contains(group) || !allGroups && !newGroups.Contains(group))
-                { retry.Add(bill); continue; }
-                if ((bill.Membership ? factions.CurrentMembershipTaxBill(bill.CycleId, day) : parcels.CurrentTaxCollectionBill(bill.CycleId, day)) != bill)
-                { blocked.Add(group); continue; }
-                if (TryFundTax(bill) is TaxRetryOutcome outcome)
-                {
-                    blocked.Add(group);
-                    retry.Add(bill);
-                    if (!attempts.Contains((bill.CycleId, bill.CreditorId, outcome)))
-                        attempts.Add((bill.CycleId, bill.CreditorId, outcome));
-                }
-                else progressed = true;
-            }
-            remaining = retry.ToArray();
-            return progressed;
-        }
-
-        var next = Data();
-        var funded = next.TaxPayments.Select(p => p.CycleId).ToHashSet();
-        // Only retain collection deferrals that survive the entire payment pass.
-        var heldCycles = next.TaxPayments.Where(p => p.Held).Select(p => p.CycleId).ToHashSet();
-        next.RecordTaxRetries(attempts.Where(a => heldCycles.Contains(a.Cycle) || !funded.Contains(a.Cycle)), day);
-        next.TaxCollectionThroughOrder = Math.Max(issued, next.TaxCollectionThroughOrder);
-        next.MembershipTaxCollectionThroughOrder = Math.Max(membershipIssued, next.MembershipTaxCollectionThroughOrder);
-        if (daily) next.LastTaxCollectionDay = day;
-        Require(Commit(next, "tax-collection-checked", "server", Array.Empty<string>(), $"In-game day {day}, through issuance {issued}."));
-    }
-
-    private static (string Kind, string Owner, string Currency) PayerCurrency(ParcelTaxCollectionBill bill)
-        => (bill.PayerKind, bill.PayerId, bill.Currency);
-
-    private TaxRetryOutcome? TryFundTax(ParcelTaxCollectionBill bill)
-    {
-        var next = Data();
-        if (next.TaxPayments.Any(p => p.CycleId == bill.CycleId)) return null;
-        if (PendingTaxInventory(bill.CycleId)) return TaxRetryOutcome.InventoryRecoveryPending;
-        var payer = next.Ledgers.SingleOrDefault(l => l.OwnerKind == bill.PayerKind && l.OwnerId == bill.PayerId);
-        if (payer == null) return TaxRetryOutcome.PayerLedgerMissing;
-        if ((payer.Currencies.SingleOrDefault(c => c.Tag == bill.Currency)?.Value ?? 0) < bill.Amount)
-            return TaxRetryOutcome.InsufficientFunds;
-        try
-        {
-            Movable(payer);
-            TakeValue(payer, bill.Currency, bill.Amount);
-        }
-        catch (InvalidOperationException) { return TaxRetryOutcome.PayerLedgerUnavailable; }
-
-        Require(FundTax(next, new(bill.CycleId, payer.Id, bill.CreditorId, bill.Currency, bill.Amount) { Membership = bill.Membership, Upkeep = bill.Upkeep }, "server"));
-        return null;
-    }
-
     private bool PendingTaxInventory(string billId)
         => !currency.Journal.IsAvailable || currency.Journal.Transactions.Any(t => t.Kind == "economy" && t.Cost != null
             && t.ReferenceId == billId && t.State is "prepared" or "review");
@@ -194,6 +111,8 @@ public sealed partial class EconomyService
         Ready();
         RequireTaxInventoryResolved(billId);
         if (TaxParcels != null) SynchronizeTaxCharges(TaxParcels, (long)Math.Floor(api.World.Calendar.TotalDays));
+        if (BillingPriorityRun() is { } run && run.Players.Concat(run.Factions).Concat(run.Upkeep).FirstOrDefault(b => b.CycleId == billId) is { } bill)
+            RequireBillingBillPriority(bill);
     }
 
     internal void RequireTaxInventoryResolved(string billId)
@@ -207,6 +126,7 @@ public sealed partial class EconomyService
     {
         RequireTaxPaymentAvailable(bill.CycleId);
         var ledger = Resolve(caller, ledgerId, EconomyRight.Pay);
+        RequireBillingBillPriority(bill, ledger);
         revalidate();
         var next = Data();
         if (next.TaxPayments.Any(p => p.CycleId == bill.CycleId)) throw new InvalidOperationException("This bill is already funded.");
@@ -221,6 +141,7 @@ public sealed partial class EconomyService
     internal FactionOperationResult PayTaxFromInventory(ParcelTaxCollectionBill bill, string playerUid, string transactionId)
     {
         Ready();
+        RequireBillingBillPriority(bill);
         var journal = currency.Journal.Transactions.SingleOrDefault(t => t.Id == transactionId);
         if (journal == null || journal.Kind != "economy" || journal.ActionId != bill.CycleId || journal.State != "prepared"
             || journal.ReferenceId != bill.CycleId || journal.PayerUid != playerUid
@@ -278,40 +199,28 @@ public sealed partial class EconomyService
 
     internal void RetryHeldTaxPayments(string creditorId)
     {
-        var attempts = DeliverHeldTaxPayments(creditorId);
-        if (attempts.Count == 0) return;
-        var next = Data();
-        next.RecordTaxRetries(attempts, (long)Math.Floor(api.World.Calendar.TotalDays));
-        Require(Commit(next, "tax-delivery-checked", "server", Array.Empty<string>(), $"Creditor {creditorId}."));
-    }
-
-    private List<(string Cycle, string Creditor, TaxRetryOutcome Outcome)> DeliverHeldTaxPayments(string? creditorId = null)
-    {
-        var attempts = new List<(string Cycle, string Creditor, TaxRetryOutcome Outcome)>();
-        var pending = Data().TaxPayments.Where(p => p.Held && (creditorId == null || p.CreditorId == creditorId)).ToArray();
-        foreach (var payment in pending)
+        if (TaxParcels == null) return;
+        if (PendingBilling == null && PendingCutoff != null) return; // the cutoff will prepare/deliver its own cohort
+        if (PendingBilling != null)
         {
-            var next = Data();
-            int index = next.TaxPayments.FindIndex(p => p.CycleId == payment.CycleId && p.Held);
-            if (index < 0) continue;
-            try { RequireTaxFundingVerified(payment); }
-            catch (InvalidOperationException)
-            {
-                attempts.Add((payment.CycleId, payment.CreditorId, TaxRetryOutcome.InventoryRecoveryPending));
-                continue;
-            }
-            if (TryCreditTax(next, payment) is not string destination)
-            {
-                attempts.Add((payment.CycleId, payment.CreditorId, TaxRetryOutcome.CreditorLedgerUnavailable));
-                continue;
-            }
-            var delivered = payment with { DestinationLedgerId = destination, DeliveryTransactionId = payment.FundingId };
-            next.TaxPayments[index] = delivered;
-            transactions.DeliverTax(next, payment, destination);
+            var previous = Data(); var next = previous.Copy();
+            next.Billing!.Held = next.TaxPayments.Where(p => p.Held).Select(p => p.CycleId).ToList();
+            TransactionService.RestartBillingPass(next.Billing);
+            Require(transactions.CommitBilling(next, previous));
         }
-        return attempts;
+        else
+        {
+            var previous = Data();
+            var held = previous.TaxPayments.Where(p => p.Held && p.CreditorId == creditorId).Select(p => p.CycleId).ToList();
+            if (held.Count == 0) return;
+            var next = previous.Copy();
+            next.Billing = new() { Day = (long)Math.Floor(api.World.Calendar.TotalDays), EffectiveDay = api.World.Calendar.TotalDays,
+                DeliveryOnly = true, Held = held, FactionIds = creditorId == "server" ? [] : [creditorId] };
+            Require(transactions.CommitBilling(next, previous));
+        }
+        long day = (long)Math.Floor(api.World.Calendar.TotalDays);
+        if (ProcessTaxCollections(TaxParcels, day, forceFactionTax: true)) FinishBilling(TaxParcels, day);
     }
-
     private static string DescribeTaxPayment(EconomyTaxPayment payment)
         => $"Bill {payment.CycleId}, {payment.Amount} {payment.Currency}, creditor {payment.CreditorId}, {(payment.Held ? "held" : "delivered")}.";
 }

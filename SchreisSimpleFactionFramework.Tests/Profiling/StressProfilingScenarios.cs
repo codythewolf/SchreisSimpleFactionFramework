@@ -65,7 +65,7 @@ public sealed partial class StressProfilingScenarios : StabilityScenarioBase
             config.Types[type] = new() { DisplayName=type, MaxMembers=128,
                 Category=type=="association"?FactionCategory.Association:FactionCategory.Residence,
                 AllowedParentTypeIds=type=="middle"?["root"]:type=="leaf"?["middle"]:[],
-                Influence=new() { Reach=192,MaximumOwned=6,Founding=[],Relocation=[],Upkeep=(focus is "paid" or "insufficient" or "held" || focus?.StartsWith("registry-billing-",StringComparison.Ordinal)==true) ? new("single",5,new(1,1)):null } };
+                Influence=new() { Reach=192,MaximumOwned=6,Founding=[],Relocation=[],Upkeep=(focus is "paid" or "insufficient" or "held" or "sustained" || focus?.StartsWith("registry-billing-",StringComparison.Ordinal)==true) ? new("single",5,new(1,1)):null } };
         World.Api.StoreModConfig(config, "factionframework.json"); Mod.FactionTypes!.Load();
         var world = new FactionWorldData { SchemaVersion=9 };
         FactionRecord Node(string type, FactionRecord? parent=null)
@@ -178,7 +178,8 @@ public sealed partial class StressProfilingScenarios : StabilityScenarioBase
             if(focus!=null)
             {
                 Progress("focus-start");
-                if(focus.StartsWith("stages",StringComparison.Ordinal))await PaymentStagesFocus(focus,players);
+                if(focus=="sustained")await SustainedFocus(players);
+                else if(focus.StartsWith("stages",StringComparison.Ordinal))await PaymentStagesFocus(focus,players);
                 else if(focus.StartsWith("registry",StringComparison.Ordinal))await RegistryFocus(focus,players);
                 else if(focus=="history")ExtendedHistoryAndGeometry(players);
                 else if(focus=="currencies")await MixedCurrencies(players);
@@ -408,7 +409,7 @@ public sealed partial class StressProfilingScenarios : StabilityScenarioBase
         if(mode=="held")
         {
             Assert.Contains(registerAfter.TaxPayments,t=>t.Held);
-            MeasureOnce("held-delivery/unfreeze",()=>Good(Eco.Freeze(admin,"faction:"+root.Id,false,"profiling restored creditor")));
+            MeasureOnce("held-delivery/unfreeze",()=>{Good(Eco.Freeze(admin,"faction:"+root.Id,false,"profiling restored creditor"));DrainUnpacedBilling();});
             Assert.DoesNotContain(Eco.Data().TaxPayments,t=>t.Held);
         }
         phases.Add(new{BillingMode=mode,OpenedDay=first,DueDay=due,MembershipCycles=open.MembershipTaxes.Cycles.Count,ParcelCycles=openParcels.Taxes.Cycles.Count,UpkeepCycles=open.Influence.Upkeep.Cycles.Count,
@@ -421,7 +422,7 @@ public sealed partial class StressProfilingScenarios : StabilityScenarioBase
             float speed=(float)(advance*calendar.HoursPerDay*3600/(0.018*calendar.CalendarSpeedMul));calendar.SetTimeSpeedModifier("stress-profiling",speed);
             try{calendar.Start();var timer=Stopwatch.StartNew();while(timer.ElapsedMilliseconds<20)Thread.SpinWait(100);calendar.Tick();Assert.True(calendar.TotalDays>=boundary);}
             finally{calendar.RemoveTimeSpeedModifier("stress-profiling");}
-            Assert.True(Mod.Parcels!.TaxScheduler!.Synchronize());
+            DrainUnpacedBilling();
         }
     }
     private void MeasureOnce(string name,Action action)

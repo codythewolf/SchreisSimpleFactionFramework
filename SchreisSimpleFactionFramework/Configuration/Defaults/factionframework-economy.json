@@ -9,5 +9,7 @@
   "CofferCost": null,
   "HistoryArchiveEnabled": true,
   "HistoryRetentionDays": 30,
-  "HistoryArchiveBatchSize": 256
+  "HistoryArchiveBatchSize": 256,
+  "BillingBatchAttempts": 32,
+  "BillingBatchIntervalMilliseconds": 1000
 }

@@ -1,0 +1,883 @@
+{
+  "SchemaVersion": 1,
+  "Runtime": ".NET 10.0.14",
+  "Server": "1.22.7.0",
+  "Build": "Release",
+  "MeasuredUtc": "2026-11-21T23:02:49.0529511-07:00",
+  "Seconds": 1462.6361495,
+  "Players": 64,
+  "Online": 24,
+  "Factions": 43,
+  "Parcels": 326,
+  "SoIs": 103,
+  "SeededHistory": 35690,
+  "States": [
+    {
+      "State": "live",
+      "Payments": {
+        "Count": 60,
+        "Median": 1966.368,
+        "Min": 1786.9282,
+        "Max": 2427.9646
+      },
+      "FollowingProbeMs": {
+        "Count": 60,
+        "Median": 1973.6679,
+        "Min": 1790.0404,
+        "Max": 2701.2486
+      },
+      "NativeBusyMaxMs": 2885.0,
+      "PaymentAllocationBytes": {
+        "Count": 60,
+        "Median": 683037240,
+        "Min": 682456256,
+        "Max": 702549696
+      },
+      "EarlyWindowMedianMeanMs": 2061.962766666667,
+      "LateWindowMedianMeanMs": 1947.9353333333336,
+      "LateToEarlyRatio": 0.944699567239195,
+      "Windows": [
+        {
+          "State": "live",
+          "Window": 0,
+          "Payments": 10,
+          "MedianMs": 2102.3255,
+          "MaxMs": 2427.9646,
+          "AllocatedMedianBytes": 682530312,
+          "Packets": 12
+        },
+        {
+          "State": "live",
+          "Window": 1,
+          "Payments": 10,
+          "MedianMs": 1940.3832,
+          "MaxMs": 2253.1695,
+          "AllocatedMedianBytes": 682736008,
+          "Packets": 12
+        },
+        {
+          "State": "live",
+          "Window": 2,
+          "Payments": 10,
+          "MedianMs": 2143.1796,
+          "MaxMs": 2306.358,
+          "AllocatedMedianBytes": 682926632,
+          "Packets": 12
+        },
+        {
+          "State": "live",
+          "Window": 3,
+          "Payments": 10,
+          "MedianMs": 1937.0109,
+          "MaxMs": 2193.195,
+          "AllocatedMedianBytes": 683134456,
+          "Packets": 82
+        },
+        {
+          "State": "live",
+          "Window": 4,
+          "Payments": 10,
+          "MedianMs": 1964.3097,
+          "MaxMs": 2253.2942,
+          "AllocatedMedianBytes": 702292512,
+          "Packets": 12
+        },
+        {
+          "State": "live",
+          "Window": 5,
+          "Payments": 10,
+          "MedianMs": 1942.4854,
+          "MaxMs": 2119.8863,
+          "AllocatedMedianBytes": 702492576,
+          "Packets": 12
+        }
+      ],
+      "Billing": {
+        "Workload": "live/monthly-cutoff",
+        "BodyMs": 421747.7298,
+        "DispatchMs": 3.4551,
+        "FollowingProbeMs": 421751.1864,
+        "Thread": 17,
+        "Ticks": {
+          "Passes": 5,
+          "BusyTime": {
+            "MinMs": 2,
+            "MedianMs": 407,
+            "P95Ms": 421912,
+            "MaxMs": 421912,
+            "MeanMs": 84800,
+            "TotalMs": 424000
+          },
+          "WallTime": "00:07:04.0973047",
+          "AllocatedBytes": 152110748992
+        }
+      },
+      "BillingCounts": {
+        "SustainedBilling": "live",
+        "DueDay": 54,
+        "Membership": 165,
+        "Parcel": 87,
+        "Upkeep": 103
+      },
+      "FullGcMemory": [
+        {
+          "Point": "live/start",
+          "FullGc": true,
+          "ManagedBytes": 1295045464,
+          "WorkingSetBytes": 2424565760,
+          "PrivateBytes": 2551218176,
+          "Gen0": 3924,
+          "Gen1": 524,
+          "Gen2": 18,
+          "Counts": {
+            "Revision": 30,
+            "Live": 35717,
+            "Receipts": 0,
+            "Payments": 0,
+            "Bytes": 61074435
+          }
+        },
+        {
+          "Point": "live/window-2",
+          "FullGc": true,
+          "ManagedBytes": 1079745904,
+          "WorkingSetBytes": 2274525184,
+          "PrivateBytes": 2222469120,
+          "Gen0": 7903,
+          "Gen1": 1786,
+          "Gen2": 45,
+          "Counts": {
+            "Revision": 102,
+            "Live": 35753,
+            "Receipts": 0,
+            "Payments": 0,
+            "Bytes": 61138340
+          }
+        },
+        {
+          "Point": "live/window-5",
+          "FullGc": true,
+          "ManagedBytes": 1084555864,
+          "WorkingSetBytes": 2419785728,
+          "PrivateBytes": 2426613760,
+          "Gen0": 32954,
+          "Gen1": 9688,
+          "Gen2": 188,
+          "Counts": {
+            "Revision": 533,
+            "Live": 36145,
+            "Receipts": 0,
+            "Payments": 355,
+            "Bytes": 62151600
+          }
+        }
+      ],
+      "PostGcManagedDeltaBytes": -210489600,
+      "NativeSaves": [
+        {
+          "SustainedSave": "live",
+          "Window": 0,
+          "Milliseconds": 1739.3672,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "live",
+          "Window": 1,
+          "Milliseconds": 1862.6211,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "live",
+          "Window": 2,
+          "Milliseconds": 1800.92,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "live",
+          "Window": 3,
+          "Milliseconds": 2142.4777,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "live",
+          "Window": 4,
+          "Milliseconds": 1750.8744,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "live",
+          "Window": 5,
+          "Milliseconds": 1471.1943,
+          "Scope": "Native save completion, not filesystem fsync"
+        }
+      ],
+      "IdleTicks": [
+        {
+          "SustainedIdleTicks": "live",
+          "Window": 0,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 2,
+              "P95Ms": 8,
+              "MaxMs": 361,
+              "MeanMs": 8.383333333333333,
+              "TotalMs": 503
+            },
+            "WallTime": "00:00:03.0408208",
+            "AllocatedBytes": 187733016
+          }
+        },
+        {
+          "SustainedIdleTicks": "live",
+          "Window": 1,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 2,
+              "P95Ms": 11,
+              "MaxMs": 361,
+              "MeanMs": 8.633333333333333,
+              "TotalMs": 518
+            },
+            "WallTime": "00:00:03.0537088",
+            "AllocatedBytes": 187896528
+          }
+        },
+        {
+          "SustainedIdleTicks": "live",
+          "Window": 2,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 1,
+              "P95Ms": 4,
+              "MaxMs": 371,
+              "MeanMs": 8.033333333333333,
+              "TotalMs": 482
+            },
+            "WallTime": "00:00:03.0665594",
+            "AllocatedBytes": 187873720
+          }
+        },
+        {
+          "SustainedIdleTicks": "live",
+          "Window": 3,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 4,
+              "P95Ms": 10,
+              "MaxMs": 26,
+              "MeanMs": 5.033333333333333,
+              "TotalMs": 302
+            },
+            "WallTime": "00:00:02.8005584",
+            "AllocatedBytes": 15177496
+          }
+        },
+        {
+          "SustainedIdleTicks": "live",
+          "Window": 4,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 4,
+              "P95Ms": 7,
+              "MaxMs": 9,
+              "MeanMs": 3.933333333333333,
+              "TotalMs": 236
+            },
+            "WallTime": "00:00:02.7836340",
+            "AllocatedBytes": 15065944
+          }
+        },
+        {
+          "SustainedIdleTicks": "live",
+          "Window": 5,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 4,
+              "P95Ms": 10,
+              "MaxMs": 16,
+              "MeanMs": 4.55,
+              "TotalMs": 273
+            },
+            "WallTime": "00:00:02.8063364",
+            "AllocatedBytes": 15172304
+          }
+        }
+      ]
+    },
+    {
+      "State": "archived",
+      "Payments": {
+        "Count": 60,
+        "Median": 1713.1803,
+        "Min": 1542.2619,
+        "Max": 2098.6332
+      },
+      "FollowingProbeMs": {
+        "Count": 60,
+        "Median": 1741.1299,
+        "Min": 1546.1469,
+        "Max": 2878.5693
+      },
+      "NativeBusyMaxMs": 3057.0,
+      "PaymentAllocationBytes": {
+        "Count": 60,
+        "Median": 712985056,
+        "Min": 712375400,
+        "Max": 736828480
+      },
+      "EarlyWindowMedianMeanMs": 1864.8052,
+      "LateWindowMedianMeanMs": 1709.0600666666667,
+      "LateToEarlyRatio": 0.916481821622262,
+      "Windows": [
+        {
+          "State": "archived",
+          "Window": 0,
+          "Payments": 10,
+          "MedianMs": 1953.4765,
+          "MaxMs": 2022.6134,
+          "AllocatedMedianBytes": 712472360,
+          "Packets": 12
+        },
+        {
+          "State": "archived",
+          "Window": 1,
+          "Payments": 10,
+          "MedianMs": 1815.327,
+          "MaxMs": 2037.4371,
+          "AllocatedMedianBytes": 712675584,
+          "Packets": 12
+        },
+        {
+          "State": "archived",
+          "Window": 2,
+          "Payments": 10,
+          "MedianMs": 1825.6121,
+          "MaxMs": 1971.2706,
+          "AllocatedMedianBytes": 712879280,
+          "Packets": 12
+        },
+        {
+          "State": "archived",
+          "Window": 3,
+          "Payments": 10,
+          "MedianMs": 1585.9908,
+          "MaxMs": 1904.9301,
+          "AllocatedMedianBytes": 713082496,
+          "Packets": 82
+        },
+        {
+          "State": "archived",
+          "Window": 4,
+          "Payments": 10,
+          "MedianMs": 1735.9694,
+          "MaxMs": 2012.3592,
+          "AllocatedMedianBytes": 736565976,
+          "Packets": 12
+        },
+        {
+          "State": "archived",
+          "Window": 5,
+          "Payments": 10,
+          "MedianMs": 1805.22,
+          "MaxMs": 2098.6332,
+          "AllocatedMedianBytes": 736764600,
+          "Packets": 12
+        }
+      ],
+      "Billing": {
+        "Workload": "archived/monthly-cutoff",
+        "BodyMs": 393421.931,
+        "DispatchMs": 3.0535,
+        "FollowingProbeMs": 393424.9858,
+        "Thread": 17,
+        "Ticks": {
+          "Passes": 5,
+          "BusyTime": {
+            "MinMs": 1,
+            "MedianMs": 479,
+            "P95Ms": 393617,
+            "MaxMs": 393617,
+            "MeanMs": 79200.2,
+            "TotalMs": 396001
+          },
+          "WallTime": "00:06:36.0803173",
+          "AllocatedBytes": 168855776904
+        }
+      },
+      "BillingCounts": {
+        "SustainedBilling": "archived",
+        "DueDay": 63,
+        "Membership": 330,
+        "Parcel": 174,
+        "Upkeep": 206
+      },
+      "FullGcMemory": [
+        {
+          "Point": "archived/start",
+          "FullGc": true,
+          "ManagedBytes": 1126373216,
+          "WorkingSetBytes": 2607079424,
+          "PrivateBytes": 2554699776,
+          "Gen0": 34767,
+          "Gen1": 10349,
+          "Gen2": 199,
+          "Counts": {
+            "Revision": 569,
+            "Live": 491,
+            "Receipts": 35690,
+            "Payments": 355,
+            "Bytes": 38811975
+          }
+        },
+        {
+          "Point": "archived/window-2",
+          "FullGc": true,
+          "ManagedBytes": 1037327600,
+          "WorkingSetBytes": 2053545984,
+          "PrivateBytes": 2035617792,
+          "Gen0": 40491,
+          "Gen1": 12057,
+          "Gen2": 228,
+          "Counts": {
+            "Revision": 641,
+            "Live": 527,
+            "Receipts": 35690,
+            "Payments": 355,
+            "Bytes": 38875865
+          }
+        },
+        {
+          "Point": "archived/window-5",
+          "FullGc": true,
+          "ManagedBytes": 1043461136,
+          "WorkingSetBytes": 2207711232,
+          "PrivateBytes": 2191470592,
+          "Gen0": 72718,
+          "Gen1": 19998,
+          "Gen2": 355,
+          "Counts": {
+            "Revision": 1072,
+            "Live": 919,
+            "Receipts": 35690,
+            "Payments": 710,
+            "Bytes": 39889057
+          }
+        }
+      ],
+      "PostGcManagedDeltaBytes": -82912080,
+      "NativeSaves": [
+        {
+          "SustainedSave": "archived",
+          "Window": 0,
+          "Milliseconds": 1903.2981,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "archived",
+          "Window": 1,
+          "Milliseconds": 1509.5029,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "archived",
+          "Window": 2,
+          "Milliseconds": 1551.9337,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "archived",
+          "Window": 3,
+          "Milliseconds": 1819.39,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "archived",
+          "Window": 4,
+          "Milliseconds": 1676.4755,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "archived",
+          "Window": 5,
+          "Milliseconds": 1787.8178,
+          "Scope": "Native save completion, not filesystem fsync"
+        }
+      ],
+      "IdleTicks": [
+        {
+          "SustainedIdleTicks": "archived",
+          "Window": 0,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 4,
+              "P95Ms": 11,
+              "MaxMs": 21,
+              "MeanMs": 4.55,
+              "TotalMs": 273
+            },
+            "WallTime": "00:00:02.7696049",
+            "AllocatedBytes": 15099720
+          }
+        },
+        {
+          "SustainedIdleTicks": "archived",
+          "Window": 1,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 2,
+              "P95Ms": 8,
+              "MaxMs": 20,
+              "MeanMs": 3.433333333333333,
+              "TotalMs": 206
+            },
+            "WallTime": "00:00:02.7492889",
+            "AllocatedBytes": 15149440
+          }
+        },
+        {
+          "SustainedIdleTicks": "archived",
+          "Window": 2,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 4,
+              "P95Ms": 10,
+              "MaxMs": 12,
+              "MeanMs": 4.3,
+              "TotalMs": 258
+            },
+            "WallTime": "00:00:02.7989535",
+            "AllocatedBytes": 15355904
+          }
+        },
+        {
+          "SustainedIdleTicks": "archived",
+          "Window": 3,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 3,
+              "P95Ms": 8,
+              "MaxMs": 17,
+              "MeanMs": 4.233333333333333,
+              "TotalMs": 254
+            },
+            "WallTime": "00:00:02.7851361",
+            "AllocatedBytes": 15331424
+          }
+        },
+        {
+          "SustainedIdleTicks": "archived",
+          "Window": 4,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 4,
+              "P95Ms": 12,
+              "MaxMs": 29,
+              "MeanMs": 5,
+              "TotalMs": 300
+            },
+            "WallTime": "00:00:02.7898333",
+            "AllocatedBytes": 15262672
+          }
+        },
+        {
+          "SustainedIdleTicks": "archived",
+          "Window": 5,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 5,
+              "P95Ms": 10,
+              "MaxMs": 27,
+              "MeanMs": 5.133333333333334,
+              "TotalMs": 308
+            },
+            "WallTime": "00:00:02.7977321",
+            "AllocatedBytes": 15280144
+          }
+        }
+      ]
+    }
+  ],
+  "Memory": [
+    {
+      "Point": "live/start",
+      "FullGc": true,
+      "ManagedBytes": 1295045464,
+      "WorkingSetBytes": 2424565760,
+      "PrivateBytes": 2551218176,
+      "Gen0": 3924,
+      "Gen1": 524,
+      "Gen2": 18,
+      "Counts": {
+        "Revision": 30,
+        "Live": 35717,
+        "Receipts": 0,
+        "Payments": 0,
+        "Bytes": 61074435
+      }
+    },
+    {
+      "Point": "live/window-0",
+      "FullGc": false,
+      "ManagedBytes": 1486973720,
+      "WorkingSetBytes": 2637574144,
+      "PrivateBytes": 2612699136,
+      "Gen0": 5945,
+      "Gen1": 975,
+      "Gen2": 26,
+      "Counts": {
+        "Revision": 54,
+        "Live": 35729,
+        "Receipts": 0,
+        "Payments": 0,
+        "Bytes": 61095732
+      }
+    },
+    {
+      "Point": "live/window-1",
+      "FullGc": false,
+      "ManagedBytes": 1880062832,
+      "WorkingSetBytes": 2559021056,
+      "PrivateBytes": 2510987264,
+      "Gen0": 6920,
+      "Gen1": 1377,
+      "Gen2": 34,
+      "Counts": {
+        "Revision": 78,
+        "Live": 35741,
+        "Receipts": 0,
+        "Payments": 0,
+        "Bytes": 61117036
+      }
+    },
+    {
+      "Point": "live/window-2",
+      "FullGc": true,
+      "ManagedBytes": 1079745904,
+      "WorkingSetBytes": 2274525184,
+      "PrivateBytes": 2222469120,
+      "Gen0": 7903,
+      "Gen1": 1786,
+      "Gen2": 45,
+      "Counts": {
+        "Revision": 102,
+        "Live": 35753,
+        "Receipts": 0,
+        "Payments": 0,
+        "Bytes": 61138340
+      }
+    },
+    {
+      "Point": "live/window-3",
+      "FullGc": false,
+      "ManagedBytes": 1327154608,
+      "WorkingSetBytes": 2535579648,
+      "PrivateBytes": 2544615424,
+      "Gen0": 30376,
+      "Gen1": 8568,
+      "Gen2": 165,
+      "Counts": {
+        "Revision": 485,
+        "Live": 36121,
+        "Receipts": 0,
+        "Payments": 355,
+        "Bytes": 62109015
+      }
+    },
+    {
+      "Point": "live/window-4",
+      "FullGc": false,
+      "ManagedBytes": 1667551312,
+      "WorkingSetBytes": 2528305152,
+      "PrivateBytes": 2536607744,
+      "Gen0": 31661,
+      "Gen1": 9123,
+      "Gen2": 175,
+      "Counts": {
+        "Revision": 509,
+        "Live": 36133,
+        "Receipts": 0,
+        "Payments": 355,
+        "Bytes": 62130311
+      }
+    },
+    {
+      "Point": "live/window-5",
+      "FullGc": true,
+      "ManagedBytes": 1084555864,
+      "WorkingSetBytes": 2419785728,
+      "PrivateBytes": 2426613760,
+      "Gen0": 32954,
+      "Gen1": 9688,
+      "Gen2": 188,
+      "Counts": {
+        "Revision": 533,
+        "Live": 36145,
+        "Receipts": 0,
+        "Payments": 355,
+        "Bytes": 62151600
+      }
+    },
+    {
+      "Point": "archived/start",
+      "FullGc": true,
+      "ManagedBytes": 1126373216,
+      "WorkingSetBytes": 2607079424,
+      "PrivateBytes": 2554699776,
+      "Gen0": 34767,
+      "Gen1": 10349,
+      "Gen2": 199,
+      "Counts": {
+        "Revision": 569,
+        "Live": 491,
+        "Receipts": 35690,
+        "Payments": 355,
+        "Bytes": 38811975
+      }
+    },
+    {
+      "Point": "archived/window-0",
+      "FullGc": false,
+      "ManagedBytes": 1345438520,
+      "WorkingSetBytes": 2067292160,
+      "PrivateBytes": 2050076672,
+      "Gen0": 36740,
+      "Gen1": 10936,
+      "Gen2": 208,
+      "Counts": {
+        "Revision": 593,
+        "Live": 503,
+        "Receipts": 35690,
+        "Payments": 355,
+        "Bytes": 38833272
+      }
+    },
+    {
+      "Point": "archived/window-1",
+      "FullGc": false,
+      "ManagedBytes": 1827563728,
+      "WorkingSetBytes": 2273452032,
+      "PrivateBytes": 2256764928,
+      "Gen0": 38619,
+      "Gen1": 11498,
+      "Gen2": 217,
+      "Counts": {
+        "Revision": 617,
+        "Live": 515,
+        "Receipts": 35690,
+        "Payments": 355,
+        "Bytes": 38854570
+      }
+    },
+    {
+      "Point": "archived/window-2",
+      "FullGc": true,
+      "ManagedBytes": 1037327600,
+      "WorkingSetBytes": 2053545984,
+      "PrivateBytes": 2035617792,
+      "Gen0": 40491,
+      "Gen1": 12057,
+      "Gen2": 228,
+      "Counts": {
+        "Revision": 641,
+        "Live": 527,
+        "Receipts": 35690,
+        "Payments": 355,
+        "Bytes": 38875865
+      }
+    },
+    {
+      "Point": "archived/window-3",
+      "FullGc": false,
+      "ManagedBytes": 1410207768,
+      "WorkingSetBytes": 2080059392,
+      "PrivateBytes": 2020089856,
+      "Gen0": 68912,
+      "Gen1": 18850,
+      "Gen2": 329,
+      "Counts": {
+        "Revision": 1024,
+        "Live": 895,
+        "Receipts": 35690,
+        "Payments": 710,
+        "Bytes": 39846472
+      }
+    },
+    {
+      "Point": "archived/window-4",
+      "FullGc": false,
+      "ManagedBytes": 1685465704,
+      "WorkingSetBytes": 2202611712,
+      "PrivateBytes": 2185019392,
+      "Gen0": 70810,
+      "Gen1": 19424,
+      "Gen2": 341,
+      "Counts": {
+        "Revision": 1048,
+        "Live": 907,
+        "Receipts": 35690,
+        "Payments": 710,
+        "Bytes": 39867768
+      }
+    },
+    {
+      "Point": "archived/window-5",
+      "FullGc": true,
+      "ManagedBytes": 1043461136,
+      "WorkingSetBytes": 2207711232,
+      "PrivateBytes": 2191470592,
+      "Gen0": 72718,
+      "Gen1": 19998,
+      "Gen2": 355,
+      "Counts": {
+        "Revision": 1072,
+        "Live": 919,
+        "Receipts": 35690,
+        "Payments": 710,
+        "Bytes": 39889057
+      }
+    }
+  ],
+  "Restart": {
+    "Completed": true,
+    "Pilot": false,
+    "WorldId": "135103ae-f632-4c20-8a0e-a058560ad98d",
+    "Revision": 1072,
+    "Replayed": 16,
+    "Coffers": 24,
+    "FundsUnchanged": true,
+    "IssuanceUnchanged": true
+  },
+  "Limits": [
+    "Correctness passed is distinct from latency/queue-pause acceptance. No performance threshold is silently inferred.",
+    "Median is the upper-middle observation for even counts; extrema are observed values, not guaranteed bounds.",
+    "Native work runs on the server task queue; the following probe measures head-of-line delay.",
+    "Atlas controls ticks; no rendered clients, real network latency, continuous live server or overnight leak claim.",
+    "Periodic explicit full GC diagnostics perturb following workload behavior; memory also grows with legitimate new records.",
+    "The archived phase follows the live phase in the same world. It has additional real activity and bills, so it is not an identical-history archival A/B comparison.",
+    "Native save completion does not establish filesystem fsync."
+  ]
+}

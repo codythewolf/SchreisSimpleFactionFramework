@@ -17,7 +17,7 @@ internal static class EconomyCopies
         TaxPayments = List(v.TaxPayments, TaxPayment), LastTaxCollectionDay = v.LastTaxCollectionDay,
         TaxCollectionThroughOrder = v.TaxCollectionThroughOrder, MembershipTaxCollectionThroughOrder = v.MembershipTaxCollectionThroughOrder,
         TaxReceivableResolutions = Map(v.TaxReceivableResolutions, Text, Receivable),
-        TaxRetries = List(v.TaxRetries, Retry), TaxCutoff = Maybe(v.TaxCutoff, Cutoff)
+        TaxRetries = List(v.TaxRetries, Retry), TaxCutoff = Maybe(v.TaxCutoff, Cutoff), Billing = v.Billing?.Copy()
     };
 
     private static EconomyLedger Ledger(EconomyLedger v) => v == null ? null! : new()
@@ -105,7 +105,21 @@ internal static class EconomyCopies
     private static EconomyTaxRetry Retry(EconomyTaxRetry v) => v == null ? null! : new(Text(v.CycleId), Text(v.CreditorId), v.Outcome, v.FirstDay, v.LastDay, v.Attempts);
     private static TaxReceivableResolution Receivable(TaxReceivableResolution v) => v == null ? null! : new(Text(v.CreditorId), Text(v.Actor), v.Disposition, Array(v.Bills, Bill), Finite(v.GameDay));
     private static TaxDissolutionBill Bill(TaxDissolutionBill v) => v == null ? null! : new(Text(v.CycleId), Text(v.ParcelId), v.IssuanceOrder, Text(v.Currency), v.Amount, v.DueDay, Text(v.PayerKind), Text(v.PayerId));
-    private static TaxCutoffProgress Cutoff(TaxCutoffProgress v) => new(v.Day, Finite(v.Through));
+    private static TaxCutoffProgress Cutoff(TaxCutoffProgress v) => new(v.Day, Finite(v.Through), v.Paused);
+
+    internal static BillingProgress Billing(BillingProgress v) => new()
+    {
+        Day = v.Day, EffectiveDay = Finite(v.EffectiveDay), StartedUtc = Text(v.StartedUtc), Paused = v.Paused, DeliveryOnly = v.DeliveryOnly,
+        Phase = v.Phase, Cursor = v.Cursor, Attempts = v.Attempts, PassProgressed = v.PassProgressed,
+        ParcelIssuance = v.ParcelIssuance, MembershipIssuance = v.MembershipIssuance,
+        Held = List(v.Held, Text), Players = List(v.Players, BillingBill), Factions = List(v.Factions, BillingBill), Upkeep = List(v.Upkeep, BillingBill),
+        Scopes = List(v.Scopes, BillingScopeCopy), Blocked = List(v.Blocked, BillingScopeCopy), UpkeepBlocked = List(v.UpkeepBlocked, Text),
+        Retries = List(v.Retries, BillingRetryCopy), ParcelIds = List(v.ParcelIds, Text), FactionIds = List(v.FactionIds, Text)
+    };
+    private static ParcelTaxCollectionBill BillingBill(ParcelTaxCollectionBill v) => v == null ? null! : v with
+    { CycleId = Text(v.CycleId), PayerKind = Text(v.PayerKind), PayerId = Text(v.PayerId), CreditorId = Text(v.CreditorId), Currency = Text(v.Currency) };
+    private static BillingScope BillingScopeCopy(BillingScope v) => v == null ? null! : new(Text(v.Kind), Text(v.Owner), Text(v.Currency));
+    private static BillingRetry BillingRetryCopy(BillingRetry v) => v == null ? null! : new(Text(v.Cycle), Text(v.Creditor), v.Outcome);
 
     private static T? Maybe<T>(T? value, Func<T, T> copy) where T : class => value == null ? null : copy(value);
     private static List<T> List<T>(List<T>? value, Func<T, T> copy)

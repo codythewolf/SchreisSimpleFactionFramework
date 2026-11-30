@@ -73,7 +73,8 @@ public sealed partial class MembershipTaxData
         }
     }
 
-    internal void ApplyFactionChanges(FactionWorldData candidate, double day, string actor, CurrencyJournal? journal)
+    internal void ApplyFactionChanges(FactionWorldData candidate, double day, string actor, CurrencyJournal? journal, Func<string, bool>? journalFunded = null,
+        IReadOnlySet<string>? journalPending = null)
     {
         var factions = candidate.Factions.ToDictionary(f => f.Id);
         foreach (string id in Drafts.Keys.Concat(Active.Keys).Distinct().ToArray())
@@ -93,7 +94,7 @@ public sealed partial class MembershipTaxData
         for (int i = 0; i < Cycles.Count; i++)
         {
             var cycle = Cycles[i];
-            if (cycle.Closure != null || cycle.Clearance != null || paid.Contains(cycle.Id)) continue;
+            if (cycle.Closure != null || cycle.Clearance != null || (journalFunded?.Invoke(cycle.Id) ?? paid.Contains(cycle.Id))) continue;
             bool dissolved = !factions.TryGetValue(cycle.FactionId, out var faction);
             if (!dissolved && FactionRanks.Full(faction!, cycle.PlayerUid)) continue;
             string reason = dissolved ? "Faction dissolved" : "Direct full membership ended";
@@ -102,7 +103,7 @@ public sealed partial class MembershipTaxData
                 Cycles[i] = cycle with { Closure = new(reason, day) };
                 continue;
             }
-            if (journal is { IsAvailable: false } || journal?.Transactions.Any(t => t.Kind == "economy" && t.Cost != null
+            if (journalPending?.Contains(cycle.Id) == true || journal is { IsAvailable: false } || journal?.Transactions.Any(t => t.Kind == "economy" && t.Cost != null
                 && t.ReferenceId == cycle.Id && t.State is "prepared" or "review") == true)
                 throw new RecoveryRequiredException("Resolve the membership bill's inventory payment before changing eligibility.");
             Cycles[i] = cycle with { Clearance = new(reason, day, actor) };
@@ -166,7 +167,7 @@ public sealed partial class FactionService
     {
         var paid = factionData.Economy.TaxPayments.Where(p => p.Membership).Select(p => p.CycleId).ToHashSet();
         return factionData.MembershipTaxes.Cycles.Where(c => c.FactionId == factionId && c.IssuanceOrder != null
-            && c.Clearance == null && !paid.Contains(c.Id)).Select(c => c.Id).ToArray();
+            && c.Clearance == null && !(JournalBillFunded != null ? JournalBillSettled(c.Id) : paid.Contains(c.Id))).Select(c => c.Id).ToArray();
     }
 
     internal bool ProcessMembershipTaxes(double day, int daysPerMonth, float hours, double? prior, bool nativeProgress,
@@ -215,7 +216,7 @@ public sealed partial class FactionService
         var taxes = factionData.MembershipTaxes;
         if (!taxes.Tracking && taxes.Issued == 0) return false;
         foreach (var previous in factionData.Factions.Where(f => !f.RemovalPending && (taxes.Active.ContainsKey(f.Id)
-            || taxes.Cycles.Any(c => c.FactionId == f.Id && c.IssuanceOrder != null && c.Clearance == null))))
+            || taxes.Cycles.Any(c => c.FactionId == f.Id && c.IssuanceOrder != null && c.Clearance == null && JournalBillForgiveness?.Invoke(c.Id) == null))))
         {
             var next = candidate.Factions.SingleOrDefault(f => f.Id == previous.Id);
             if (next == null || next.RemovalPending || !previous.MemberUids.ToHashSet().SetEquals(next.MemberUids)
@@ -240,26 +241,28 @@ public sealed partial class FactionService
         var taxes = factionData.MembershipTaxes;
         return taxes.Active.Values.Any(a => a.Policy.Currency == tag) || taxes.Cycles.Any(c => c.Currency == tag &&
             (MembershipTaxData.Open(c) || c.IssuanceOrder != null && c.Clearance == null
-                && !factionData.Economy.TaxPayments.Any(p => p.CycleId == c.Id)));
+            && !(JournalBillFunded != null ? JournalBillSettled(c.Id) : factionData.Economy.TaxPayments.Any(p => p.CycleId == c.Id))));
     }
 
     internal ParcelTaxCollectionBill[] PayableMembershipTaxes(long day)
     {
         if (!IsLoaded) throw new RecoveryRequiredException("Membership tax register unavailable.");
         var paid = factionData.Economy.TaxPayments.Where(p => p.Membership).Select(p => p.CycleId).ToHashSet();
-        return factionData.MembershipTaxes.Cycles.Where(c => !paid.Contains(c.Id)).Select(c => MembershipBill(c, day))
+        return factionData.MembershipTaxes.Cycles.Where(c => !(JournalBillFunded != null ? JournalBillSettled(c.Id) : paid.Contains(c.Id))).Select(c => MembershipBill(c, day))
             .OfType<ParcelTaxCollectionBill>().ToArray();
     }
 
     internal ParcelTaxCollectionBill? CurrentMembershipTaxBill(string id, long day)
     {
-        if (!IsLoaded || factionData.Economy.TaxPayments.Any(p => p.CycleId == id)) return null;
+        if (!IsLoaded || (JournalBillFunded != null ? JournalBillSettled(id) : factionData.Economy.TaxPayments.Any(p => p.CycleId == id))) return null;
         var cycle = factionData.MembershipTaxes.Cycles.SingleOrDefault(c => c.Id == id);
         return cycle == null ? null : MembershipBill(cycle, day);
     }
 
     internal void ForgiveMembershipTaxBill(ParcelTaxCollectionBill expected, string actor, string reason)
     {
+        if (JournalPendingBills?.Invoke().Contains(expected.CycleId) == true)
+            throw new RecoveryRequiredException("Resolve the membership bill's carried payment before clearing it.");
         EditMembershipTaxes(taxes =>
         {
             double day = api.World.Calendar.TotalDays;

@@ -77,6 +77,7 @@ public sealed class InfluencePaymentEvidence
 {
     [JsonRequired] public List<CurrencyCost> Costs { get; set; } = new();
     [JsonRequired] public string? Ledger { get; set; }
+    public string? JournalOrder { get; set; }
     public static InfluencePaymentEvidence Read(InfluenceOperation operation)
     {
         using var document = JsonDocument.Parse(operation.Details);
@@ -84,7 +85,8 @@ public sealed class InfluencePaymentEvidence
             ?? throw new InvalidOperationException("Missing SoI financial evidence.");
         if (payment.Costs == null || payment.Costs.Count > 64 || payment.Costs.Any(c => c == null || !CurrencyCatalogue.IsId(c.CurrencyId) || c.BaseUnits < 1 || c.BaseUnits > CurrencyMath.MaxValue)
             || payment.Costs.Select(c => c.CurrencyId).Distinct().Count() != payment.Costs.Count
-            || payment.Ledger != null && (!Guid.TryParseExact(payment.Ledger,"N",out _) || payment.Costs.Count == 0))
+            || payment.Ledger != null && (!Guid.TryParseExact(payment.Ledger,"N",out _) || payment.Costs.Count == 0)
+            || payment.JournalOrder != null && (payment.JournalOrder.Length != 64 || !payment.JournalOrder.All(char.IsAsciiHexDigit)))
             throw new InvalidOperationException("Invalid SoI financial evidence.");
         return payment;
     }

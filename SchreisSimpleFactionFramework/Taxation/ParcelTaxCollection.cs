@@ -7,11 +7,12 @@ namespace FactionFramework;
 
 public sealed partial class ParcelTaxData
 {
-    [JsonIgnore] internal IReadOnlySet<string>? FundedCycles { get; set; }
+    [JsonIgnore] internal IReadOnlySet<string>? SettledCycles { get; set; }
 }
 
 public sealed partial class ParcelService
 {
+    internal double CurrentTaxGameDay => api.World.Calendar.TotalDays;
     internal long TaxIssuanceCount => data.Taxes.Obligations.Count;
     internal long TaxRevision => data.Taxes.Revision;
 
@@ -25,15 +26,16 @@ public sealed partial class ParcelService
     internal bool HasScheduledTaxBills()
         => data.Taxes.Obligations.Count != 0 && data.Taxes.Cycles.Any(c => c.ScheduledPolicy != null);
 
-    internal IReadOnlySet<string>? ReadFundedTaxCycles()
-        => data.Taxes.Obligations.Count == 0 ? null : factions?.TaxPaymentsSnapshot().Where(p => p.IsParcelCharge).Select(p => p.CycleId).ToHashSet();
+    internal IReadOnlySet<string>? ReadSettledTaxCycles()
+        => data.Taxes.Obligations.Count == 0 ? null : factions?.JournalBillFunded != null
+            ? data.Taxes.Obligations.Where(b => factions.JournalBillSettled(b.CycleId)).Select(b => b.CycleId).ToHashSet()
+            : factions?.TaxPaymentsSnapshot().Where(p => p.IsParcelCharge).Select(p => p.CycleId).ToHashSet();
 
     internal ParcelTaxCollectionBill[] PayableTaxes(long day, IReadOnlyList<EconomyTaxPayment> payments, bool includePendingCreditors = false)
     {
         RequireTaxCollectionRegister();
         var cycles = data.Taxes.Cycles.ToDictionary(c => c.Id);
         var obligations = data.Taxes.Obligations.ToDictionary(o => o.CycleId);
-        var parcels = data.Parcels.ToDictionary(p => p.Id);
         var resolved = ReadDissolvedTaxBills();
         foreach (var payment in payments)
             if (!obligations.TryGetValue(payment.CycleId, out var obligation) || !cycles.TryGetValue(payment.CycleId, out var cycle)
@@ -41,7 +43,19 @@ public sealed partial class ParcelService
                 || payment.Amount != data.Taxes.OutstandingAmount(obligation, resolved: resolved))
                 throw new RecoveryRequiredException("Economy tax funding disagrees with the parcel register. Review consistent world backups.");
 
-        var funded = payments.Select(p => p.CycleId).ToHashSet();
+        return SelectPayableTaxes(day, payments.Select(p => p.CycleId).ToHashSet(), cycles, resolved, includePendingCreditors);
+    }
+
+    internal ParcelTaxCollectionBill[] PayableJournalTaxes(long day, bool includePendingCreditors = false)
+    {
+        RequireTaxCollectionRegister();
+        return SelectPayableTaxes(day, ReadSettledTaxCycles(), data.Taxes.Cycles.ToDictionary(c => c.Id), ReadDissolvedTaxBills(), includePendingCreditors);
+    }
+
+    private ParcelTaxCollectionBill[] SelectPayableTaxes(long day, IReadOnlySet<string>? funded,
+        IReadOnlyDictionary<string, ParcelTaxCycle> cycles, IReadOnlyDictionary<string, TaxReceivableDisposition>? resolved, bool includePendingCreditors)
+    {
+        var parcels = data.Parcels.ToDictionary(p => p.Id);
         return data.Taxes.Obligations.OrderBy(o => o.IssuanceOrder).Select(o =>
         {
             var cycle = cycles[o.CycleId];
@@ -55,7 +69,27 @@ public sealed partial class ParcelService
         var obligation = data.Taxes.Obligations.SingleOrDefault(o => o.CycleId == cycleId);
         if (obligation == null) return null;
         var cycle = data.Taxes.Cycles.Single(c => c.Id == cycleId);
-        return CollectionBill(obligation, cycle, data.Parcels.SingleOrDefault(p => p.Id == cycle.ParcelId), day, ReadFundedTaxCycles(), ReadDissolvedTaxBills());
+        return CollectionBill(obligation, cycle, data.Parcels.SingleOrDefault(p => p.Id == cycle.ParcelId), day, ReadSettledTaxCycles(), ReadDissolvedTaxBills());
+    }
+
+    internal (ParcelRecord Parcel, ParcelTaxCollectionBill Bill) ReadJournalPaymentTarget(string id, long day)
+    {
+        var bill = CurrentTaxCollectionBill(id, day) ?? throw new InvalidOperationException("This parcel bill is no longer payable.");
+        return (data.Parcels.Single(p => p.Id == data.Taxes.Cycles.Single(c => c.Id == id).ParcelId), bill);
+    }
+
+    private void ProtectJournalPendingTaxPayments(ParcelWorldData candidate)
+    {
+        if (factions?.JournalPendingBills?.Invoke() is not { Count: > 0 } pending || data.Taxes.Obligations.Count == 0) return;
+        foreach (var bill in data.Taxes.Obligations.Where(b => pending.Contains(b.CycleId)))
+        {
+            var current = data.Taxes.Cycles.Single(c => c.Id == bill.CycleId);
+            var before = data.Parcels.Single(p => p.Id == current.ParcelId);
+            var after = candidate.Parcels.SingleOrDefault(p => p.Id == current.ParcelId);
+            if (after == null || after.OwnerKind != before.OwnerKind || after.OwnerId != before.OwnerId
+                || candidate.Taxes.OutstandingAmount(bill) != data.Taxes.OutstandingAmount(bill))
+                throw new RecoveryRequiredException("Resolve the parcel bill's carried payment before changing ownership or the bill.");
+        }
     }
 
     private void RequireTaxCollectionRegister()

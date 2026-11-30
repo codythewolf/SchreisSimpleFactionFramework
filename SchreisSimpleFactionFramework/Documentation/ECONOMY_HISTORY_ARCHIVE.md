@@ -66,6 +66,10 @@ Back up this directory with the matching world and existing `FactionFrameworkCur
 
 ## Performance limits
 
+Performance priorities distinguish operational records from full audit detail. Normal balances, payments, billing and saves should not open full archive files. Their compact retained evidence remains operational data and still contributes to the live-register footprint. Archive inspection and exceptional recovery may take longer; they are maintenance/audit work, rather than ordinary interactive payment paths.
+
+For archival itself, prioritize consolidation/creation throughput, peak allocation, server pauses and reliable publication/recovery. Audit lookup timing is secondary. A slow maintenance lookup should still avoid unnecessarily blocking unrelated server work. Slower archive inspection is not a reason to discard recovery evidence or audit history automatically; no new deletion policy is introduced here.
+
 Full records are smaller after consolidation, but compact receipts and batch indexes still grow with completed transaction count. Unresolved obligations, cycle histories and external inventory recovery journals are not compacted. The 64 MiB economy safeguard remains. Writes still copy/validate the current register, and automatic archival is synchronous. This change reduces historical detail in that path; it does not make storage unlimited or eliminate large-write/billing costs.
 
 Verification and measured results are recorded in [the archival implementation report](ECONOMY_HISTORY_ARCHIVE_2026-11-21.md).

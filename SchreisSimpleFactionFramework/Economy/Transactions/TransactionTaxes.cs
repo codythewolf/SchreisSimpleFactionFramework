@@ -10,11 +10,18 @@ internal sealed partial class TransactionService
         var previous = factions.EconomySnapshot();
         if (next.Revision != previous.Revision)
             return FactionOperationResult.Error("The economy changed. Recheck the bill.");
+        StageTaxFunding(previous, next, payment, actor, description);
+        return SaveTransition(next, previous, billingSettlement: true);
+    }
+
+    internal static void StageTaxFunding(EconomyWorldData previous, EconomyWorldData next, EconomyTaxPayment payment,
+        string actor, string description)
+    {
         var entry = next.Transactions.SingleOrDefault(t => t.Id == payment.FundingId);
         var charge = entry?.ChargeHistory?.LastOrDefault();
         if (entry?.Operation != "tax-charge" || entry.State != TransactionState.Pending || charge == null
             || charge.Amount != payment.Amount || charge.Currency != payment.Currency || charge.CreditorId != payment.CreditorId)
-            return FactionOperationResult.RecoveryRequired("Tax funding does not match an outstanding charge. Recheck the bill.");
+            throw new RecoveryRequiredException("Tax funding does not match an outstanding charge. Recheck the bill.");
         string escrow = TaxEscrow(payment);
         string source = payment.PayerLedgerId == null ? "inventory:" + payment.InventoryPayerUid : "ledger:" + payment.PayerLedgerId;
         entry.Operation = "tax-collected";
@@ -31,14 +38,10 @@ internal sealed partial class TransactionService
             new(source, payment.Currency, -payment.Amount),
             new(payment.Held ? escrow : "ledger:" + payment.DestinationLedgerId, payment.Currency, payment.Amount)
         ];
-        return SaveTransition(next, previous);
     }
 
-    internal void DeliverTax(EconomyWorldData next, EconomyTaxPayment payment, string destination)
+    internal static void StageTaxDelivery(EconomyWorldData previous, EconomyWorldData next, EconomyTaxPayment payment, string destination)
     {
-        var previous = factions.EconomySnapshot();
-        if (next.Revision != previous.Revision)
-            throw new RecoveryRequiredException("Economy changed while the tax credit was being prepared.");
         var entry = TaxFunding(next, payment);
         var credit = new EconomyTransaction();
         CaptureLedgerChanges(previous, next, credit);
@@ -51,7 +54,6 @@ internal sealed partial class TransactionService
         entry.State = TransactionState.Posted;
         entry.Tax = entry.Tax! with { DeliveredUtc = DateTimeOffset.UtcNow.ToString("O") };
         entry.Outcome = "Held funds credited to the creditor.";
-        EconomyService.Require(SaveTransition(next, previous));
     }
 
     internal FactionOperationResult ResolveTax(EconomyWorldData next, EconomyTaxPayment payment, string operation,

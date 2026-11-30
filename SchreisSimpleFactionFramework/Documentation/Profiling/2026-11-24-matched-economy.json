@@ -1,0 +1,1710 @@
+{
+  "Engine": "Vintage Story 1.22.7",
+  "NativeAutosaveSeconds": 300,
+  "ProductionDllSha256": "6AA013839A17D5F0BC5B574FDD3CFD60D14AAB62388237F21FA5F11352C51B06",
+  "Runs": {
+    "full": {
+      "BalanceHashesMatch": true,
+      "Legacy": {
+        "Backend": "legacy",
+        "Settings": {
+          "Layout": 1,
+          "Profile": 3,
+          "Online": 24,
+          "History": 35690,
+          "Windows": 6,
+          "PaymentsPerWindow": 10,
+          "NativeAutosave": true
+        },
+        "Factions": 43,
+        "Parcels": 326,
+        "SoIs": 103,
+        "InitialBalanceHash": "CF100229BF74F8925B439434EB188F72E0A2C2B77BCCB629B08090B95A4A88D0",
+        "FinalBalanceHash": "DA6F24E0383AFD9679C28CE102489B487B587CC391F26DCF0A1E1968AC809ED5",
+        "InitialTotals": [
+          10800000,
+          442800000,
+          3682800000
+        ],
+        "FinalTotals": [
+          10799984,
+          442800000,
+          3682800000
+        ],
+        "SetupMs": 94343.4927,
+        "WorkloadMs": 432366.7253,
+        "Operations": {
+          "billing-continuation": {
+            "BodyMs": {
+              "Count": 11,
+              "Median": 943.1412,
+              "P95": 3903.6709,
+              "Max": 3903.6709
+            },
+            "FollowingTaskMs": {
+              "Count": 11,
+              "Median": 951.6296,
+              "P95": 3916.0371,
+              "Max": 3916.0371
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 11,
+              "Median": 356920576,
+              "P95": 1694833336,
+              "Max": 1694833336
+            }
+          },
+          "billing-trigger": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 5638.5216,
+              "P95": 5638.5216,
+              "Max": 5638.5216
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 5642.8848,
+              "P95": 5642.8848,
+              "Max": 5642.8848
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 2477264448,
+              "P95": 2477264448,
+              "Max": 2477264448
+            }
+          },
+          "billing-unrelated-currency": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 1753.7524,
+              "P95": 1753.7524,
+              "Max": 1753.7524
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 1755.7157,
+              "P95": 1755.7157,
+              "Max": 1755.7157
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 643506552,
+              "P95": 643506552,
+              "Max": 643506552
+            }
+          },
+          "coffer-deposit": {
+            "BodyMs": {
+              "Count": 6,
+              "Median": 1786.5079999999998,
+              "P95": 2103.3084,
+              "Max": 2103.3084
+            },
+            "FollowingTaskMs": {
+              "Count": 6,
+              "Median": 1788.68685,
+              "P95": 2104.6901,
+              "Max": 2104.6901
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 6,
+              "Median": 664050752,
+              "P95": 684331608,
+              "Max": 684331608
+            }
+          },
+          "coffer-withdraw": {
+            "BodyMs": {
+              "Count": 6,
+              "Median": 1773.931,
+              "P95": 2125.5163,
+              "Max": 2125.5163
+            },
+            "FollowingTaskMs": {
+              "Count": 6,
+              "Median": 1777.1763500000002,
+              "P95": 2127.8072,
+              "Max": 2127.8072
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 6,
+              "Median": 664028544,
+              "P95": 684192616,
+              "Max": 684192616
+            }
+          },
+          "ledger-payment": {
+            "BodyMs": {
+              "Count": 60,
+              "Median": 1725.9648499999998,
+              "P95": 2038.3248,
+              "Max": 2083.1173
+            },
+            "FollowingTaskMs": {
+              "Count": 60,
+              "Median": 1727.80115,
+              "P95": 2043.4602,
+              "Max": 2084.6103
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 60,
+              "Median": 629014692,
+              "P95": 648742360,
+              "Max": 648824720
+            }
+          },
+          "parcel-sale": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 4970.9639,
+              "P95": 4970.9639,
+              "Max": 4970.9639
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 4973.7301,
+              "P95": 4973.7301,
+              "Max": 4973.7301
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 1959992616,
+              "P95": 1959992616,
+              "Max": 1959992616
+            }
+          }
+        },
+        "RequestedSaveMs": [
+          692.8059,
+          748.5432,
+          688.0475,
+          650.2685,
+          701.8201,
+          715.9394
+        ],
+        "Cutoff": {
+          "TriggerMs": 5859.1356,
+          "CompleteMs": 32714.0467,
+          "ObservationMs": 278546.0651,
+          "FirstRestrictionMs": 5859.4199,
+          "RestrictionClearedMs": 32714.0219,
+          "NativeSaveCallbacks": 1,
+          "FirstSaveMs": 277444.7355,
+          "BusyTickMaxMs": 5641,
+          "Upkeep": 103,
+          "Membership": 165,
+          "Parcel": 87,
+          "HeldAmount": 16
+        },
+        "CofferViewPackets": 118,
+        "Restart": {
+          "ReplayedPayments": 9,
+          "ReopenedCoffers": 24,
+          "OwnershipReceipt": "8d062cb7446b400aac46868edbcc1927",
+          "HeldFundsDelivered": 1
+        }
+      },
+      "Journal": {
+        "Backend": "journal",
+        "Settings": {
+          "Layout": 1,
+          "Profile": 3,
+          "Online": 24,
+          "History": 35690,
+          "Windows": 6,
+          "PaymentsPerWindow": 10,
+          "NativeAutosave": true
+        },
+        "Factions": 43,
+        "Parcels": 326,
+        "SoIs": 103,
+        "InitialBalanceHash": "CF100229BF74F8925B439434EB188F72E0A2C2B77BCCB629B08090B95A4A88D0",
+        "FinalBalanceHash": "DA6F24E0383AFD9679C28CE102489B487B587CC391F26DCF0A1E1968AC809ED5",
+        "InitialTotals": [
+          10800000,
+          442800000,
+          3682800000
+        ],
+        "FinalTotals": [
+          10799984,
+          442800000,
+          3682800000
+        ],
+        "SetupMs": 68164.7005,
+        "WorkloadMs": 345333.9331,
+        "Operations": {
+          "billing-continuation": {
+            "BodyMs": {
+              "Count": 774,
+              "Median": 9.5405,
+              "P95": 18.8981,
+              "Max": 1065.0676
+            },
+            "FollowingTaskMs": {
+              "Count": 774,
+              "Median": 14.36235,
+              "P95": 28.2333,
+              "Max": 1078.5032
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 774,
+              "Median": 5814520,
+              "P95": 5814520,
+              "Max": 888426952
+            }
+          },
+          "billing-trigger": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 917.5619,
+              "P95": 917.5619,
+              "Max": 917.5619
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 919.5751,
+              "P95": 919.5751,
+              "Max": 919.5751
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 815105816,
+              "P95": 815105816,
+              "Max": 815105816
+            }
+          },
+          "billing-unrelated-currency": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 9.9337,
+              "P95": 9.9337,
+              "Max": 9.9337
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 12.453,
+              "P95": 12.453,
+              "Max": 12.453
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 8888712,
+              "P95": 8888712,
+              "Max": 8888712
+            }
+          },
+          "coffer-deposit": {
+            "BodyMs": {
+              "Count": 6,
+              "Median": 50.268950000000004,
+              "P95": 71.0089,
+              "Max": 71.0089
+            },
+            "FollowingTaskMs": {
+              "Count": 6,
+              "Median": 55.9025,
+              "P95": 77.3723,
+              "Max": 77.3723
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 6,
+              "Median": 15777092,
+              "P95": 28270504,
+              "Max": 28270504
+            }
+          },
+          "coffer-withdraw": {
+            "BodyMs": {
+              "Count": 6,
+              "Median": 53.2257,
+              "P95": 100.5236,
+              "Max": 100.5236
+            },
+            "FollowingTaskMs": {
+              "Count": 6,
+              "Median": 58.506,
+              "P95": 102.7431,
+              "Max": 102.7431
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 6,
+              "Median": 11873696,
+              "P95": 21242120,
+              "Max": 21242120
+            }
+          },
+          "ledger-payment": {
+            "BodyMs": {
+              "Count": 60,
+              "Median": 13.46535,
+              "P95": 29.4094,
+              "Max": 37.5258
+            },
+            "FollowingTaskMs": {
+              "Count": 60,
+              "Median": 16.53305,
+              "P95": 34.3027,
+              "Max": 44.0909
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 60,
+              "Median": 7561032,
+              "P95": 13822768,
+              "Max": 14016368
+            }
+          },
+          "parcel-sale": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 980.2296,
+              "P95": 980.2296,
+              "Max": 980.2296
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 982.6474,
+              "P95": 982.6474,
+              "Max": 982.6474
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 528787856,
+              "P95": 528787856,
+              "Max": 528787856
+            }
+          }
+        },
+        "RequestedSaveMs": [
+          1977.2041,
+          1875.6895,
+          1990.3868,
+          7308.6231,
+          5441.0221,
+          5357.34
+        ],
+        "Cutoff": {
+          "TriggerMs": 1082.545,
+          "CompleteMs": 297911.1929,
+          "ObservationMs": 298014.7897,
+          "FirstRestrictionMs": 1082.9743,
+          "RestrictionClearedMs": 297911.1579,
+          "NativeSaveCallbacks": 1,
+          "FirstSaveMs": 296949.4558,
+          "BusyTickMaxMs": 3089,
+          "Upkeep": 103,
+          "Membership": 165,
+          "Parcel": 87,
+          "HeldAmount": 16
+        },
+        "CofferViewPackets": 125,
+        "Restart": {
+          "ReplayedPayments": 9,
+          "ReopenedCoffers": 24,
+          "OwnershipReceipt": "6783c9d88fc54d04b0e29effcdb2e228",
+          "HeldBillsDelivered": 16,
+          "HeldFundsDelivered": 16
+        }
+      }
+    },
+    "trees-three-currencies": {
+      "BalanceHashesMatch": true,
+      "Legacy": {
+        "Backend": "legacy",
+        "Settings": {
+          "Layout": 1,
+          "Profile": 3,
+          "Online": 16,
+          "History": 1000,
+          "Windows": 2,
+          "PaymentsPerWindow": 3,
+          "NativeAutosave": false
+        },
+        "Factions": 43,
+        "Parcels": 326,
+        "SoIs": 103,
+        "InitialBalanceHash": "CF100229BF74F8925B439434EB188F72E0A2C2B77BCCB629B08090B95A4A88D0",
+        "FinalBalanceHash": "937CC466DC82A7F269D22E9DCE3C15F697B1EB562D12F93DC247BA3C5B8FD13C",
+        "InitialTotals": [
+          10800000,
+          442800000,
+          3682800000
+        ],
+        "FinalTotals": [
+          10799984,
+          442800000,
+          3682800000
+        ],
+        "SetupMs": 36026.3506,
+        "WorkloadMs": 21287.9075,
+        "Operations": {
+          "billing-continuation": {
+            "BodyMs": {
+              "Count": 11,
+              "Median": 85.1899,
+              "P95": 483.6453,
+              "Max": 483.6453
+            },
+            "FollowingTaskMs": {
+              "Count": 11,
+              "Median": 88.1036,
+              "P95": 495.0658,
+              "Max": 495.0658
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 11,
+              "Median": 34614312,
+              "P95": 412633472,
+              "Max": 412633472
+            }
+          },
+          "billing-trigger": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 757.4627,
+              "P95": 757.4627,
+              "Max": 757.4627
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 759.0241,
+              "P95": 759.0241,
+              "Max": 759.0241
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 519469152,
+              "P95": 519469152,
+              "Max": 519469152
+            }
+          },
+          "billing-unrelated-currency": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 133.7299,
+              "P95": 133.7299,
+              "Max": 133.7299
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 134.6786,
+              "P95": 134.6786,
+              "Max": 134.6786
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 58066744,
+              "P95": 58066744,
+              "Max": 58066744
+            }
+          },
+          "coffer-deposit": {
+            "BodyMs": {
+              "Count": 2,
+              "Median": 121.88014999999999,
+              "P95": 128.2078,
+              "Max": 128.2078
+            },
+            "FollowingTaskMs": {
+              "Count": 2,
+              "Median": 122.9194,
+              "P95": 129.3013,
+              "Max": 129.3013
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 2,
+              "Median": 50259716,
+              "P95": 50378320,
+              "Max": 50378320
+            }
+          },
+          "coffer-withdraw": {
+            "BodyMs": {
+              "Count": 2,
+              "Median": 154.3374,
+              "P95": 162.2821,
+              "Max": 162.2821
+            },
+            "FollowingTaskMs": {
+              "Count": 2,
+              "Median": 155.75985,
+              "P95": 164.1457,
+              "Max": 164.1457
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 2,
+              "Median": 50396296,
+              "P95": 50478656,
+              "Max": 50478656
+            }
+          },
+          "ledger-payment": {
+            "BodyMs": {
+              "Count": 6,
+              "Median": 119.31540000000001,
+              "P95": 139.9018,
+              "Max": 139.9018
+            },
+            "FollowingTaskMs": {
+              "Count": 6,
+              "Median": 122.5016,
+              "P95": 140.9583,
+              "Max": 140.9583
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 6,
+              "Median": 48504264,
+              "P95": 48659696,
+              "Max": 48659696
+            }
+          },
+          "parcel-sale": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 671.0414,
+              "P95": 671.0414,
+              "Max": 671.0414
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 672.9621,
+              "P95": 672.9621,
+              "Max": 672.9621
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 520680384,
+              "P95": 520680384,
+              "Max": 520680384
+            }
+          }
+        },
+        "RequestedSaveMs": [
+          292.1941,
+          244.8746
+        ],
+        "Cutoff": {
+          "TriggerMs": 927.354,
+          "CompleteMs": 14853.2497,
+          "ObservationMs": 15216.4547,
+          "FirstRestrictionMs": 927.5699,
+          "RestrictionClearedMs": 14853.2378,
+          "NativeSaveCallbacks": 0,
+          "FirstSaveMs": null,
+          "BusyTickMaxMs": 758,
+          "Upkeep": 103,
+          "Membership": 165,
+          "Parcel": 87,
+          "HeldAmount": 16
+        },
+        "CofferViewPackets": 56,
+        "Restart": {
+          "ReplayedPayments": 5,
+          "ReopenedCoffers": 16,
+          "OwnershipReceipt": "6dbc8ff4ec4d447d971074872f3d681f",
+          "HeldBillsDelivered": 16,
+          "HeldFundsDelivered": 16
+        }
+      },
+      "Journal": {
+        "Backend": "journal",
+        "Settings": {
+          "Layout": 1,
+          "Profile": 3,
+          "Online": 16,
+          "History": 1000,
+          "Windows": 2,
+          "PaymentsPerWindow": 3,
+          "NativeAutosave": false
+        },
+        "Factions": 43,
+        "Parcels": 326,
+        "SoIs": 103,
+        "InitialBalanceHash": "CF100229BF74F8925B439434EB188F72E0A2C2B77BCCB629B08090B95A4A88D0",
+        "FinalBalanceHash": "937CC466DC82A7F269D22E9DCE3C15F697B1EB562D12F93DC247BA3C5B8FD13C",
+        "InitialTotals": [
+          10800000,
+          442800000,
+          3682800000
+        ],
+        "FinalTotals": [
+          10799984,
+          442800000,
+          3682800000
+        ],
+        "SetupMs": 34089.204,
+        "WorkloadMs": 27667.3237,
+        "Operations": {
+          "billing-continuation": {
+            "BodyMs": {
+              "Count": 14,
+              "Median": 314.82939999999996,
+              "P95": 820.3458,
+              "Max": 820.3458
+            },
+            "FollowingTaskMs": {
+              "Count": 14,
+              "Median": 321.37850000000003,
+              "P95": 828.1304,
+              "Max": 828.1304
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 14,
+              "Median": 311702768,
+              "P95": 672497224,
+              "Max": 672497224
+            }
+          },
+          "billing-trigger": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 561.9632,
+              "P95": 561.9632,
+              "Max": 561.9632
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 566.3044,
+              "P95": 566.3044,
+              "Max": 566.3044
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 502060280,
+              "P95": 502060280,
+              "Max": 502060280
+            }
+          },
+          "billing-unrelated-currency": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 4.0976,
+              "P95": 4.0976,
+              "Max": 4.0976
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 6.7694,
+              "P95": 6.7694,
+              "Max": 6.7694
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 2618048,
+              "P95": 2618048,
+              "Max": 2618048
+            }
+          },
+          "coffer-deposit": {
+            "BodyMs": {
+              "Count": 2,
+              "Median": 36.7715,
+              "P95": 38.9565,
+              "Max": 38.9565
+            },
+            "FollowingTaskMs": {
+              "Count": 2,
+              "Median": 39.64925,
+              "P95": 42.9748,
+              "Max": 42.9748
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 2,
+              "Median": 3162660,
+              "P95": 3347544,
+              "Max": 3347544
+            }
+          },
+          "coffer-withdraw": {
+            "BodyMs": {
+              "Count": 2,
+              "Median": 68.7935,
+              "P95": 96.614,
+              "Max": 96.614
+            },
+            "FollowingTaskMs": {
+              "Count": 2,
+              "Median": 72.1623,
+              "P95": 99.0757,
+              "Max": 99.0757
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 2,
+              "Median": 2695840,
+              "P95": 2840728,
+              "Max": 2840728
+            }
+          },
+          "ledger-payment": {
+            "BodyMs": {
+              "Count": 6,
+              "Median": 4.890499999999999,
+              "P95": 9.5257,
+              "Max": 9.5257
+            },
+            "FollowingTaskMs": {
+              "Count": 6,
+              "Median": 8.99435,
+              "P95": 13.9364,
+              "Max": 13.9364
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 6,
+              "Median": 1307360,
+              "P95": 1545024,
+              "Max": 1545024
+            }
+          },
+          "parcel-sale": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 673.8376,
+              "P95": 673.8376,
+              "Max": 673.8376
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 675.1015,
+              "P95": 675.1015,
+              "Max": 675.1015
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 516154104,
+              "P95": 516154104,
+              "Max": 516154104
+            }
+          }
+        },
+        "RequestedSaveMs": [
+          336.2847,
+          364.0613
+        ],
+        "Cutoff": {
+          "TriggerMs": 745.6893,
+          "CompleteMs": 22046.0351,
+          "ObservationMs": 22133.8829,
+          "FirstRestrictionMs": 745.6923,
+          "RestrictionClearedMs": 22046.0143,
+          "NativeSaveCallbacks": 1,
+          "FirstSaveMs": 20795.161,
+          "BusyTickMaxMs": 828,
+          "Upkeep": 103,
+          "Membership": 165,
+          "Parcel": 87,
+          "HeldAmount": 16
+        },
+        "CofferViewPackets": 61,
+        "Restart": {
+          "ReplayedPayments": 5,
+          "ReopenedCoffers": 16,
+          "OwnershipReceipt": "342aae76a87a4a6dabb63395507c0c9b",
+          "HeldBillsDelivered": 16,
+          "HeldFundsDelivered": 16
+        }
+      }
+    },
+    "independent-one-item": {
+      "BalanceHashesMatch": true,
+      "Legacy": {
+        "Backend": "legacy",
+        "Settings": {
+          "Layout": 2,
+          "Profile": 1,
+          "Online": 16,
+          "History": 1000,
+          "Windows": 2,
+          "PaymentsPerWindow": 3,
+          "NativeAutosave": false
+        },
+        "Factions": 24,
+        "Parcels": 280,
+        "SoIs": 98,
+        "InitialBalanceHash": "E1BF80653C71E0CF9C07841D435FBCA568046885C0D0AAD8E5096F1B3FEFD422",
+        "FinalBalanceHash": "A8709C9EFBEA834B66B317A1F7CC8FEC1B7D15295F62501A16D1EE2706E82E83",
+        "InitialTotals": [
+          8900000
+        ],
+        "FinalTotals": [
+          8899986
+        ],
+        "SetupMs": 33091.812,
+        "WorkloadMs": 20832.7232,
+        "Operations": {
+          "billing-continuation": {
+            "BodyMs": {
+              "Count": 12,
+              "Median": 76.38105,
+              "P95": 341.4235,
+              "Max": 341.4235
+            },
+            "FollowingTaskMs": {
+              "Count": 12,
+              "Median": 81.38905,
+              "P95": 344.2477,
+              "Max": 344.2477
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 12,
+              "Median": 25312224,
+              "P95": 277180880,
+              "Max": 277180880
+            }
+          },
+          "billing-trigger": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 544.781,
+              "P95": 544.781,
+              "Max": 544.781
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 547.6381,
+              "P95": 547.6381,
+              "Max": 547.6381
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 247598088,
+              "P95": 247598088,
+              "Max": 247598088
+            }
+          },
+          "coffer-deposit": {
+            "BodyMs": {
+              "Count": 2,
+              "Median": 83.75309999999999,
+              "P95": 83.824,
+              "Max": 83.824
+            },
+            "FollowingTaskMs": {
+              "Count": 2,
+              "Median": 84.75030000000001,
+              "P95": 84.7548,
+              "Max": 84.7548
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 2,
+              "Median": 36857556,
+              "P95": 36928024,
+              "Max": 36928024
+            }
+          },
+          "coffer-withdraw": {
+            "BodyMs": {
+              "Count": 2,
+              "Median": 135.8279,
+              "P95": 158.7791,
+              "Max": 158.7791
+            },
+            "FollowingTaskMs": {
+              "Count": 2,
+              "Median": 136.9732,
+              "P95": 159.703,
+              "Max": 159.703
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 2,
+              "Median": 36997072,
+              "P95": 37032408,
+              "Max": 37032408
+            }
+          },
+          "ledger-payment": {
+            "BodyMs": {
+              "Count": 6,
+              "Median": 73.9827,
+              "P95": 88.2262,
+              "Max": 88.2262
+            },
+            "FollowingTaskMs": {
+              "Count": 6,
+              "Median": 75.08705,
+              "P95": 94.0988,
+              "Max": 94.0988
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 6,
+              "Median": 35474936,
+              "P95": 35538936,
+              "Max": 35538936
+            }
+          },
+          "parcel-sale": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 605.8494,
+              "P95": 605.8494,
+              "Max": 605.8494
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 608.0681,
+              "P95": 608.0681,
+              "Max": 608.0681
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 371071208,
+              "P95": 371071208,
+              "Max": 371071208
+            }
+          }
+        },
+        "RequestedSaveMs": [
+          243.4776,
+          242.864
+        ],
+        "Cutoff": {
+          "TriggerMs": 714.6184,
+          "CompleteMs": 15284.7011,
+          "ObservationMs": 15355.9165,
+          "FirstRestrictionMs": 715.5747,
+          "RestrictionClearedMs": 15284.6941,
+          "NativeSaveCallbacks": 0,
+          "FirstSaveMs": null,
+          "BusyTickMaxMs": 546,
+          "Upkeep": 98,
+          "Membership": 312,
+          "Parcel": 2,
+          "HeldAmount": 14
+        },
+        "CofferViewPackets": 124,
+        "Restart": {
+          "ReplayedPayments": 4,
+          "ReopenedCoffers": 16,
+          "OwnershipReceipt": "b4253a145e194f74b8d5633f0cdfa40e",
+          "HeldBillsDelivered": 14,
+          "HeldFundsDelivered": 14
+        }
+      },
+      "Journal": {
+        "Backend": "journal",
+        "Settings": {
+          "Layout": 2,
+          "Profile": 1,
+          "Online": 16,
+          "History": 1000,
+          "Windows": 2,
+          "PaymentsPerWindow": 3,
+          "NativeAutosave": false
+        },
+        "Factions": 24,
+        "Parcels": 280,
+        "SoIs": 98,
+        "InitialBalanceHash": "E1BF80653C71E0CF9C07841D435FBCA568046885C0D0AAD8E5096F1B3FEFD422",
+        "FinalBalanceHash": "A8709C9EFBEA834B66B317A1F7CC8FEC1B7D15295F62501A16D1EE2706E82E83",
+        "InitialTotals": [
+          8900000
+        ],
+        "FinalTotals": [
+          8899986
+        ],
+        "SetupMs": 31116.3848,
+        "WorkloadMs": 25558.1744,
+        "Operations": {
+          "billing-continuation": {
+            "BodyMs": {
+              "Count": 13,
+              "Median": 375.4829,
+              "P95": 777.3549,
+              "Max": 777.3549
+            },
+            "FollowingTaskMs": {
+              "Count": 13,
+              "Median": 380.2082,
+              "P95": 787.4228,
+              "Max": 787.4228
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 13,
+              "Median": 363473472,
+              "P95": 610510424,
+              "Max": 610510424
+            }
+          },
+          "billing-trigger": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 302.1985,
+              "P95": 302.1985,
+              "Max": 302.1985
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 303.7917,
+              "P95": 303.7917,
+              "Max": 303.7917
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 251910448,
+              "P95": 251910448,
+              "Max": 251910448
+            }
+          },
+          "coffer-deposit": {
+            "BodyMs": {
+              "Count": 2,
+              "Median": 35.7659,
+              "P95": 43.8783,
+              "Max": 43.8783
+            },
+            "FollowingTaskMs": {
+              "Count": 2,
+              "Median": 38.177800000000005,
+              "P95": 47.7049,
+              "Max": 47.7049
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 2,
+              "Median": 2857396,
+              "P95": 3041824,
+              "Max": 3041824
+            }
+          },
+          "coffer-withdraw": {
+            "BodyMs": {
+              "Count": 2,
+              "Median": 57.13065,
+              "P95": 76.3944,
+              "Max": 76.3944
+            },
+            "FollowingTaskMs": {
+              "Count": 2,
+              "Median": 60.623850000000004,
+              "P95": 77.6547,
+              "Max": 77.6547
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 2,
+              "Median": 2455068,
+              "P95": 2597312,
+              "Max": 2597312
+            }
+          },
+          "ledger-payment": {
+            "BodyMs": {
+              "Count": 6,
+              "Median": 4.1842,
+              "P95": 5.5582,
+              "Max": 5.5582
+            },
+            "FollowingTaskMs": {
+              "Count": 6,
+              "Median": 6.6818,
+              "P95": 9.0804,
+              "Max": 9.0804
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 6,
+              "Median": 1053772,
+              "P95": 1171928,
+              "Max": 1171928
+            }
+          },
+          "parcel-sale": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 418.3663,
+              "P95": 418.3663,
+              "Max": 418.3663
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 419.6862,
+              "P95": 419.6862,
+              "Max": 419.6862
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 334012120,
+              "P95": 334012120,
+              "Max": 334012120
+            }
+          }
+        },
+        "RequestedSaveMs": [
+          283.0291,
+          331.9763
+        ],
+        "Cutoff": {
+          "TriggerMs": 469.187,
+          "CompleteMs": 20553.6832,
+          "ObservationMs": 20596.0545,
+          "FirstRestrictionMs": 469.1898,
+          "RestrictionClearedMs": 20553.6216,
+          "NativeSaveCallbacks": 1,
+          "FirstSaveMs": 19477.1049,
+          "BusyTickMaxMs": 787,
+          "Upkeep": 98,
+          "Membership": 312,
+          "Parcel": 2,
+          "HeldAmount": 14
+        },
+        "CofferViewPackets": 131,
+        "Restart": {
+          "ReplayedPayments": 4,
+          "ReopenedCoffers": 16,
+          "OwnershipReceipt": "e6a0f9c207fe4378a7eab5dc10f2cfea",
+          "HeldBillsDelivered": 14,
+          "HeldFundsDelivered": 14
+        }
+      }
+    },
+    "wide-tree-three-coins": {
+      "BalanceHashesMatch": true,
+      "Legacy": {
+        "Backend": "legacy",
+        "Settings": {
+          "Layout": 3,
+          "Profile": 2,
+          "Online": 16,
+          "History": 1000,
+          "Windows": 2,
+          "PaymentsPerWindow": 3,
+          "NativeAutosave": false
+        },
+        "Factions": 21,
+        "Parcels": 208,
+        "SoIs": 41,
+        "InitialBalanceHash": "119E09A8034F9332E67B988C6580ABA070C7D0CF283E425190BABE4B268FCAF5",
+        "FinalBalanceHash": "48C77654A46D79FA60886D7F60917ECED5D8AB4917C65739BB70CBA09023728D",
+        "InitialTotals": [
+          352600000
+        ],
+        "FinalTotals": [
+          352599996
+        ],
+        "SetupMs": 31924.6341,
+        "WorkloadMs": 13929.8315,
+        "Operations": {
+          "billing-continuation": {
+            "BodyMs": {
+              "Count": 6,
+              "Median": 69.78970000000001,
+              "P95": 541.9942,
+              "Max": 541.9942
+            },
+            "FollowingTaskMs": {
+              "Count": 6,
+              "Median": 74.53475,
+              "P95": 546.3437,
+              "Max": 546.3437
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 6,
+              "Median": 22250316,
+              "P95": 175657208,
+              "Max": 175657208
+            }
+          },
+          "billing-trigger": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 583.1229,
+              "P95": 583.1229,
+              "Max": 583.1229
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 586.3012,
+              "P95": 586.3012,
+              "Max": 586.3012
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 243737440,
+              "P95": 243737440,
+              "Max": 243737440
+            }
+          },
+          "coffer-deposit": {
+            "BodyMs": {
+              "Count": 2,
+              "Median": 77.16290000000001,
+              "P95": 79.327,
+              "Max": 79.327
+            },
+            "FollowingTaskMs": {
+              "Count": 2,
+              "Median": 78.4571,
+              "P95": 80.7046,
+              "Max": 80.7046
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 2,
+              "Median": 32460928,
+              "P95": 32550768,
+              "Max": 32550768
+            }
+          },
+          "coffer-withdraw": {
+            "BodyMs": {
+              "Count": 2,
+              "Median": 87.80505,
+              "P95": 100.3003,
+              "Max": 100.3003
+            },
+            "FollowingTaskMs": {
+              "Count": 2,
+              "Median": 89.5531,
+              "P95": 102.7116,
+              "Max": 102.7116
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 2,
+              "Median": 32609940,
+              "P95": 32649424,
+              "Max": 32649424
+            }
+          },
+          "ledger-payment": {
+            "BodyMs": {
+              "Count": 6,
+              "Median": 75.25755000000001,
+              "P95": 99.4073,
+              "Max": 99.4073
+            },
+            "FollowingTaskMs": {
+              "Count": 6,
+              "Median": 76.28765,
+              "P95": 103.3385,
+              "Max": 103.3385
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 6,
+              "Median": 31036980,
+              "P95": 31108384,
+              "Max": 31108384
+            }
+          },
+          "parcel-sale": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 440.332,
+              "P95": 440.332,
+              "Max": 440.332
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 442.2048,
+              "P95": 442.2048,
+              "Max": 442.2048
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 240321848,
+              "P95": 240321848,
+              "Max": 240321848
+            }
+          }
+        },
+        "RequestedSaveMs": [
+          256.5167,
+          241.5103
+        ],
+        "Cutoff": {
+          "TriggerMs": 757.3929,
+          "CompleteMs": 8338.3497,
+          "ObservationMs": 8409.8592,
+          "FirstRestrictionMs": 757.7767,
+          "RestrictionClearedMs": 8338.3372,
+          "NativeSaveCallbacks": 0,
+          "FirstSaveMs": null,
+          "BusyTickMaxMs": 584,
+          "Upkeep": 41,
+          "Membership": 84,
+          "Parcel": 74,
+          "HeldAmount": 4
+        },
+        "CofferViewPackets": 69,
+        "Restart": {
+          "ReplayedPayments": 4,
+          "ReopenedCoffers": 16,
+          "OwnershipReceipt": "6e60cc9e0af94785870fee5e256c0544",
+          "HeldBillsDelivered": 4,
+          "HeldFundsDelivered": 4
+        }
+      },
+      "Journal": {
+        "Backend": "journal",
+        "Settings": {
+          "Layout": 3,
+          "Profile": 2,
+          "Online": 16,
+          "History": 1000,
+          "Windows": 2,
+          "PaymentsPerWindow": 3,
+          "NativeAutosave": false
+        },
+        "Factions": 21,
+        "Parcels": 208,
+        "SoIs": 41,
+        "InitialBalanceHash": "119E09A8034F9332E67B988C6580ABA070C7D0CF283E425190BABE4B268FCAF5",
+        "FinalBalanceHash": "48C77654A46D79FA60886D7F60917ECED5D8AB4917C65739BB70CBA09023728D",
+        "InitialTotals": [
+          352600000
+        ],
+        "FinalTotals": [
+          352599996
+        ],
+        "SetupMs": 31124.8422,
+        "WorkloadMs": 15489.071,
+        "Operations": {
+          "billing-continuation": {
+            "BodyMs": {
+              "Count": 7,
+              "Median": 291.5441,
+              "P95": 592.3791,
+              "Max": 592.3791
+            },
+            "FollowingTaskMs": {
+              "Count": 7,
+              "Median": 295.7669,
+              "P95": 612.7426,
+              "Max": 612.7426
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 7,
+              "Median": 219148272,
+              "P95": 400233688,
+              "Max": 400233688
+            }
+          },
+          "billing-trigger": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 349.1648,
+              "P95": 349.1648,
+              "Max": 349.1648
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 353.7551,
+              "P95": 353.7551,
+              "Max": 353.7551
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 249915320,
+              "P95": 249915320,
+              "Max": 249915320
+            }
+          },
+          "coffer-deposit": {
+            "BodyMs": {
+              "Count": 2,
+              "Median": 36.62795,
+              "P95": 43.9087,
+              "Max": 43.9087
+            },
+            "FollowingTaskMs": {
+              "Count": 2,
+              "Median": 39.95355,
+              "P95": 49.4565,
+              "Max": 49.4565
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 2,
+              "Median": 2887636,
+              "P95": 3072016,
+              "Max": 3072016
+            }
+          },
+          "coffer-withdraw": {
+            "BodyMs": {
+              "Count": 2,
+              "Median": 56.6085,
+              "P95": 74.0633,
+              "Max": 74.0633
+            },
+            "FollowingTaskMs": {
+              "Count": 2,
+              "Median": 59.70885,
+              "P95": 75.161,
+              "Max": 75.161
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 2,
+              "Median": 2484208,
+              "P95": 2631224,
+              "Max": 2631224
+            }
+          },
+          "ledger-payment": {
+            "BodyMs": {
+              "Count": 6,
+              "Median": 3.3993,
+              "P95": 7.8977,
+              "Max": 7.8977
+            },
+            "FollowingTaskMs": {
+              "Count": 6,
+              "Median": 9.001999999999999,
+              "P95": 12.6472,
+              "Max": 12.6472
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 6,
+              "Median": 1134844,
+              "P95": 1251456,
+              "Max": 1251456
+            }
+          },
+          "parcel-sale": {
+            "BodyMs": {
+              "Count": 1,
+              "Median": 322.5651,
+              "P95": 322.5651,
+              "Max": 322.5651
+            },
+            "FollowingTaskMs": {
+              "Count": 1,
+              "Median": 323.7777,
+              "P95": 323.7777,
+              "Max": 323.7777
+            },
+            "MainThreadAllocatedBytes": {
+              "Count": 1,
+              "Median": 202901176,
+              "P95": 202901176,
+              "Max": 202901176
+            }
+          }
+        },
+        "RequestedSaveMs": [
+          285.6407,
+          291.8676
+        ],
+        "Cutoff": {
+          "TriggerMs": 530.2451,
+          "CompleteMs": 10672.8924,
+          "ObservationMs": 10725.8426,
+          "FirstRestrictionMs": 530.247,
+          "RestrictionClearedMs": 10672.8777,
+          "NativeSaveCallbacks": 1,
+          "FirstSaveMs": 9174.1145,
+          "BusyTickMaxMs": 612,
+          "Upkeep": 41,
+          "Membership": 84,
+          "Parcel": 74,
+          "HeldAmount": 4
+        },
+        "CofferViewPackets": 81,
+        "Restart": {
+          "ReplayedPayments": 4,
+          "ReopenedCoffers": 16,
+          "OwnershipReceipt": "73498aefe9c9456b830a1ff53b87a2b3",
+          "HeldBillsDelivered": 4,
+          "HeldFundsDelivered": 4
+        }
+      }
+    }
+  },
+  "FullJournalControlled": {
+    "BalanceHashesMatchFullRun": true,
+    "Journal": {
+      "Backend": "journal",
+      "Settings": {
+        "Layout": 1,
+        "Profile": 3,
+        "Online": 24,
+        "History": 35690,
+        "Windows": 6,
+        "PaymentsPerWindow": 10,
+        "NativeAutosave": false
+      },
+      "Factions": 43,
+      "Parcels": 326,
+      "SoIs": 103,
+      "InitialBalanceHash": "CF100229BF74F8925B439434EB188F72E0A2C2B77BCCB629B08090B95A4A88D0",
+      "FinalBalanceHash": "DA6F24E0383AFD9679C28CE102489B487B587CC391F26DCF0A1E1968AC809ED5",
+      "InitialTotals": [
+        10800000,
+        442800000,
+        3682800000
+      ],
+      "FinalTotals": [
+        10799984,
+        442800000,
+        3682800000
+      ],
+      "SetupMs": 57942.9214,
+      "WorkloadMs": 176499.0849,
+      "Operations": {
+        "billing-continuation": {
+          "BodyMs": {
+            "Count": 112,
+            "Median": 1.125,
+            "P95": 809.8912,
+            "Max": 1098.2746
+          },
+          "FollowingTaskMs": {
+            "Count": 112,
+            "Median": 7.241149999999999,
+            "P95": 815.4537,
+            "Max": 1105.2011
+          },
+          "MainThreadAllocatedBytes": {
+            "Count": 112,
+            "Median": 162784,
+            "P95": 698859824,
+            "Max": 888399568
+          }
+        },
+        "billing-trigger": {
+          "BodyMs": {
+            "Count": 1,
+            "Median": 937.2077,
+            "P95": 937.2077,
+            "Max": 937.2077
+          },
+          "FollowingTaskMs": {
+            "Count": 1,
+            "Median": 939.6954,
+            "P95": 939.6954,
+            "Max": 939.6954
+          },
+          "MainThreadAllocatedBytes": {
+            "Count": 1,
+            "Median": 815286904,
+            "P95": 815286904,
+            "Max": 815286904
+          }
+        },
+        "billing-unrelated-currency": {
+          "BodyMs": {
+            "Count": 1,
+            "Median": 9.9002,
+            "P95": 9.9002,
+            "Max": 9.9002
+          },
+          "FollowingTaskMs": {
+            "Count": 1,
+            "Median": 11.5175,
+            "P95": 11.5175,
+            "Max": 11.5175
+          },
+          "MainThreadAllocatedBytes": {
+            "Count": 1,
+            "Median": 8888128,
+            "P95": 8888128,
+            "Max": 8888128
+          }
+        },
+        "coffer-deposit": {
+          "BodyMs": {
+            "Count": 6,
+            "Median": 50.5843,
+            "P95": 58.996,
+            "Max": 58.996
+          },
+          "FollowingTaskMs": {
+            "Count": 6,
+            "Median": 54.8632,
+            "P95": 65.2028,
+            "Max": 65.2028
+          },
+          "MainThreadAllocatedBytes": {
+            "Count": 6,
+            "Median": 15777344,
+            "P95": 40993712,
+            "Max": 40993712
+          }
+        },
+        "coffer-withdraw": {
+          "BodyMs": {
+            "Count": 6,
+            "Median": 49.78355,
+            "P95": 114.9703,
+            "Max": 114.9703
+          },
+          "FollowingTaskMs": {
+            "Count": 6,
+            "Median": 53.8482,
+            "P95": 120.5742,
+            "Max": 120.5742
+          },
+          "MainThreadAllocatedBytes": {
+            "Count": 6,
+            "Median": 11873616,
+            "P95": 30786208,
+            "Max": 30786208
+          }
+        },
+        "ledger-payment": {
+          "BodyMs": {
+            "Count": 60,
+            "Median": 19.252499999999998,
+            "P95": 35.3712,
+            "Max": 40.6647
+          },
+          "FollowingTaskMs": {
+            "Count": 60,
+            "Median": 24.5657,
+            "P95": 47.327,
+            "Max": 51.3876
+          },
+          "MainThreadAllocatedBytes": {
+            "Count": 60,
+            "Median": 7562076,
+            "P95": 20245432,
+            "Max": 21079456
+          }
+        },
+        "parcel-sale": {
+          "BodyMs": {
+            "Count": 1,
+            "Median": 1023.2957,
+            "P95": 1023.2957,
+            "Max": 1023.2957
+          },
+          "FollowingTaskMs": {
+            "Count": 1,
+            "Median": 1025.4045,
+            "P95": 1025.4045,
+            "Max": 1025.4045
+          },
+          "MainThreadAllocatedBytes": {
+            "Count": 1,
+            "Median": 529380992,
+            "P95": 529380992,
+            "Max": 529380992
+          }
+        }
+      },
+      "RequestedSaveMs": [
+        1921.1158,
+        1905.3188,
+        1829.5808,
+        2356.7784,
+        2311.1842,
+        2309.9147
+      ],
+      "Cutoff": {
+        "TriggerMs": 1116.2456,
+        "CompleteMs": 141196.5921,
+        "ObservationMs": 141282.3971,
+        "FirstRestrictionMs": 1117.9411,
+        "RestrictionClearedMs": 141196.5842,
+        "NativeSaveCallbacks": 1,
+        "FirstSaveMs": 138405.6316,
+        "BusyTickMaxMs": 1105,
+        "Upkeep": 103,
+        "Membership": 165,
+        "Parcel": 87,
+        "HeldAmount": 16
+      },
+      "CofferViewPackets": 125,
+      "Restart": {
+        "ReplayedPayments": 9,
+        "ReopenedCoffers": 24,
+        "OwnershipReceipt": "ddd1d580cf404032955ef0c3beecbf10",
+        "HeldBillsDelivered": 16,
+        "HeldFundsDelivered": 16
+      }
+    }
+  }
+}

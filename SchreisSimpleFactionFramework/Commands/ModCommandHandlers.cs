@@ -25,8 +25,9 @@ internal sealed class ModCommandHandlers(
     CurrencyService currency,
     ParcelService parcels,
     ParcelAdministratorTransferService ownership,
-    ParcelPurchaseService purchases,
-    ParcelSaleService sales) : IDisposable
+    ParcelPurchaseService? purchases,
+    ParcelSaleService? sales,
+    System.Func<ParcelRecord, string>? describeJournalSale = null) : IDisposable
 {
 
     #region Shared lifecycle and responses
@@ -49,6 +50,10 @@ internal sealed class ModCommandHandlers(
         return result.Succeeded ? TextCommandResult.Success(message) : TextCommandResult.Error(message);
     }
 
+    private static long PositiveAmount(string input, string error)
+        => long.TryParse(input, NumberStyles.None, CultureInfo.InvariantCulture, out long amount) && amount > 0 && amount <= CurrencyMath.MaxValue
+            ? amount : throw new InvalidOperationException(error);
+
     internal void StartSessions()
     {
         api.Event.PlayerDisconnect += OnCurrencyDisconnect;
@@ -58,6 +63,8 @@ internal sealed class ModCommandHandlers(
     #endregion
 
     #region Coffer
+
+    private const string CofferHelp = "Use /coffer create; bind <ledger> <currency>; info; unbind; invalidate <ledger> <currency>; confirm <token>.";
 
     internal TextCommandResult OnCoffer(TextCommandCallingArgs args, EconomyService service)
     {
@@ -97,13 +104,33 @@ internal sealed class ModCommandHandlers(
             else if (p.Length == 2 && p[0] == "confirm")
                 result = service.ConfirmInvalidation(caller, p[1]);
             else
-                throw new InvalidOperationException("Use /coffer create; bind <ledger> <currency>; info; unbind; invalidate <ledger> <currency>; confirm <token>.");
+                throw new InvalidOperationException(CofferHelp);
             return EscapedResponse(result);
         }
         catch (Exception ex)
         {
             return TextCommandResult.Error(NativeChatText.Escape(ex.Message));
         }
+    }
+
+    internal static TextCommandResult OnJournalCoffer(TextCommandCallingArgs args, EconomyJournal.JournalCofferCommands service)
+    {
+        var caller = args.Caller;
+        BlockPos Look() => caller.Player?.CurrentBlockSelection?.Position ?? throw new InvalidOperationException("Look at a placed Coffer.");
+        try
+        {
+            return EscapedResponse(((string[])args[0]) switch
+            {
+                ["create"] => service.Create(caller),
+                ["bind", var ledger, var currency] => service.Bind(caller, ledger, currency, Look()),
+                ["info"] => service.Describe(caller, Look()),
+                ["unbind"] => service.PreviewLocal(caller, Look()),
+                ["invalidate", var ledger, var currency] => service.PreviewRemote(caller, ledger, currency),
+                ["confirm", var token] => service.Confirm(caller, token),
+                _ => FactionOperationResult.Error(CofferHelp)
+            });
+        }
+        catch (Exception error) { return EscapedResponse(FactionOperationResult.Error(error.Message)); }
     }
 
     #endregion
@@ -119,133 +146,10 @@ internal sealed class ModCommandHandlers(
             var p = Enumerable.Range(0, args.Parsers.Count).Select(i => (string)args[i]).ToArray();
             var player = args.Caller.Player;
             IPlayer Player() => player ?? throw new InvalidOperationException("This command requires a player.");
-            long Number(int index) => long.TryParse(p[index], NumberStyles.None, CultureInfo.InvariantCulture, out long value) && value >= 1 && value <= CurrencyMath.MaxValue ? value : throw new InvalidOperationException("Use a positive whole-number base-unit amount.");
-            long DisplayNumber(int index) => long.TryParse(p[index], NumberStyles.None, CultureInfo.InvariantCulture, out long value) && value >= 0 ? value : throw new InvalidOperationException("Use a nonnegative whole-number amount.");
-            CurrencyDefinition Find(CurrencyCatalogue c) => c.Currencies.TryGetValue(p[0], out var value) ? value : throw new InvalidOperationException("Unknown currency tag.");
-            CurrencyItemDefinition Item(CurrencyDefinition c) => c.Items.Find(i => i.Id == p[1]) ?? throw new InvalidOperationException("Unknown currency-item ID.");
+            long Number(int index) => PositiveAmount(p[index], "Use a positive whole-number base-unit amount.");
             FactionOperationResult result;
             switch (operation)
             {
-                case "presets":
-                    if (!currency.IsLoaded)
-                        throw new InvalidOperationException("No currency catalogue is loaded. Fix the file and run /currency reload.");
-                    var presets = currency.Snapshot().CapturePresets.OrderBy(d => d.Key, StringComparer.Ordinal).SelectMany(d => d.Value.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => $"{d.Key}:{v.Key} ({(v.Key.EndsWith("-*") ? "prefix" : "exact")}); required attributes: " + (v.Value.RequiredAttributes.Count == 0 ? "none (item code only)" : string.Join(", ", v.Value.RequiredAttributes)))).ToArray();
-                    result = FactionOperationResult.Success(presets.Length == 0 ? "No capture presets are configured." : "Loaded capture presets:\n" + string.Join("\n", presets));
-                    break;
-                case "list":
-                    result = FactionOperationResult.Success(string.Join("\n", currency.Snapshot().Currencies.Select(c => $"{c.Key}: {c.Value.DisplayName} ({(c.Value.Enabled ? "enabled" : "draft/disabled")}), {c.Value.Items.Count} items.")));
-                    break;
-                case "info":
-                    result = FactionOperationResult.Success(NativeChatText.Escape(CurrencyInfoFormatter.Format(p[0], currency.Snapshot())));
-                    break;
-                case "held":
-                    var stack = Player().InventoryManager.ActiveHotbarSlot?.Itemstack;
-                    if (stack?.Item == null)
-                        throw new InvalidOperationException("Hold an item first.");
-                    result = FactionOperationResult.Success(stack.Item.Code + "\nAttributes: " + stack.Attributes.ToJsonToken());
-                    break;
-                case "create":
-                    result = currency.Edit(c =>
-                    {
-                        if (!c.Currencies.TryAdd(p[0], new CurrencyDefinition { DisplayName = p[1] }))
-                            throw new InvalidOperationException("Currency already exists.");
-                    });
-                    break;
-                case "capture":
-                    result = currency.Capture(Player(), p[0]);
-                    break;
-                case "name":
-                    result = currency.Edit(c => Item(Find(c)).DisplayName = p[2]);
-                    break;
-                case "units":
-                    result = currency.Edit(c =>
-                    {
-                        Find(c).BaseUnitName = p[1];
-                        Find(c).BaseUnitPluralName = p[2];
-                    });
-                    break;
-                case "plural":
-                    result = currency.Edit(c => Item(Find(c)).PluralDisplayName = p[2]);
-                    break;
-                case "amount":
-                    result = FactionOperationResult.Success(currency.FormatAmount(p[0], DisplayNumber(1)) + " (equivalent: " + currency.FormatEquivalent(p[0], DisplayNumber(1)) + ").");
-                    break;
-                case "equivalent":
-                    result = FactionOperationResult.Success(currency.FormatEquivalent(p[0], DisplayNumber(1), p[2]));
-                    break;
-                case "enableitem":
-                    result = currency.Edit(c => Item(Find(c)).Enabled = bool.Parse(p[2]));
-                    break;
-                case "attributes":
-                    result = currency.SetAttributes(p[0], p[1], p[2], p[3]);
-                    break;
-                case "enable":
-                    result = currency.Edit(c => Find(c).Enabled = bool.Parse(p[1]));
-                    break;
-                case "value":
-                    if (p[3] != "confirm")
-                        throw new InvalidOperationException("Changing value changes existing coins' purchasing power. Append confirm to proceed.");
-                    result = currency.Edit(c => Item(Find(c)).BaseUnits = Number(2));
-                    break;
-                case "move":
-                    result = currency.Edit(c =>
-                    {
-                        var list = Find(c).Items;
-                        var item = Item(Find(c));
-                        long position = Number(2);
-                        if (position > list.Count)
-                            throw new InvalidOperationException("Position exceeds catalogue size.");
-                        list.Remove(item);
-                        list.Insert((int)position - 1, item);
-                    });
-                    break;
-                case "removeitem":
-                    result = currency.Edit(c =>
-                    {
-                        var d = Find(c);
-                        d.Items.Remove(Item(d));
-                    });
-                    break;
-                case "remove":
-                    result = currency.Edit(c =>
-                    {
-                        if (c.FoundingCosts.Values.Any(cost => cost.CurrencyId == p[0]))
-                            throw new InvalidOperationException("Currency is referenced by a founding cost.");
-                        if (!c.Currencies.Remove(p[0]))
-                            throw new InvalidOperationException("Unknown currency tag.");
-                    });
-                    break;
-                case "reload":
-                    result = currency.Load();
-                    break;
-                case "cost":
-                    result = currency.Edit(c =>
-                    {
-                        if (!types.TryGetType(p[0], out _))
-                            throw new InvalidOperationException("Unknown faction type.");
-                        c.FoundingCosts[p[0]] = new CurrencyCost
-                        {
-                            CurrencyId = p[1],
-                            BaseUnits = Number(2)
-                        };
-                    });
-                    break;
-                case "clearcost":
-                    result = currency.Edit(c =>
-                    {
-                        if (!c.FoundingCosts.Remove(p[0]))
-                            throw new InvalidOperationException("No currency founding cost exists for that type.");
-                    });
-                    break;
-                case "balance":
-                    var inventory = new CurrencyInventoryPlan(api.World);
-                    inventory.Include(Player());
-                    var items = currency.Resolve(p[0]).OrderedItems().ToArray();
-                    long total = 0;
-                    foreach (var item in items)
-                        total = checked(total + checked(inventory.Count(Player(), s => CurrencyService.Matches(item, s)) * item.BaseUnits!.Value));
-                    result = FactionOperationResult.Success($"Carried balance: {currency.FormatAmount(p[0], total)} (hotbar and bag-provided slots).");
-                    break;
                 case "pay":
                     var recipient = api.World.AllOnlinePlayers.SingleOrDefault(pl => pl.PlayerName.Equals(p[0], StringComparison.OrdinalIgnoreCase)) ?? throw new InvalidOperationException("Recipient must be online; use their exact player name.");
                     var cost = new CurrencyCost
@@ -291,7 +195,10 @@ internal sealed class ModCommandHandlers(
                     result = FactionOperationResult.Success(System.Text.Json.JsonSerializer.Serialize(available, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
                     break;
                 default:
-                    throw new InvalidOperationException("Unknown currency command.");
+                    result = OnCurrencyCatalogue(api, args.Caller, operation, p, currency.Snapshot, currency.Edit, currency.Load,
+                        id => types.TryGetType(id, out _), currency.IsLoaded);
+                    if (operation == "info" && result.Succeeded) result = FactionOperationResult.Success(NativeChatText.Escape(result.Message));
+                    break;
             }
 
             if (result.Succeeded && args.Caller.HasPrivilege(Privilege.controlserver))
@@ -304,10 +211,177 @@ internal sealed class ModCommandHandlers(
         }
     }
 
+    private static FactionOperationResult OnCurrencyCatalogue(ICoreServerAPI api, Caller caller, string operation, string[] p,
+        System.Func<CurrencyCatalogue> snapshot, System.Func<Action<CurrencyCatalogue>, FactionOperationResult> edit,
+        System.Func<FactionOperationResult> reload, System.Func<string, bool> knownType, bool loaded)
+    {
+        IPlayer Player() => caller.Player ?? throw new InvalidOperationException("This command requires a player.");
+        long Number(int index) => PositiveAmount(p[index], "Use a positive whole-number base-unit amount.");
+        long DisplayNumber(int index) => long.TryParse(p[index], NumberStyles.None, CultureInfo.InvariantCulture, out long value)
+            && value >= 0 ? value : throw new InvalidOperationException("Use a nonnegative whole-number amount.");
+        CurrencyDefinition Find(CurrencyCatalogue c) => c.Currencies.TryGetValue(p[0], out var value) ? value : throw new InvalidOperationException("Unknown currency tag.");
+        CurrencyItemDefinition Item(CurrencyDefinition c) => c.Items.Find(i => i.Id == p[1]) ?? throw new InvalidOperationException("Unknown currency-item ID.");
+        CurrencyDefinition Definition(string tag) => (loaded ? snapshot().Currencies.GetValueOrDefault(tag)
+            : throw new InvalidOperationException("No currency catalogue is loaded.")) ?? throw new InvalidOperationException("Unknown currency tag.");
+        string FormatAmount(string tag, long value) => CurrencyAmountFormatter.BaseUnits(tag, Definition(tag), value);
+        string FormatEquivalent(string tag, long value, string? entry = null) => entry == null
+            ? CurrencyAmountFormatter.Breakdown(tag, Definition(tag), value) : CurrencyAmountFormatter.InDenomination(tag, Definition(tag), value, entry);
+        FactionOperationResult result;
+        switch (operation)
+        {
+            case "presets":
+                if (!loaded)
+                    throw new InvalidOperationException("No currency catalogue is loaded. Fix the file and run /currency reload.");
+                var presets = snapshot().CapturePresets.OrderBy(d => d.Key, StringComparer.Ordinal).SelectMany(d => d.Value.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => $"{d.Key}:{v.Key} ({(v.Key.EndsWith("-*") ? "prefix" : "exact")}); required attributes: " + (v.Value.RequiredAttributes.Count == 0 ? "none (item code only)" : string.Join(", ", v.Value.RequiredAttributes)))).ToArray();
+                result = FactionOperationResult.Success(presets.Length == 0 ? "No capture presets are configured." : "Loaded capture presets:\n" + string.Join("\n", presets));
+                break;
+            case "list":
+                result = FactionOperationResult.Success(string.Join("\n", snapshot().Currencies.Select(c => $"{c.Key}: {c.Value.DisplayName} ({(c.Value.Enabled ? "enabled" : "draft/disabled")}), {c.Value.Items.Count} items.")));
+                break;
+            case "info":
+                result = FactionOperationResult.Success(CurrencyInfoFormatter.Format(p[0], snapshot()));
+                break;
+            case "held":
+                var stack = Player().InventoryManager.ActiveHotbarSlot?.Itemstack;
+                if (stack?.Item == null)
+                    throw new InvalidOperationException("Hold an item first.");
+                result = FactionOperationResult.Success(stack.Item.Code + "\nAttributes: " + stack.Attributes.ToJsonToken());
+                break;
+            case "create":
+                result = edit(c =>
+                {
+                    if (!c.Currencies.TryAdd(p[0], new CurrencyDefinition { DisplayName = p[1] }))
+                        throw new InvalidOperationException("Currency already exists.");
+                });
+                break;
+            case "capture":
+                result = CurrencyService.Capture(Player(), p[0], edit, api.Logger);
+                break;
+            case "name":
+                result = edit(c => Item(Find(c)).DisplayName = p[2]);
+                break;
+            case "units":
+                result = edit(c =>
+                {
+                    Find(c).BaseUnitName = p[1];
+                    Find(c).BaseUnitPluralName = p[2];
+                });
+                break;
+            case "plural":
+                result = edit(c => Item(Find(c)).PluralDisplayName = p[2]);
+                break;
+            case "amount":
+                result = FactionOperationResult.Success(FormatAmount(p[0], DisplayNumber(1)) + " (equivalent: " + FormatEquivalent(p[0], DisplayNumber(1)) + ").");
+                break;
+            case "equivalent":
+                result = FactionOperationResult.Success(FormatEquivalent(p[0], DisplayNumber(1), p[2]));
+                break;
+            case "enableitem":
+                result = edit(c => Item(Find(c)).Enabled = bool.Parse(p[2]));
+                break;
+            case "attributes":
+                result = edit(c => CurrencyService.SetAttributes(c, p[0], p[1], p[2], p[3]));
+                break;
+            case "enable":
+                result = edit(c => Find(c).Enabled = bool.Parse(p[1]));
+                break;
+            case "value":
+                if (p[3] != "confirm")
+                    throw new InvalidOperationException("Changing value changes existing coins' purchasing power. Append confirm to proceed.");
+                result = edit(c => Item(Find(c)).BaseUnits = Number(2));
+                break;
+            case "move":
+                result = edit(c =>
+                {
+                    var list = Find(c).Items;
+                    var item = Item(Find(c));
+                    long position = Number(2);
+                    if (position > list.Count)
+                        throw new InvalidOperationException("Position exceeds catalogue size.");
+                    list.Remove(item);
+                    list.Insert((int)position - 1, item);
+                });
+                break;
+            case "removeitem":
+                result = edit(c =>
+                {
+                    var d = Find(c);
+                    d.Items.Remove(Item(d));
+                });
+                break;
+            case "remove":
+                result = edit(c =>
+                {
+                    if (c.FoundingCosts.Values.Any(cost => cost.CurrencyId == p[0]))
+                        throw new InvalidOperationException("Currency is referenced by a founding cost.");
+                    if (!c.Currencies.Remove(p[0]))
+                        throw new InvalidOperationException("Unknown currency tag.");
+                });
+                break;
+            case "reload":
+                result = reload();
+                break;
+            case "cost":
+                result = edit(c =>
+                {
+                    if (!knownType(p[0]))
+                        throw new InvalidOperationException("Unknown faction type.");
+                    c.FoundingCosts[p[0]] = new CurrencyCost
+                    {
+                        CurrencyId = p[1],
+                        BaseUnits = Number(2)
+                    };
+                });
+                break;
+            case "clearcost":
+                result = edit(c =>
+                {
+                    if (!c.FoundingCosts.Remove(p[0]))
+                        throw new InvalidOperationException("No currency founding cost exists for that type.");
+                });
+                break;
+            case "balance":
+                var inventory = new CurrencyInventoryPlan(api.World);
+                inventory.Include(Player());
+                var items = CurrencyService.Resolve(api.World, snapshot(), p[0]).OrderedItems().ToArray();
+                long total = 0;
+                foreach (var item in items)
+                    total = checked(total + checked(inventory.Count(Player(), s => CurrencyService.Matches(item, s)) * item.BaseUnits!.Value));
+                result = FactionOperationResult.Success($"Carried balance: {FormatAmount(p[0], total)} (hotbar and bag-provided slots).");
+                break;
+            default: throw new InvalidOperationException("Unknown currency command.");
+        }
+        return result;
+    }
+
     internal TextCommandResult OnCurrencyCommand(TextCommandCallingArgs args, string operation) => OnCurrency(operation, args);
     private void OnCurrencyDisconnect(IServerPlayer player)
     {
         currencyQuotes.RemoveWhere(q => q.Payer == player.PlayerUID);
+    }
+
+    internal static TextCommandResult OnJournalCurrency(TextCommandCallingArgs args, string operation, ICoreServerAPI api,
+        EconomyJournal.JournalEconomyCommands service, EconomyJournal.JournalRuntime runtime)
+    {
+        var now = DateTimeOffset.UtcNow;
+        try
+        {
+            var caller = args.Caller;
+            var result = operation switch
+            {
+                "pay" => service.PreviewWallet(caller, (string)args[0], (string)args[1],
+                    PositiveAmount((string)args[2], "Use a positive whole-number base-unit amount."), now),
+                "confirm" => service.ConfirmWallet(caller, (string)args[0], now),
+                "transaction" => service.Administration.Inspect(caller, (string)args[0]),
+                "transactions" => service.RecentCurrencyTransactions(caller),
+                _ => OnCurrencyCatalogue(api, caller, operation,
+                    Enumerable.Range(0, args.Parsers.Count).Select(i => (string)args[i]).ToArray(),
+                    runtime.CurrencySnapshot, edit => runtime.EditCurrencyCatalogue(caller, operation, edit, now),
+                    () => runtime.ReloadCurrencyCatalogue(caller, now), runtime.HasCurrencyFactionType, runtime.IsReady)
+            };
+            return EscapedResponse(result);
+        }
+        catch (Exception error) { return EscapedResponse(FactionOperationResult.Error(error.Message)); }
     }
 
     #endregion
@@ -318,6 +392,12 @@ internal sealed class ModCommandHandlers(
     {
         var r = service.Inspect(a.Caller, (string[])a[0]);
         return r.Succeeded ? TextCommandResult.Success(r.Message) : TextCommandResult.Error(r.Message);
+    }
+
+    internal static TextCommandResult OnJournalCurrencyLedger(TextCommandCallingArgs args, EconomyJournal.JournalHistoryCommands history)
+    {
+        try { return EscapedResponse(history.CurrencyLedger(args.Caller, (string[])args[0])); }
+        catch (Exception error) { return EscapedResponse(FactionOperationResult.Error(error.Message)); }
     }
 
     #endregion
@@ -406,7 +486,7 @@ internal sealed class ModCommandHandlers(
         }
 
         //If checks pass, runs faction requirements checker and sends its output to chat.
-        return ToChat(requirements.CheckPlayerRequirements(player, id, type));
+        return ToChat(requirements.CheckPlayerRequirements(player, id, type, creation.GameplayFees));
     }
 
     internal TextCommandResult OnCreateChildFaction(TextCommandCallingArgs args)
@@ -1434,9 +1514,10 @@ internal sealed class ModCommandHandlers(
             }
         }
 
-        var currencyCost = requirements.Currency?.FoundingCost(id);
+        var fees = creation.GameplayFees;
+        var currencyCost = fees == null ? requirements.Currency?.FoundingCost(id) : fees.FoundingCost(id);
         if (currencyCost != null)
-            lines.Add($"Currency founding cost: {requirements.Currency!.FormatAmount(currencyCost.CurrencyId, currencyCost.BaseUnits)} (consumed).");
+            lines.Add($"Currency founding cost: {(fees == null ? requirements.Currency!.FormatAmount(currencyCost.CurrencyId, currencyCost.BaseUnits) : fees.FormatAmount(currencyCost.CurrencyId, currencyCost.BaseUnits))} (consumed).");
         return TextCommandResult.Success(string.Join("\n", lines));
     }
 
@@ -1449,7 +1530,7 @@ internal sealed class ModCommandHandlers(
 
     #region Influence
 
-    internal TextCommandResult OnInfluence(TextCommandCallingArgs args, InfluenceService service)
+    internal static TextCommandResult OnInfluence(TextCommandCallingArgs args, InfluenceService service)
     {
         var r = service.Handle(args.Caller, (string)args[0], (string[])args[1]);
         return r.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(r.Message)) : TextCommandResult.Error(NativeChatText.Escape(r.Message));
@@ -1459,13 +1540,85 @@ internal sealed class ModCommandHandlers(
 
     #region Ledger
 
+    internal static TextCommandResult OnJournalLedger(TextCommandCallingArgs args, EconomyJournal.JournalEconomyCommands? economy,
+        EconomyJournal.JournalTaxCommands? billing)
+    {
+        var parts = (string[])args[0];
+        var caller = args.Caller;
+        string? operation = parts.FirstOrDefault();
+        const string ledgerHelp = "Use /ledger info <ledger> [page]; deposit <ledger> <currency> [quantity]; "
+            + "withdraw <ledger> <currency> <groupId> <quantity>; pay <sourceLedger> <recipientLedger> <currency> <baseUnits>; history <ledger> [page].\n"
+            + "Ledger references: me, player:<nameOrUid>, faction:<nameOrId>, server, or ledger ID. Quote references containing spaces.";
+        string help = economy == null ? "" : ledgerHelp;
+        if (economy?.HasDissolution == true)
+            help += "\nFaction dissolution: /ledger disposal <faction-ledger> policy|share|removeshare ...; /ledger dissolve <faction-ledger> [forgive|treasury].";
+        if (economy != null && caller.HasPrivilege(Privilege.controlserver))
+            help += "\nAdministrator tools: freeze <ledger> true|false <reason>; adjust <ledger> <currency> add|remove <catalogueId|groupId> <quantity> <reason>; "
+                + "transaction <id>; export <id>; recover <id> <reason>; reconcilepayments; reload; archive info|preview|run."
+                + (economy.HasCatalogueCommands ? " Reconcile the currency catalogue with /ledger reconcilecatalogue." : "");
+        if (billing != null)
+        {
+            if (operation is "billing" or "taxresolve" or "taxrefund")
+                return EscapedResponse(billing.LedgerCommand(caller, parts));
+            help = economy == null ? EconomyJournal.JournalTaxCommands.LedgerHelp(caller)
+                : help + "\n" + EconomyJournal.JournalTaxCommands.LedgerHelp(caller);
+        }
+        if (operation is null or "help") return EscapedResponse(FactionOperationResult.Success(help));
+        if (economy == null) return EscapedResponse(FactionOperationResult.Error(help));
+
+        long Number(string value) => PositiveAmount(value, "Use a positive whole number within the technical limit.");
+        var now = DateTimeOffset.UtcNow;
+        var admin = economy.Administration;
+        try
+        {
+            if (parts is ["dissolve", var closingLedger, "confirm", var token] && economy.HasDissolution)
+                return OnJournalDissolutionConfirm(args, economy, closingLedger, token, now);
+            var result = parts switch
+            {
+                ["info", var ledger] => FactionOperationResult.Success(economy.Describe(caller, ledger, 1, now)),
+                ["info", var ledger, var page] => FactionOperationResult.Success(economy.Describe(caller, ledger, checked((int)Number(page)), now)),
+                ["history", var ledger] => economy.History.Ledger(caller, ledger, 1),
+                ["history", var ledger, var page] => economy.History.Ledger(caller, ledger, checked((int)Number(page))),
+                ["deposit", var ledger, var tag] => economy.Deposit(caller, ledger, tag, null, now),
+                ["deposit", var ledger, var tag, var quantity] => economy.Deposit(caller, ledger, tag, Number(quantity), now),
+                ["withdraw", var ledger, var tag, var group, var quantity] => economy.Withdraw(caller, ledger, tag, group, Number(quantity), now),
+                ["pay", var source, var target, var tag, var amount] => economy.Pay(caller, source, target, tag, Number(amount), now),
+                ["freeze", var ledger, var frozen, var reason] => admin.Freeze(caller, ledger, bool.Parse(frozen), reason, now),
+                ["adjust", var ledger, var tag, var mode, var entry, var quantity, var reason] => admin.Adjust(caller, ledger, tag, mode, entry, Number(quantity), reason, now),
+                ["transaction", var id] => admin.Inspect(caller, id),
+                ["export", var id] => admin.Export(caller, id),
+                ["recover", var id, var reason] => admin.Recover(caller, id, reason, now),
+                ["reconcilepayments"] => admin.ReconcileParcels(caller, now),
+                ["reload"] => admin.Reload(caller),
+                ["reconcilecatalogue"] when economy.HasCatalogueCommands => economy.ReloadCatalogue(caller, now),
+                ["disposal" or "dissolve", var ledger, .. var options] when economy.HasDissolution
+                    => economy.Dissolution(caller, ledger, options, operation == "disposal", now),
+                ["archive", "info" or "preview" or "run"] => admin.Archive(caller, parts[1], now),
+                _ => FactionOperationResult.Error(help)
+            };
+            return EscapedResponse(result);
+        }
+        catch (Exception error) { return EscapedResponse(FactionOperationResult.Error(error.Message)); }
+    }
+
+    private static TextCommandResult OnJournalDissolutionConfirm(TextCommandCallingArgs args, EconomyJournal.JournalEconomyCommands economy,
+        string ledger, string token, DateTimeOffset utc)
+    {
+        string faction = economy.ConfirmDissolution(args.Caller, ledger, token, utc);
+        if (!economy.StartsFactionRemoval)
+            return EscapedResponse(FactionOperationResult.Success("Dissolution approved. Run /faction remove to continue."));
+        economy.StartFactionRemoval(args, faction, token, result => ((IServerPlayer)args.Caller.Player!).SendMessage(
+            GlobalConstants.GeneralChatGroup, NativeChatText.Escape(result.Message), result.Succeeded ? EnumChatType.Notification : EnumChatType.CommandError));
+        return TextCommandResult.Deferred;
+    }
+
     internal TextCommandResult OnLedger(TextCommandCallingArgs args, EconomyService service)
     {
         try
         {
             var p = (string[])args[0];
             var caller = args.Caller;
-            long Number(int i) => long.TryParse(p[i], NumberStyles.None, CultureInfo.InvariantCulture, out long n) && n > 0 && n <= CurrencyMath.MaxValue ? n : throw new InvalidOperationException("Use a positive whole number within the technical limit.");
+            long Number(int i) => PositiveAmount(p[i], "Use a positive whole number within the technical limit.");
             FactionOperationResult result;
             if (p.Length == 0 || p[0] == "help")
             {
@@ -1473,6 +1626,7 @@ internal sealed class ModCommandHandlers(
                 if (caller.HasPrivilege(Privilege.controlserver))
                     help += "\nAdministrator tools: freeze <ledger> true|false <reason>; adjust <ledger> <currency> add|remove <catalogueId|groupId> <quantity> <reason>; transaction <id>; export <id>; recover <id> <reason>; reload; reconcilecatalogue; reconcilepayments; archive info|preview|run.";
                 help += "\nInventory tax refunds: /ledger taxrefund [billId].";
+                help += "\nBilling progress: /ledger billing status. Administrators may use /ledger billing pause|resume.";
                 help += "\nFor unpaid taxes owed to a dissolving faction: /ledger dissolve <faction-ledger> forgive|treasury.";
                 if (caller.HasPrivilege(Privilege.controlserver))
                     help += "\nHeld tax payments: /ledger taxresolve list|info|confirm or /ledger taxresolve <billId> treasury|refund <reason>.";
@@ -1481,6 +1635,9 @@ internal sealed class ModCommandHandlers(
 
             switch (p[0])
             {
+                case "billing" when p.Length == 2:
+                    result = service.BillingControl(caller, p[1]);
+                    break;
                 case "taxresolve":
                     result = service.ResolveHeldTax(caller, p[1..]);
                     break;
@@ -1633,7 +1790,7 @@ internal sealed class ModCommandHandlers(
 
     #region Parcel Boundaries
 
-    internal TextCommandResult OnParcelBoundary(TextCommandCallingArgs args, string command, ParcelBoundaryService service)
+    internal static TextCommandResult OnParcelBoundary(TextCommandCallingArgs args, string command, ParcelBoundaryService service)
     {
         var result = command == "expansion" ? service.Configure(args.Caller, (string[])args[0]) : command == "expand" ? service.Expand(args.Caller, (string[])args[0]) : command == "releaseall" ? service.ReleaseAll(args.Caller, (string[])args[0]) : command == "subdivide" ? service.Subdivide(args.Caller, (string[])args[0]) : command == "assemble" ? service.Assemble(args.Caller, (string[])args[0]) : service.Release(args.Caller, (string[])args[0]);
         return EscapedResponse(result);
@@ -1663,6 +1820,12 @@ internal sealed class ModCommandHandlers(
     #endregion
 
     #region Parcel Sales
+
+    internal static TextCommandResult OnJournalParcelSale(TextCommandCallingArgs args, EconomyJournal.JournalParcelCommands service)
+    {
+        try { return EscapedResponse(service.List(args.Caller, (string[])args[0])); }
+        catch (Exception error) { return EscapedResponse(FactionOperationResult.Error(error.Message)); }
+    }
 
     internal TextCommandResult OnParcelSale(TextCommandCallingArgs a, ParcelSaleService service)
     {
@@ -1844,8 +2007,8 @@ internal sealed class ModCommandHandlers(
                 case "info":
                     var inspected = parcels.Find(Value());
                     message = Describe(inspected);
-                    if (inspected.SaleOffer != null && sales != null)
-                        message += "\n" + sales.Describe(inspected);
+                    if (inspected.SaleOffer != null && (describeJournalSale?.Invoke(inspected) ?? sales?.Describe(inspected)) is { } listing)
+                        message += "\n" + listing;
                     break;
                 case "here":
                     var position = Player().Entity.Pos.AsBlockPos;
@@ -1931,6 +2094,15 @@ internal sealed class ModCommandHandlers(
             return TextCommandResult.Error(ex.Message);
         }
     }
+
+    internal static TextCommandResult OnJournalBuyParcel(TextCommandCallingArgs args, EconomyJournal.JournalParcelCommands service)
+    {
+        try { return EscapedResponse(service.Buy(args.Caller, (string[])args[0], DateTimeOffset.UtcNow)); }
+        catch (Exception error) { return EscapedResponse(FactionOperationResult.Error(error.Message)); }
+    }
+
+    internal static TextCommandResult OnJournalParcelOffer(TextCommandCallingArgs args, EconomyJournal.JournalParcelCommands service)
+        => EscapedResponse(service.Offers.Offer(args.Caller, (string)args[0], (string[])args[1]));
 
     internal TextCommandResult OnParcelCommand(TextCommandCallingArgs args, string operation) => OnParcel(operation, args);
     internal TextCommandResult OnParcelOffer(TextCommandCallingArgs args)
@@ -2018,14 +2190,14 @@ internal sealed class ModCommandHandlers(
 
     #region Tax Log
 
-    internal TextCommandResult OnTaxForgive(TextCommandCallingArgs args, ParcelTaxCreditorLog service, EconomyService economy)
+    internal static TextCommandResult OnTaxForgive(TextCommandCallingArgs args, ParcelTaxCreditorLog service, EconomyService? economy = null)
     {
         var result = service.Forgive(args.Caller, (string[])args[0], economy);
         string message = NativeChatText.Escape(result.Message);
         return result.Succeeded ? TextCommandResult.Success(message) : TextCommandResult.Error(message);
     }
 
-    internal TextCommandResult OnTaxLog(TextCommandCallingArgs args, ParcelTaxCreditorLog service)
+    internal static TextCommandResult OnTaxLog(TextCommandCallingArgs args, ParcelTaxCreditorLog service)
     {
         var result = service.Handle(args.Caller, (string)args[0], (string[])args[1]);
         string message = NativeChatText.Escape(result.Message);
@@ -2036,8 +2208,8 @@ internal sealed class ModCommandHandlers(
 
     #region Tax Notebooks
 
-    internal TextCommandResult OnIssueTaxNotebook(TextCommandCallingArgs args, ParcelTaxNotebookService service) => EscapedResponse(service.Issue(args.Caller, (string)args[0], (string[])args[1]));
-    internal TextCommandResult OnReadTaxNotebook(TextCommandCallingArgs args, ParcelTaxNotebookService service)
+    internal static TextCommandResult OnIssueTaxNotebook(TextCommandCallingArgs args, ParcelTaxNotebookService service) => EscapedResponse(service.Issue(args.Caller, (string)args[0], (string[])args[1]));
+    internal static TextCommandResult OnReadTaxNotebook(TextCommandCallingArgs args, ParcelTaxNotebookService service)
     {
         try
         {
@@ -2058,10 +2230,12 @@ internal sealed class ModCommandHandlers(
 
     #region Tax Payments
 
-    internal TextCommandResult OnMemberTaxBills(TextCommandCallingArgs args, ParcelTaxPaymentCommands service) => EscapedResponse(service.InspectMembership(args.Caller, (string[])args[0]));
-    internal TextCommandResult OnMemberTaxPay(TextCommandCallingArgs args, ParcelTaxPaymentCommands service) => EscapedResponse(service.Pay(args.Caller, (string[])args[0], membership: true));
-    internal TextCommandResult OnParcelTaxBills(TextCommandCallingArgs args, ParcelTaxPaymentCommands service) => EscapedResponse(service.Inspect(args.Caller, (string[])args[0]));
-    internal TextCommandResult OnParcelTaxPay(TextCommandCallingArgs args, ParcelTaxPaymentCommands service) => EscapedResponse(service.Pay(args.Caller, (string[])args[0]));
+    internal static TextCommandResult OnMemberTaxBills(TextCommandCallingArgs args, ParcelTaxPaymentCommands service) => EscapedResponse(service.InspectMembership(args.Caller, (string[])args[0]));
+    internal static TextCommandResult OnMemberTaxPay(TextCommandCallingArgs args, ParcelTaxPaymentCommands service) => EscapedResponse(service.Pay(args.Caller, (string[])args[0], membership: true));
+    internal static TextCommandResult OnParcelTaxBills(TextCommandCallingArgs args, ParcelTaxPaymentCommands service) => EscapedResponse(service.Inspect(args.Caller, (string[])args[0]));
+    internal static TextCommandResult OnParcelTaxPay(TextCommandCallingArgs args, ParcelTaxPaymentCommands service) => EscapedResponse(service.Pay(args.Caller, (string[])args[0]));
+    internal static TextCommandResult OnJournalUpkeep(TextCommandCallingArgs args, EconomyJournal.JournalTaxCommands service)
+        => EscapedResponse(service.Upkeep(args.Caller, (string)args[0], (string[])args[1]));
 
     #endregion
 
@@ -2074,7 +2248,7 @@ internal sealed class ModCommandHandlers(
 
     #region Wilderness
 
-    internal TextCommandResult OnParcelWilderness(TextCommandCallingArgs args, string command, ParcelWildernessService service)
+    internal static TextCommandResult OnParcelWilderness(TextCommandCallingArgs args, string command, ParcelWildernessService service)
     {
         var result = command == "claim" ? service.Claim(args.Caller, (string[])args[0]) : service.Configure(args.Caller, (string[])args[0]);
         return EscapedResponse(result);

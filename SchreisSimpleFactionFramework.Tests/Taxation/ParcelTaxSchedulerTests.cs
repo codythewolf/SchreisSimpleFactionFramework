@@ -196,14 +196,20 @@ public sealed partial class InfluenceScenarios
             if (interrupted || key != "schreissimplefactions:factiondata") return;
             var world = JsonSerializer.Deserialize<FactionWorldData>(bytes)!;
             if (world.Economy.TaxCutoff?.Day != first.DueDay
-                || world.Economy.Transactions.LastOrDefault()?.Operation != "tax-collection-checked") return;
+                || world.Economy.Billing?.Phase != BillingPhase.FinancialState) return;
             interrupted = true;
             throw new IOException("Injected interruption during earlier cutoff settlement.");
         }))
             TickPastTaxBoundary(calendar, first.DueDay + calendar.DaysPerMonth);
         Assert.True(interrupted);
         Assert.Equal(first.DueDay, Mod.Economy!.InspectRegister(Admin).TaxCutoff?.Day);
-        Assert.True(parcels.TaxScheduler!.Synchronize());
+        Good(Mod.Economy.BillingControl(Admin, "pause"));
+        Assert.True(Mod.Economy.PendingCutoff!.Paused);
+        Assert.False(parcels.TaxScheduler!.Synchronize());
+        Good(Mod.Economy.BillingControl(Admin, "resume"));
+        bool complete = false;
+        for (int i = 0; i < 12 && !complete; i++) complete = parcels.TaxScheduler!.Synchronize();
+        Assert.True(complete);
         var taxes = parcels.Snapshot().Taxes;
         Assert.Single(taxes.Obligations, b => b.CycleId == first.Id);
         Assert.DoesNotContain(taxes.Obligations, b => taxes.Cycles.Any(c => c.Id == b.CycleId

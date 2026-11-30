@@ -35,7 +35,7 @@ namespace FactionFramework
                 factionId => snapshot.GetValueOrDefault(factionId));
 
             factions.Synchronize = Reconcile;
-            api.Event.SaveGameLoaded += OnLoaded;
+            api.Event.SaveGameLoaded += Initialize;
             api.Event.PlayerNowPlaying += OnPlayer;
             retryListenerId = api.Event.RegisterGameTickListener(_ =>
             {
@@ -44,7 +44,7 @@ namespace FactionFramework
             }, 30000);
         }
 
-        private void OnLoaded()
+        internal void Initialize()
         {
             ready = true;
             Reconcile();
@@ -346,7 +346,7 @@ namespace FactionFramework
         public void Dispose()
         {
             api.Event.UnregisterGameTickListener(retryListenerId);
-            api.Event.SaveGameLoaded -= OnLoaded;
+            api.Event.SaveGameLoaded -= Initialize;
             api.Event.PlayerNowPlaying -= OnPlayer;
             factions.Synchronize = null;
         }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json.Serialization;
+using FactionFramework.EconomyJournal;
 using ProtoBuf;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
@@ -80,16 +81,25 @@ internal sealed class ParcelTaxNotebookService
     private readonly ParcelService parcels;
     private readonly FactionService factions;
     private readonly ParcelTaxCreditorLog log;
-    private readonly CurrencyJournal recovery;
+    private readonly Action<IPlayer> requireInventoryReady;
+    private readonly CurrencyJournal? legacyRecovery;
 
     internal ParcelTaxNotebookService(ICoreServerAPI api, ParcelService parcels, FactionService factions,
         ParcelTaxCreditorLog log, CurrencyJournal recovery)
+        : this(api, parcels, factions, log, recovery.EnsureReady) => legacyRecovery = recovery;
+
+    internal ParcelTaxNotebookService(ICoreServerAPI api, ParcelService parcels, FactionService factions,
+        ParcelTaxCreditorLog log, JournalInventoryProvider inventory)
+        : this(api, parcels, factions, log, inventory.RequireReadyForNew) { }
+
+    private ParcelTaxNotebookService(ICoreServerAPI api, ParcelService parcels, FactionService factions,
+        ParcelTaxCreditorLog log, Action<IPlayer> requireInventoryReady)
     {
         this.api = api;
         this.parcels = parcels;
         this.factions = factions;
         this.log = log;
-        this.recovery = recovery;
+        this.requireInventoryReady = requireInventoryReady;
     }
     internal void RegisterNetwork()
     {
@@ -131,6 +141,7 @@ internal sealed class ParcelTaxNotebookService
     internal FactionOperationResult Issue(Caller caller, string reference, string[] options)
     {
         CurrencyInventoryPlan? inventory = null;
+        ParcelTaxNotebook? notebook = null;
         bool applied = false;
         try
         {
@@ -142,9 +153,9 @@ internal sealed class ParcelTaxNotebookService
             var faction = factions.GetFactions().FirstOrDefault(f => f.Id == reference || f.Name.Equals(reference, StringComparison.OrdinalIgnoreCase))
                 ?? throw new InvalidOperationException("Unknown faction.");
             FactionAuthorization.RequirePermission(faction, caller, FactionPermission.IssueParcelTaxNotebooks);
-            recovery.EnsureReady(player);
+            requireInventoryReady(player);
             var scope = options[0] == "incoming" ? ParcelTaxNotebookScope.Incoming : ParcelTaxNotebookScope.Full;
-            var notebook = new ParcelTaxNotebook(Guid.NewGuid().ToString("N"), faction.Id, faction.Name, scope,
+            notebook = new ParcelTaxNotebook(Guid.NewGuid().ToString("N"), faction.Id, faction.Name, scope,
                 player.PlayerUID, api.World.Calendar.TotalDays) { TaxScope = taxScope };
             var item = api.World.GetItem(new AssetLocation(ItemCode)) ?? throw new InvalidOperationException("The tax notebook item is unavailable.");
             var stack = new ItemStack(item, 1);
@@ -170,8 +181,11 @@ internal sealed class ParcelTaxNotebookService
                 catch (Exception rollback)
                 {
                     inventory!.Notify(api);
-                    return recovery.RecordInventoryReview(caller.Player!, inventory,
-                        new OperationRollbackException("Tax notebook inventory restoration requires review.", ex, rollback).ToString());
+                    var failure = new OperationRollbackException("Tax notebook inventory restoration requires review.", ex, rollback);
+                    if (legacyRecovery != null) return legacyRecovery.RecordInventoryReview(caller.Player!, inventory, failure.ToString());
+                    // Each notebook is a unique reference granted into an empty slot. No currency is moved.
+                    api.Logger.Error($"[FactionFramework] Notebook {notebook!.Id} issuance for {notebook.IssuerUid} requires review: {failure}");
+                    return FactionOperationResult.RecoveryRequired(failure.Message);
                 }
             return RecoveryRequiredException.Contains(ex) ? FactionOperationResult.RecoveryRequired(ex.Message) : FactionOperationResult.Error(ex.Message);
         }

@@ -135,7 +135,7 @@ public sealed partial class ParcelService
     {
         EnsureProtection();
         var snapshot = Copy(data);
-        snapshot.Taxes.FundedCycles = ReadFundedTaxCycles();
+        snapshot.Taxes.SettledCycles = ReadSettledTaxCycles();
         snapshot.Taxes.DissolvedBills = ReadDissolvedTaxBills();
         return snapshot;
     }
@@ -171,7 +171,7 @@ public sealed partial class ParcelService
         if (!IsLoaded || rollbackFaults.ContainsKey("world-register")) return;
         try
         {
-            bool observed = TaxScheduler?.Synchronize() == true && (HasActiveTaxPolicies
+            bool observed = TaxScheduler?.ObserveAtWorldSave() == true && (HasActiveTaxPolicies
                 || factions?.TracksMembershipTaxClock == true || factions?.TracksInfluenceUpkeep == true);
             ReconcileProtection();
             var candidate = observed ? Copy(data) : data;
@@ -189,9 +189,11 @@ public sealed partial class ParcelService
         if (rollbackFaults.ContainsKey("world-register")) throw new RecoveryRequiredException("World-register rollback requires administrator review before further writes.");
         if (candidate.Taxes.Revision != data.Taxes.Revision)
             throw new InvalidOperationException("Parcel tax data changed while the operation was prepared.");
+        RequireBillingParcelChanges(candidate);
         var prepared = Copy(candidate);
         Authority?.PrepareStore(data, prepared, authoritySynchronization);
         prepareTaxRestructuring?.Invoke(prepared);
+        ProtectJournalPendingTaxPayments(prepared);
         if (prepared.Taxes.Cycles.Count > 0) ObserveTaxEligibility(prepared, authoritySynchronization);
         if (taxWrite || prepared.Taxes.ClosedCycles.Count != data.Taxes.ClosedCycles.Count
             || prepared.Taxes.Releases.Count != data.Taxes.Releases.Count
@@ -315,11 +317,13 @@ public sealed partial class ParcelService
     }
     internal FactionOperationResult TransferOwnership(string parcelId, string expected, string kind, string? ownerId, string? accessUid,
         string actorUid, string expectedTaxes, string? purchaseTransactionId = null, ParcelGiftEvidence? gift = null,
-        CurrencyCredit? saleCredit = null, string? administratorToken = null)
+        CurrencyCredit? saleCredit = null, string? administratorToken = null, ParcelJournalReceipt? journalReceipt = null)
     {
         bool committed = false;
         try
         {
+            if (journalReceipt != null && (gift != null || saleCredit != null || administratorToken != null))
+                throw new InvalidOperationException("Journal ownership receipts cannot share a legacy transfer/payment case.");
             if (gift != null)
             {
                 gift.Validate(); RequireLoaded();
@@ -345,11 +349,12 @@ public sealed partial class ParcelService
             var candidate = Copy(data);
             var next = candidate.Parcels.Single(p => p.Id == parcelId);
             double day = api.World.Calendar.TotalDays;
-            var taxes = candidate.Taxes.PreviewTransfer(parcelId, kind, ownerId, day, ReadFundedTaxCycles(), ReadDissolvedTaxBills());
+            var taxes = candidate.Taxes.PreviewTransfer(parcelId, kind, ownerId, day, ReadSettledTaxCycles(), ReadDissolvedTaxBills());
             CheckTaxTransferStamp(taxes, expectedTaxes);
             candidate.Taxes.RecordTransfer(previous, kind, ownerId, actorUid, day, administratorToken, taxes);
             if (saleCredit != null) candidate.CurrencyCredits.Add(Copy(saleCredit));
             var defaultPolicy = AssignRecipient(candidate, next, kind, ownerId, accessUid, actorUid, purchaseTransactionId);
+            if (journalReceipt != null) CompleteJournalTransfer(candidate, purchaseTransactionId ?? throw new InvalidOperationException("Missing journal purchase ID."), journalReceipt);
             if (gift != null) next.OwnershipHistory[^1].Gift = Copy(gift);
             // Fresh projection clears old grants before applying the recipient's copied default policy.
             Validate(candidate); CommitProjection(previous, next, candidate); committed = true;

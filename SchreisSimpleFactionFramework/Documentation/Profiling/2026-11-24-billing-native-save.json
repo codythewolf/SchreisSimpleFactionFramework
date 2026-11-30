@@ -1,0 +1,95 @@
+{
+  "engineVersion": "1.22.7",
+  "workload": {
+    "knownPlayers": 64,
+    "onlinePlayers": 24,
+    "currencies": 3,
+    "retainedTransfers": 35690,
+    "factions": 43,
+    "parcels": 326,
+    "initiallyActiveSoIs": 103,
+    "billTotal": 355,
+    "activeJournalPages": 1536,
+    "checkpointRecordsPerStep": 128,
+    "attemptsPerBatch": 32,
+    "batchIntervalMs": 1000,
+    "normalAutosaveIntervalSeconds": 300
+  },
+  "matchingState": {
+    "openingBalanceHash": "CF100229BF74F8925B439434EB188F72E0A2C2B77BCCB629B08090B95A4A88D0",
+    "closingBalanceHash": "DA6F24E0383AFD9679C28CE102489B487B587CC391F26DCF0A1E1968AC809ED5",
+    "closingInfluenceStateHash": "20DF158DDE0A8EAD65931BAAF32DC34C919616D1B715C2660347F739E33C9600",
+    "initialTotals": [
+      10800000,
+      442800000,
+      3682800000
+    ],
+    "finalTotals": [
+      10799984,
+      442800000,
+      3682800000
+    ]
+  },
+  "normalAutosave": {
+    "cutoff": {
+      "TriggerMs": 1122.6092,
+      "CompleteMs": 298360.2462,
+      "ObservationMs": 298444.097,
+      "FirstRestrictionMs": 1122.9369,
+      "RestrictionClearedMs": 298360.2268,
+      "NativeSaveCallbacks": 1,
+      "FirstSaveMs": 295105.0859,
+      "BusyTickMaxMs": 2860,
+      "Upkeep": 103,
+      "Membership": 165,
+      "Parcel": 87,
+      "HeldAmount": 16,
+      "ProbeStartMs": null,
+      "FinancialStateMs": 22282.4015,
+      "DatabaseCommitMs": 297695.8869,
+      "DatabaseWriteMs": 2341.2658,
+      "BillingSaveRequests": 0,
+      "SaveRequestMs": null
+    },
+    "restrictionMs": 297237.2899,
+    "afterSaveCallbackUntilDatabaseCommitMs": 2590.801,
+    "afterDatabaseCommitUntilRestrictionClearedMs": 664.3399,
+    "restartVerified": {
+      "replayedPayments": 9,
+      "reopenedCoffers": 24,
+      "heldBillsDelivered": 16,
+      "heldFundsDelivered": 16
+    }
+  },
+  "cutoffTriggeredSave": {
+    "cutoff": {
+      "TriggerMs": 1118.4141,
+      "CompleteMs": 25752.2869,
+      "ObservationMs": 25849.6308,
+      "FirstRestrictionMs": 1118.781,
+      "RestrictionClearedMs": 25752.2681,
+      "NativeSaveCallbacks": 1,
+      "FirstSaveMs": 23388.1124,
+      "BusyTickMaxMs": 1208,
+      "Upkeep": 103,
+      "Membership": 165,
+      "Parcel": 87,
+      "HeldAmount": 16,
+      "ProbeStartMs": null,
+      "FinancialStateMs": 22266.3613,
+      "DatabaseCommitMs": 25253.7881,
+      "DatabaseWriteMs": 1706.1052,
+      "BillingSaveRequests": 1,
+      "SaveRequestMs": 62.0516
+    },
+    "restrictionMs": 24633.4871,
+    "afterSaveCallbackUntilDatabaseCommitMs": 1865.6757,
+    "afterDatabaseCommitUntilRestrictionClearedMs": 498.48,
+    "restartVerified": {
+      "replayedPayments": 9,
+      "reopenedCoffers": 24,
+      "heldBillsDelivered": 16,
+      "heldFundsDelivered": 16
+    }
+  }
+}

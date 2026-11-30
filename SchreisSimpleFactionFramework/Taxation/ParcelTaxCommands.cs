@@ -73,10 +73,13 @@ public sealed class ParcelTaxCommands
     private readonly ICoreServerAPI api;
     private readonly FactionService factions;
     private readonly ParcelService parcels;
-    private readonly CurrencyService currency;
+    private readonly ParcelCurrencyAccess currency;
     private const string Usage = "Use /faction tax <faction> info, draft <currency> <fixed> <perBlock> [<months> <first|last|day>], enable, disable, or estimate <parcel>.";
 
     public ParcelTaxCommands(ICoreServerAPI api, FactionService factions, ParcelService parcels, CurrencyService currency)
+        : this(api, factions, parcels, ParcelCurrencyAccess.From(currency)) { }
+
+    internal ParcelTaxCommands(ICoreServerAPI api, FactionService factions, ParcelService parcels, ParcelCurrencyAccess currency)
     {
         this.api = api;
         this.factions = factions;
@@ -97,7 +100,7 @@ public sealed class ParcelTaxCommands
             if (args is ["draft", var tag, var fixedText, var rate, var months, var day])
             {
                 var policy = ParsePolicy(tag, fixedText, rate, months, day, actor, api.World.Calendar.TotalDays);
-                currency.Resolve(policy.Terms.Currency);
+                currency.RequireEnabled(policy.Terms.Currency);
                 parcels.SaveTaxPolicy(id, policy);
                 return FactionOperationResult.Success(Describe("Global maintenance draft (inactive)", policy));
             }
@@ -106,7 +109,7 @@ public sealed class ParcelTaxCommands
             if (args is ["enable"])
             {
                 if (draft == null) throw new InvalidOperationException("Save a global maintenance draft before enabling.");
-                currency.Resolve(draft.Terms.Currency);
+                currency.RequireEnabled(draft.Terms.Currency);
                 parcels.SetTaxPolicyEnabled(id, true, actor);
                 taxes = parcels.Snapshot().Taxes;
             }
@@ -143,7 +146,7 @@ public sealed class ParcelTaxCommands
             if (arguments is ["draft", var tag, var fixedText, var rateText, var monthsText, var dayText])
             {
                 var policy = ParsePolicy(tag, fixedText, rateText, monthsText, dayText, actor, api.World.Calendar.TotalDays);
-                currency.Resolve(policy.Terms.Currency);
+                currency.RequireEnabled(policy.Terms.Currency);
                 parcels.SaveTaxPolicy(faction.Id, policy);
                 return FactionOperationResult.Success("Draft saved. " + Describe("Tax draft (inactive)", policy));
             }
@@ -155,7 +158,7 @@ public sealed class ParcelTaxCommands
                 {
                     var savedDraft = parcels.Snapshot().Taxes.Policies.GetValueOrDefault(faction.Id)
                         ?? throw new InvalidOperationException("Save a parcel tax draft before enabling billing.");
-                    currency.Resolve(savedDraft.Terms.Currency);
+                    currency.RequireEnabled(savedDraft.Terms.Currency);
                 }
                 parcels.SetTaxPolicyEnabled(faction.Id, enable, actor);
                 return FactionOperationResult.Success(enable ? "Parcel tax policy enabled. " + DescribeActive(parcels.Snapshot().Taxes.ActivePolicies[faction.Id])
@@ -177,7 +180,7 @@ public sealed class ParcelTaxCommands
                 || ParcelAuthorityResolver.Resolve(state, world.Authority.Source, updateChoice: false).GovernorId != faction.Id)
                 throw new InvalidOperationException("The parcel needs a resolved governing authority matching this faction.");
 
-            currency.Resolve(draft.Terms.Currency);
+            currency.RequireEnabled(draft.Terms.Currency);
             int daysPerMonth = checked((int)api.World.Calendar.DaysPerMonth);
             long month = draft.Schedule.Anchor(api.World.Calendar.TotalDays, daysPerMonth);
             long start = draft.Schedule.Cutoff(month, daysPerMonth);

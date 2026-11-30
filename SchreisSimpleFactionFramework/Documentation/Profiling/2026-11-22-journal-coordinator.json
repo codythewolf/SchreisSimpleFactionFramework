@@ -1,0 +1,163 @@
+{
+  "LocalDate": "2026-11-22",
+  "Scope": "Actual inert production reducer/writer with synthetic cold operational shape; not full gameplay or sustained stability",
+  "Verification": {
+    "Total": 130,
+    "Passed": 130,
+    "CoordinatorCases": 30,
+    "NativeCoordinatorRestarts": 2
+  },
+  "Final": {
+    "MeasuredUtc": "2026-11-22T18:31:37.5717838-07:00",
+    "Scope": "Real reducer and writer with synthetic two-account cold history; not full gameplay, native save or billing performance.",
+    "Runtime": ".NET 10.0.14",
+    "Results": [
+      {
+        "History": 1000,
+        "Payments": 120,
+        "PaymentMs": {
+          "Median": 0.6573,
+          "P95": 1.992,
+          "Max": 3.0617
+        },
+        "PaymentAllocationBytes": {
+          "Median": 479048,
+          "Max": 803688
+        },
+        "CheckpointBeginMs": 0.0136,
+        "CheckpointSteps": 22,
+        "CheckpointServiceMs": 51.137900000000016,
+        "CheckpointStepMaxMs": 5.6059,
+        "CheckpointAllocationBytes": 33026264,
+        "ReloadMs": 94.1204,
+        "RootBytes": 6875,
+        "CheckpointBytes": 1161904,
+        "RetainedSyntheticPrefixHasAuditDetail": false
+      },
+      {
+        "History": 10000,
+        "Payments": 120,
+        "PaymentMs": {
+          "Median": 1.0207,
+          "P95": 2.0107,
+          "Max": 3.7123
+        },
+        "PaymentAllocationBytes": {
+          "Median": 860712,
+          "Max": 1125944
+        },
+        "CheckpointBeginMs": 0.0049,
+        "CheckpointSteps": 164,
+        "CheckpointServiceMs": 431.61369999999994,
+        "CheckpointStepMaxMs": 7.0418,
+        "CheckpointAllocationBytes": 291074600,
+        "ReloadMs": 809.5109,
+        "RootBytes": 47320,
+        "CheckpointBytes": 10513717,
+        "RetainedSyntheticPrefixHasAuditDetail": false
+      },
+      {
+        "History": 35690,
+        "Payments": 120,
+        "PaymentMs": {
+          "Median": 2.6236,
+          "P95": 4.7083,
+          "Max": 18.5352
+        },
+        "PaymentAllocationBytes": {
+          "Median": 1868248,
+          "Max": 2125968
+        },
+        "CheckpointBeginMs": 0.0075,
+        "CheckpointSteps": 564,
+        "CheckpointServiceMs": 1818.6887000000008,
+        "CheckpointStepMaxMs": 31.7258,
+        "CheckpointAllocationBytes": 1028882232,
+        "ReloadMs": 3053.021,
+        "RootBytes": 161124,
+        "CheckpointBytes": 37282827,
+        "RetainedSyntheticPrefixHasAuditDetail": false
+      }
+    ]
+  },
+  "EarlierCombinedRun": {
+    "MeasuredUtc": "2026-11-22T18:25:42.1108457-07:00",
+    "Scope": "Real reducer and writer with synthetic two-account cold history; not full gameplay, native save or billing performance.",
+    "Runtime": ".NET 10.0.14",
+    "Results": [
+      {
+        "History": 1000,
+        "Payments": 120,
+        "PaymentMs": {
+          "Median": 0.5948,
+          "P95": 1.7013,
+          "Max": 2.2739
+        },
+        "PaymentAllocationBytes": {
+          "Median": 478984,
+          "Max": 804912
+        },
+        "CheckpointBeginMs": 0.0068,
+        "CheckpointSteps": 22,
+        "CheckpointServiceMs": 53.18000000000001,
+        "CheckpointStepMaxMs": 6.4753,
+        "CheckpointAllocationBytes": 32892168,
+        "ReloadMs": 98.1327,
+        "RootBytes": 6875,
+        "CheckpointBytes": 1161904,
+        "RetainedSyntheticPrefixHasAuditDetail": false
+      },
+      {
+        "History": 10000,
+        "Payments": 120,
+        "PaymentMs": {
+          "Median": 1.0548,
+          "P95": 2.2884,
+          "Max": 3.9875
+        },
+        "PaymentAllocationBytes": {
+          "Median": 860840,
+          "Max": 1126072
+        },
+        "CheckpointBeginMs": 0.0043,
+        "CheckpointSteps": 164,
+        "CheckpointServiceMs": 692.9794000000004,
+        "CheckpointStepMaxMs": 31.9958,
+        "CheckpointAllocationBytes": 291073952,
+        "ReloadMs": 784.224,
+        "RootBytes": 47320,
+        "CheckpointBytes": 10513717,
+        "RetainedSyntheticPrefixHasAuditDetail": false
+      },
+      {
+        "History": 35690,
+        "Payments": 120,
+        "PaymentMs": {
+          "Median": 2.0232,
+          "P95": 3.588,
+          "Max": 940.6526
+        },
+        "PaymentAllocationBytes": {
+          "Median": 1868056,
+          "Max": 2124744
+        },
+        "CheckpointBeginMs": 0.005,
+        "CheckpointSteps": 564,
+        "CheckpointServiceMs": 1739.6584999999998,
+        "CheckpointStepMaxMs": 31.5324,
+        "CheckpointAllocationBytes": 1028880872,
+        "ReloadMs": 2812.1162,
+        "RootBytes": 161124,
+        "CheckpointBytes": 37282827,
+        "RetainedSyntheticPrefixHasAuditDetail": false
+      }
+    ]
+  },
+  "Caveats": [
+    "Retained synthetic historical prefix omits audit-detail bodies",
+    "Payment timing precedes incremental checkpoint and uses helper seed-page packing",
+    "Cumulative allocation is not retained heap",
+    "Earlier 940.653ms maximum retained; no proven cause or latency ceiling",
+    "Normal native save durability, not per-commit fsync"
+  ]
+}

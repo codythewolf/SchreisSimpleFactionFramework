@@ -1,0 +1,8 @@
+{
+  "code": "coffer",
+  "class": "Block",
+  "drawtype": "cube",
+  "textures": { "all": { "base": "game:block/wood/planks/oak1" } },
+  "blockmaterial": "Wood",
+  "maxStackSize": 1
+}

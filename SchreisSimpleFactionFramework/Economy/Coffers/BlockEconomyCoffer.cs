@@ -10,7 +10,7 @@ namespace FactionFramework;
 
 public sealed class BlockEconomyCoffer : Block
 {
-    private static EconomyService Economy(IWorldAccessor world) => world.Api.ModLoader.GetModSystem<FactionFrameworkModSystem>().Economy ?? throw new InvalidOperationException("Economy unavailable.");
+    private static ICofferBackend Economy(IWorldAccessor world) => CofferBackends.Require(world);
     public override bool DoPlaceBlock(IWorldAccessor world, IPlayer byPlayer, BlockSelection blockSel, ItemStack byItemStack)
     {
         string id = byItemStack.Attributes.GetString(EconomyService.CofferAttribute, "");
@@ -66,13 +66,13 @@ public sealed class BlockEntityEconomyCoffer : BlockEntity
     public override void OnBlockRemoved()
     {
         if (Api.Side == EnumAppSide.Server)
-            try { Api.ModLoader.GetModSystem<FactionFrameworkModSystem>().Economy?.Unplaced(CofferId, Pos); }
+            try { CofferBackends.Find(Api.World)?.Unplaced(CofferId, Pos); }
             catch (Exception ex) { Api.Logger.Warning("{0}", "[FactionFramework] Removed Coffer link needs review; funds preserved: " + ex.Message); }
         dialog?.TryClose(); dialog?.Dispose(); dialog = null; base.OnBlockRemoved();
     }
     public override void OnBlockUnloaded()
     {
-        if (Api.Side == EnumAppSide.Server) Api.ModLoader.GetModSystem<FactionFrameworkModSystem>().Economy?.CloseAt(Pos);
+        if (Api.Side == EnumAppSide.Server) CofferBackends.Find(Api.World)?.CloseAt(Pos);
         dialog?.TryClose(); dialog?.Dispose(); dialog = null; base.OnBlockUnloaded();
     }
     public override void OnReceivedClientPacket(IPlayer fromPlayer, int packetid, byte[] data)
@@ -82,7 +82,7 @@ public sealed class BlockEntityEconomyCoffer : BlockEntity
         {
             if (data == null || data.Length > 2048) throw new InvalidOperationException("Invalid Coffer request size.");
             var request = JsonSerializer.Deserialize<CofferRequest>(data) ?? throw new InvalidOperationException("Invalid Coffer request.");
-            var economy = Api.ModLoader.GetModSystem<FactionFrameworkModSystem>().Economy ?? throw new InvalidOperationException("Economy unavailable.");
+            var economy = CofferBackends.Require(Api.World);
             if (request.Action == "open") economy.OpenCoffer(fromPlayer, Pos, CofferId); else economy.CofferAction(fromPlayer, Pos, request);
         }
         catch (Exception ex) { if (fromPlayer is Vintagestory.API.Server.IServerPlayer p) p.SendMessage(0, NativeChatText.Escape(ex.Message), EnumChatType.CommandError); }

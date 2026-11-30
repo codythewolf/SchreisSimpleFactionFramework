@@ -32,7 +32,7 @@ internal static class ConfigurationInitialization
         return api.LoadModConfig<T>(name) ?? throw new InvalidOperationException("Existing " + name + " does not contain a configuration object. It was preserved; correct or restore the file.");
     }
 
-    private static string ConfigPath(ICoreServerAPI api, string name)
+    internal static string ConfigPath(ICoreServerAPI api, string name)
     {
         if (string.IsNullOrWhiteSpace(name) || Path.GetFileName(name) != name)
             throw new InvalidOperationException("Configuration name must be a filename within ModConfig.");
@@ -45,6 +45,7 @@ internal static class ConfigurationInitialization
         if (File.Exists(path)) return;
         // Bytes count as evidence even if corrupt. Never interpret a failed parse as a new world.
         if (api.WorldManager.SaveGame.GetData(FactionService.FactionDataKey) != null || api.WorldManager.SaveGame.GetData(ParcelService.DataKey) != null
+            || api.WorldManager.SaveGame.GetData(EconomyJournal.JournalPersistence.RootKey) != null
             || RetainedEvidence(api))
             throw new InvalidOperationException("Missing " + name + " while mod world/recovery data exists. Restore a matching configuration backup; defaults were not generated.");
         var value = ConfigurationDefaults.Create(name); ConfigurationDefaults.Validate(value);
@@ -57,7 +58,10 @@ internal static class ConfigurationInitialization
     {
         // These files may belong to an unloaded world using the same server-wide configuration.
         foreach (var entry in new[] { (Directory: "FactionFrameworkCurrency", Pattern: "*.json"), (Directory: "FactionFrameworkAudit", Pattern: "audit-*.jsonl"),
-            (Directory: "FactionFrameworkEconomyArchives", Pattern: "*.json") })
+            (Directory: "FactionFrameworkEconomyArchives", Pattern: "*.json"),
+            (Directory: "FactionFrameworkJournalArchives", Pattern: "*.json"),
+            (Directory: "FactionFrameworkJournalInventory", Pattern: "*.json"),
+            (Directory: "FactionFrameworkJournalCatalogue", Pattern: "*.json") })
             if (Directory.EnumerateFiles(api.GetOrCreateDataPath(entry.Directory), entry.Pattern, SearchOption.AllDirectories).Any()) return true;
         return false;
     }
@@ -71,6 +75,7 @@ internal static class ConfigurationInitialization
     }
 
     internal static bool WriteNew(string path, byte[] bytes) => WriteFile(path, bytes, overwrite: false);
+    internal static void Replace(string path, byte[] bytes) => WriteFile(path, bytes, overwrite: true);
 
     private static bool WriteFile(string path, byte[] bytes, bool overwrite)
     {

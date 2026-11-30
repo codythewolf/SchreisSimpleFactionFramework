@@ -19,16 +19,16 @@ public sealed partial class EconomyWorldData
     private void ValidateTaxReceivableResolutions()
     {
         var bills = new HashSet<string>();
-        if (TaxReceivableResolutions == null || TaxReceivableResolutions.Any(entry => entry.Value == null
-            || !ParcelTaxData.IsId(entry.Key) || entry.Key != entry.Value.CreditorId || !Enum.IsDefined(entry.Value.Disposition)
-            || !double.IsFinite(entry.Value.GameDay) || entry.Value.GameDay < 0
-            || string.IsNullOrWhiteSpace(entry.Value.Actor) || entry.Value.Bills == null || entry.Value.Bills.Length == 0
-            || entry.Value.Bills.Any(b => b == null || !ParcelTaxData.IsId(b.CycleId) || !bills.Add(b.CycleId)
-                || !ParcelTaxData.IsId(b.ParcelId) || !CurrencyCatalogue.IsId(b.Currency)
-                || b.Amount is < 1 or > CurrencyMath.MaxValue || b.DueDay < 1 || b.IssuanceOrder < 1
-                || b.PayerKind is not ("player" or "faction") || string.IsNullOrWhiteSpace(b.PayerId))))
+        if (TaxReceivableResolutions == null || TaxReceivableResolutions.Any(entry => !ValidTaxReceivableResolution(entry.Key, entry.Value, bills)))
             throw new InvalidOperationException("Invalid creditor dissolution tax evidence.");
     }
+
+    internal static bool ValidTaxReceivableResolution(string creditor, TaxReceivableResolution? resolution, HashSet<string> bills)
+        => resolution != null && ParcelTaxData.IsId(creditor) && creditor == resolution.CreditorId && Enum.IsDefined(resolution.Disposition)
+            && double.IsFinite(resolution.GameDay) && resolution.GameDay >= 0 && !string.IsNullOrWhiteSpace(resolution.Actor)
+            && resolution.Bills is { Length: > 0 } && resolution.Bills.All(b => b != null && ParcelTaxData.IsId(b.CycleId) && bills.Add(b.CycleId)
+                && ParcelTaxData.IsId(b.ParcelId) && CurrencyCatalogue.IsId(b.Currency) && b.Amount is >= 1 and <= CurrencyMath.MaxValue
+                && b.DueDay >= 1 && b.IssuanceOrder >= 1 && b.PayerKind is "player" or "faction" && !string.IsNullOrWhiteSpace(b.PayerId));
 }
 
 public sealed partial class EconomyService
@@ -95,7 +95,7 @@ public sealed partial class ParcelService
             && data.Taxes.HasDuePolicyCycle(creditorId, api.World.Calendar.TotalDays))
             throw new InvalidOperationException("Allow the tax scheduler to process the faction's due cycles before dissolution.");
         var cycles = data.Taxes.Cycles.Where(c => c.CreditorId == creditorId).ToDictionary(c => c.Id);
-        var funded = ReadFundedTaxCycles();
+        var funded = ReadSettledTaxCycles();
         var bills = new List<TaxDissolutionBill>();
         foreach (var obligation in data.Taxes.Obligations)
         {

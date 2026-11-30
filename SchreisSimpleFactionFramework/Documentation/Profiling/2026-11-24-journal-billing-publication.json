@@ -1,0 +1,102 @@
+{
+  "Engine": "Vintage Story 1.22.7",
+  "Scope": "Isolated native calendar and save tests with three consecutive cutoffs per cohort, one currency, two Atlas players, and controlled save request delays.",
+  "Profiles": [
+    {
+      "MeasuredUtc": "2026-11-24T13:50:46.7528603+00:00",
+      "Factions": 8,
+      "ActiveSoIsPerFaction": 3,
+      "Currencies": 1,
+      "OnlineAtlasPlayers": 2,
+      "Samples": [
+        {
+          "Cutoff": 53,
+          "Bills": 24,
+          "BatchAttempts": 16,
+          "ConfiguredDelayMs": 0,
+          "CutoffToBarrierMs": 308.0455,
+          "UnrelatedPayments": 1,
+          "MaxUnrelatedPaymentMs": 12.6031,
+          "BarrierToSaveRequestMs": 14.1274,
+          "NativeSaveMs": 478.13849999999996,
+          "ResumeMs": 0.10130000000003747,
+          "TotalWaitMs": 492.3672
+        },
+        {
+          "Cutoff": 62,
+          "Bills": 24,
+          "BatchAttempts": 16,
+          "ConfiguredDelayMs": 250,
+          "CutoffToBarrierMs": 339.7791,
+          "UnrelatedPayments": 2,
+          "MaxUnrelatedPaymentMs": 12.2761,
+          "BarrierToSaveRequestMs": 295.7493,
+          "NativeSaveMs": 277.33189999999996,
+          "ResumeMs": 10.11480000000006,
+          "TotalWaitMs": 583.196
+        },
+        {
+          "Cutoff": 71,
+          "Bills": 24,
+          "BatchAttempts": 16,
+          "ConfiguredDelayMs": 1500,
+          "CutoffToBarrierMs": 262.0782,
+          "UnrelatedPayments": 15,
+          "MaxUnrelatedPaymentMs": 11.5346,
+          "BarrierToSaveRequestMs": 1565.2678,
+          "NativeSaveMs": 244.41189999999983,
+          "ResumeMs": 0.07680000000004839,
+          "TotalWaitMs": 1809.7565
+        }
+      ]
+    },
+    {
+      "MeasuredUtc": "2026-11-24T13:51:05.4890483+00:00",
+      "Factions": 16,
+      "ActiveSoIsPerFaction": 6,
+      "Currencies": 1,
+      "OnlineAtlasPlayers": 2,
+      "Samples": [
+        {
+          "Cutoff": 53,
+          "Bills": 96,
+          "BatchAttempts": 16,
+          "ConfiguredDelayMs": 0,
+          "CutoffToBarrierMs": 495.0153,
+          "UnrelatedPayments": 1,
+          "MaxUnrelatedPaymentMs": 4.4928,
+          "BarrierToSaveRequestMs": 4.5624,
+          "NativeSaveMs": 403.3057,
+          "ResumeMs": 10.390699999999981,
+          "TotalWaitMs": 418.2588
+        },
+        {
+          "Cutoff": 62,
+          "Bills": 96,
+          "BatchAttempts": 16,
+          "ConfiguredDelayMs": 250,
+          "CutoffToBarrierMs": 1404.1463,
+          "UnrelatedPayments": 2,
+          "MaxUnrelatedPaymentMs": 7.6923,
+          "BarrierToSaveRequestMs": 290.8608,
+          "NativeSaveMs": 229.75119999999998,
+          "ResumeMs": 15.85730000000001,
+          "TotalWaitMs": 536.4693
+        },
+        {
+          "Cutoff": 71,
+          "Bills": 96,
+          "BatchAttempts": 16,
+          "ConfiguredDelayMs": 1500,
+          "CutoffToBarrierMs": 1902.6459,
+          "UnrelatedPayments": 15,
+          "MaxUnrelatedPaymentMs": 13.4832,
+          "BarrierToSaveRequestMs": 1594.9085,
+          "NativeSaveMs": 256.2717,
+          "ResumeMs": 0.09719999999992979,
+          "TotalWaitMs": 1851.2774
+        }
+      ]
+    }
+  ]
+}

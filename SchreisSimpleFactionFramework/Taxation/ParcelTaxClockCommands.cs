@@ -104,6 +104,7 @@ public sealed partial class ParcelService
         if (!IsLoaded || !data.Taxes.NeedsClockTracking && factions?.TracksMembershipTaxClock != true
             && factions?.TracksInfluenceUpkeep != true) return null;
         EnsureProtection();
+        TransactionService.RequireBillingComplete(factions?.BillingRestrictions);
         var candidate = Copy(data);
         var intent = candidate.Taxes.BeginClockChange(actor, api.World.Calendar.TotalDays);
         Store(candidate, taxWrite: true);

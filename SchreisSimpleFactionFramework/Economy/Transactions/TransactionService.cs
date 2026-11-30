@@ -32,6 +32,7 @@ internal sealed partial class TransactionService(ICoreServerAPI api, FactionServ
         var previous = factions.EconomySnapshot();
         if (next.Revision != previous.Revision)
             return FactionOperationResult.Error("Economy changed while this operation was prepared. Retry against current holdings.");
+        RequireBillingSpending(previous, next, operation == "administrator-adjustment");
         var existing = previous.TransactionEvidence.SingleOrDefault(t => t.Id == id);
         if (existing != null && (existing.State != TransactionState.Pending || !active.Contains(existing.Id)))
             return FactionOperationResult.Error("Transaction was already recorded and was not repeated.");
@@ -55,6 +56,7 @@ internal sealed partial class TransactionService(ICoreServerAPI api, FactionServ
         string reference, CurrencyCost? cost = null)
     {
         inventory.EnsureReady(player);
+        if (factions.PendingBilling != null) RequireBillingSpending(factions.EconomySnapshot(), next);
         string id = Guid.NewGuid().ToString("N");
         return Execute(next.Revision, id, operation, actor, ledgerIds, reason, player.PlayerUID, null, prepared =>
         {
@@ -67,6 +69,7 @@ internal sealed partial class TransactionService(ICoreServerAPI api, FactionServ
 
     internal FactionOperationResult PrepareCatalogue(EconomyWorldData next)
     {
+        RequireBillingComplete(factions.BillingRestrictions);
         var intent = next.CatalogueIntent!;
         if (next.Revision != factions.EconomySnapshot().Revision)
             return FactionOperationResult.Error("Economy changed while preparing the catalogue change.");
@@ -252,10 +255,11 @@ internal sealed partial class TransactionService(ICoreServerAPI api, FactionServ
         return audit;
     }
 
-    private FactionOperationResult SaveTransition(EconomyWorldData next, EconomyWorldData previous)
+    private FactionOperationResult SaveTransition(EconomyWorldData next, EconomyWorldData previous, bool billingSettlement = false)
     {
         if (previous.Revision != factions.EconomySnapshot().Revision)
             return FactionOperationResult.Error("Economy changed while the transaction was being settled. Retry settlement.");
+        RequireBillingSpending(previous, next, billingSettlement);
         next.Revision = checked(previous.Revision + 1);
         return factions.CommitEconomy(next);
     }

@@ -134,6 +134,10 @@ namespace FactionFramework
 
         public FactionOperationResult CheckPlayerRequirements(
             IPlayer player, string id, FactionTypeDefinition type)
+            => CheckPlayerRequirements(player, id, type, null);
+
+        internal FactionOperationResult CheckPlayerRequirements(
+            IPlayer player, string id, FactionTypeDefinition type, EconomyJournal.JournalGameplayFees? fees)
         {
             if (!type.Enabled)
             {
@@ -142,7 +146,8 @@ namespace FactionFramework
                 );
             }
 
-            if (type.Requirements.Count == 0 && Currency?.FoundingCost(id) == null)
+            var cost = fees == null ? Currency?.FoundingCost(id) : fees.FoundingCost(id);
+            if (type.Requirements.Count == 0 && cost == null)
             {
                 return FactionOperationResult.Success(
                     $"'{type.DisplayName}' has no configured item requirements. "
@@ -193,12 +198,11 @@ namespace FactionFramework
                 );
             }
 
-            if (Currency != null)
+            if (Currency != null || fees != null)
             {
                 try
                 {
-                    if (!Currency.IsLoaded) throw new InvalidOperationException("Currency configuration is unavailable.");
-                    var cost = Currency.FoundingCost(id);
+                    if (fees == null && !Currency!.IsLoaded) throw new InvalidOperationException("Currency configuration is unavailable.");
                     if (cost != null)
                     {
                         var inventory = new CurrencyInventoryPlan(api.World);
@@ -206,8 +210,9 @@ namespace FactionFramework
                         foreach (var item in type.Requirements)
                             if (item.Consume) inventory.Deduct(player, stack => stack.Item != null && stack.Item.Code.ToString() == item.ItemCode, item.Quantity);
                             else inventory.Reserve(player, stack => stack.Item != null && stack.Item.Code.ToString() == item.ItemCode, item.Quantity);
-                        var selection = Currency.Prepare(inventory, player, cost);
-                        lines.Add($"Currency: {Currency.FormatAmount(cost.CurrencyId, cost.BaseUnits)}; deduct {Currency.FormatAmount(cost.CurrencyId, selection.Paid)}, change {Currency.FormatAmount(cost.CurrencyId, selection.Change)}.");
+                        var selection = fees == null ? Currency!.Prepare(inventory, player, cost) : fees.PrepareWallet(inventory, player, cost);
+                        string Format(long value) => fees == null ? Currency!.FormatAmount(cost.CurrencyId, value) : fees.FormatAmount(cost.CurrencyId, value);
+                        lines.Add($"Currency: {Format(cost.BaseUnits)}; deduct {Format(selection.Paid)}, change {Format(selection.Change)}.");
                     }
                 }
                 catch (Exception ex) { allMet = false; lines.Add("Currency: " + ex.Message); }

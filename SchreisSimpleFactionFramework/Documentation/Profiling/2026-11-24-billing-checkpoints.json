@@ -1,0 +1,324 @@
+{
+  "Engine": "Vintage Story 1.22.7",
+  "KnownPlayers": 64,
+  "Online": 24,
+  "RetainedTransfers": 35690,
+  "Bills": 355,
+  "BillingAttemptsPerBatch": 32,
+  "BillingIntervalMs": 1000,
+  "OldControlledRestrictionMs": 140078.64310000002,
+  "PairedBalanceHashesVerified": true,
+  "AlternativesMatchedOriginalBalanceHashes": true,
+  "Arms": {
+    "control": {
+      "Config": {
+        "Layout": 1,
+        "Profile": 3,
+        "Online": 24,
+        "History": 35690,
+        "Windows": 6,
+        "PaymentsPerWindow": 10,
+        "NativeAutosave": false,
+        "BillingCheckpoint": "control",
+        "MaxJournalPages": 1024
+      },
+      "OpeningBalanceHash": "CF100229BF74F8925B439434EB188F72E0A2C2B77BCCB629B08090B95A4A88D0",
+      "ClosingBalanceHash": "4705441CDC49D8B041C388B23144D60318694846E2697902A842EEE56938A085",
+      "Lead": {
+        "StartMs": 18522.5904,
+        "EndMs": 163700.9618,
+        "BusyTickMaxMs": 64,
+        "CheckpointsCompleted": 0,
+        "Payments": 7
+      },
+      "Cutoff": {
+        "TriggerMs": 973.438,
+        "CompleteMs": 141342.3455,
+        "ObservationMs": 141421.7906,
+        "FirstRestrictionMs": 973.6837,
+        "RestrictionClearedMs": 141342.3359,
+        "NativeSaveCallbacks": 1,
+        "FirstSaveMs": 138446.8312,
+        "BusyTickMaxMs": 1132,
+        "Upkeep": 103,
+        "Membership": 165,
+        "Parcel": 87,
+        "HeldAmount": 16,
+        "ProbeStartMs": 163710.0917,
+        "FinancialStateMs": 138280.4281
+      },
+      "RestrictionMs": 140368.6522,
+      "CapacityRejections": 100.0,
+      "CapacityWaitMs": 115288.9836,
+      "Checkpoints": [
+        {
+          "StartMs": 169977.2969,
+          "EndMs": 296615.4464,
+          "ActivePages": 537,
+          "Steps": 880,
+          "MainThreadMs": 4226.688800000006,
+          "MaxStepMs": 32.454,
+          "FirstRejectionMs": 181326.4628,
+          "LastRejectionMs": 296488.544,
+          "Rejections": 100
+        },
+        {
+          "StartMs": 298423.0061,
+          "EndMs": null,
+          "ActivePages": 576,
+          "Steps": 148,
+          "MainThreadMs": 920.2199000000002,
+          "MaxStepMs": 31.2983,
+          "FirstRejectionMs": null,
+          "LastRejectionMs": null,
+          "Rejections": 0
+        }
+      ],
+      "JournalBatches": {
+        "Calls": 112,
+        "BodyMs": 8873.301399999998
+      },
+      "ChargeSynchronization": {
+        "Calls": 5,
+        "BodyMs": 42.9351
+      },
+      "Restart": {
+        "ReplayedPayments": 9,
+        "ReopenedCoffers": 24,
+        "OwnershipReceipt": "b8a05a2ef12f4be4855782830824cb0d",
+        "HeldBillsDelivered": 16,
+        "HeldFundsDelivered": 16
+      }
+    },
+    "early": {
+      "Config": {
+        "Layout": 1,
+        "Profile": 3,
+        "Online": 24,
+        "History": 35690,
+        "Windows": 6,
+        "PaymentsPerWindow": 10,
+        "NativeAutosave": false,
+        "BillingCheckpoint": "early",
+        "MaxJournalPages": 1024
+      },
+      "OpeningBalanceHash": "CF100229BF74F8925B439434EB188F72E0A2C2B77BCCB629B08090B95A4A88D0",
+      "ClosingBalanceHash": "4705441CDC49D8B041C388B23144D60318694846E2697902A842EEE56938A085",
+      "Lead": {
+        "StartMs": 22951.0505,
+        "EndMs": 168186.1029,
+        "BusyTickMaxMs": 43,
+        "CheckpointsCompleted": 1,
+        "Payments": 7
+      },
+      "Cutoff": {
+        "TriggerMs": 1144.6145,
+        "CompleteMs": 148128.2178,
+        "ObservationMs": 148211.7317,
+        "FirstRestrictionMs": 1145.1484,
+        "RestrictionClearedMs": 148128.2059,
+        "NativeSaveCallbacks": 1,
+        "FirstSaveMs": 144935.0844,
+        "BusyTickMaxMs": 1373,
+        "Upkeep": 103,
+        "Membership": 165,
+        "Parcel": 87,
+        "HeldAmount": 16,
+        "ProbeStartMs": 168192.7761,
+        "FinancialStateMs": 141981.7137
+      },
+      "RestrictionMs": 146983.0575,
+      "CapacityRejections": 101.0,
+      "CapacityWaitMs": 116835.54099999997,
+      "Checkpoints": [
+        {
+          "StartMs": 22952.8476,
+          "EndMs": 145274.9857,
+          "ActivePages": 137,
+          "Steps": 876,
+          "MainThreadMs": 3821.0415000000025,
+          "MaxStepMs": 20.8165,
+          "FirstRejectionMs": null,
+          "LastRejectionMs": null,
+          "Rejections": 0
+        },
+        {
+          "StartMs": 179650.7665,
+          "EndMs": 307753.3414,
+          "ActivePages": 592,
+          "Steps": 882,
+          "MainThreadMs": 4151.158900000003,
+          "MaxStepMs": 22.4861,
+          "FirstRejectionMs": 190917.8004,
+          "LastRejectionMs": 307302.8918,
+          "Rejections": 101
+        },
+        {
+          "StartMs": 330617.3481,
+          "EndMs": null,
+          "ActivePages": 513,
+          "Steps": 52,
+          "MainThreadMs": 225.18810000000002,
+          "MaxStepMs": 12.4533,
+          "FirstRejectionMs": null,
+          "LastRejectionMs": null,
+          "Rejections": 0
+        }
+      ],
+      "JournalBatches": {
+        "Calls": 113,
+        "BodyMs": 11315.228199999998
+      },
+      "ChargeSynchronization": {
+        "Calls": 5,
+        "BodyMs": 39.6439
+      },
+      "Restart": {
+        "ReplayedPayments": 9,
+        "ReopenedCoffers": 24,
+        "OwnershipReceipt": "23c91aebe9b141e981068d43502ea002",
+        "HeldBillsDelivered": 16,
+        "HeldFundsDelivered": 16
+      }
+    },
+    "page-limit": {
+      "Config": {
+        "Layout": 1,
+        "Profile": 3,
+        "Online": 24,
+        "History": 35690,
+        "Windows": 6,
+        "PaymentsPerWindow": 10,
+        "NativeAutosave": false,
+        "BillingCheckpoint": "measure",
+        "MaxJournalPages": 1536,
+        "CheckpointRecordsPerStep": 128
+      },
+      "OpeningBalanceHash": "CF100229BF74F8925B439434EB188F72E0A2C2B77BCCB629B08090B95A4A88D0",
+      "ClosingBalanceHash": "DA6F24E0383AFD9679C28CE102489B487B587CC391F26DCF0A1E1968AC809ED5",
+      "Lead": null,
+      "Cutoff": {
+        "TriggerMs": 1177.5849,
+        "CompleteMs": 27070.7174,
+        "ObservationMs": 27155.8239,
+        "FirstRestrictionMs": 1177.9656,
+        "RestrictionClearedMs": 27070.7039,
+        "NativeSaveCallbacks": 1,
+        "FirstSaveMs": 22464.8664,
+        "BusyTickMaxMs": 1234,
+        "Upkeep": 103,
+        "Membership": 165,
+        "Parcel": 87,
+        "HeldAmount": 16,
+        "ProbeStartMs": 25543.4958,
+        "FinancialStateMs": 22366.6412
+      },
+      "RestrictionMs": 25892.7383,
+      "CapacityRejections": 0.0,
+      "CapacityWaitMs": 0.0,
+      "Checkpoints": [
+        {
+          "StartMs": 31959.6601,
+          "EndMs": null,
+          "ActivePages": 523,
+          "Steps": 233,
+          "MainThreadMs": 1664.3646999999992,
+          "MaxStepMs": 31.1898,
+          "FirstRejectionMs": null,
+          "LastRejectionMs": null,
+          "Rejections": 0
+        }
+      ],
+      "JournalBatches": {
+        "Calls": 12,
+        "BodyMs": 8965.662499999999
+      },
+      "ChargeSynchronization": {
+        "Calls": 5,
+        "BodyMs": 43.0964
+      },
+      "Restart": {
+        "ReplayedPayments": 9,
+        "ReopenedCoffers": 24,
+        "OwnershipReceipt": "45d9bfee012d4cab87cefe68034be311",
+        "HeldBillsDelivered": 16,
+        "HeldFundsDelivered": 16
+      }
+    },
+    "checkpoint-steps": {
+      "Config": {
+        "Layout": 1,
+        "Profile": 3,
+        "Online": 24,
+        "History": 35690,
+        "Windows": 6,
+        "PaymentsPerWindow": 10,
+        "NativeAutosave": false,
+        "BillingCheckpoint": "measure",
+        "MaxJournalPages": 1024,
+        "CheckpointRecordsPerStep": 512
+      },
+      "OpeningBalanceHash": "CF100229BF74F8925B439434EB188F72E0A2C2B77BCCB629B08090B95A4A88D0",
+      "ClosingBalanceHash": "DA6F24E0383AFD9679C28CE102489B487B587CC391F26DCF0A1E1968AC809ED5",
+      "Lead": null,
+      "Cutoff": {
+        "TriggerMs": 1131.0871,
+        "CompleteMs": 54664.8991,
+        "ObservationMs": 54745.8857,
+        "FirstRestrictionMs": 1131.4457,
+        "RestrictionClearedMs": 54664.8869,
+        "NativeSaveCallbacks": 1,
+        "FirstSaveMs": 51878.0962,
+        "BusyTickMaxMs": 1208,
+        "Upkeep": 103,
+        "Membership": 165,
+        "Parcel": 87,
+        "HeldAmount": 16,
+        "ProbeStartMs": 18374.5764,
+        "FinancialStateMs": 51749.1689
+      },
+      "RestrictionMs": 53533.4412,
+      "CapacityRejections": 26.0,
+      "CapacityWaitMs": 29794.896600000007,
+      "Checkpoints": [
+        {
+          "StartMs": 25093.3988,
+          "EndMs": 66397.4744,
+          "ActivePages": 523,
+          "Steps": 269,
+          "MainThreadMs": 3119.0813000000007,
+          "MaxStepMs": 32.4405,
+          "FirstRejectionMs": 36602.5778,
+          "LastRejectionMs": 65580.6053,
+          "Rejections": 26
+        },
+        {
+          "StartMs": 67154.7853,
+          "EndMs": null,
+          "ActivePages": 576,
+          "Steps": 148,
+          "MainThreadMs": 1941.5891,
+          "MaxStepMs": 66.4244,
+          "FirstRejectionMs": null,
+          "LastRejectionMs": null,
+          "Rejections": 0
+        }
+      ],
+      "JournalBatches": {
+        "Calls": 38,
+        "BodyMs": 8289.1846
+      },
+      "ChargeSynchronization": {
+        "Calls": 5,
+        "BodyMs": 31.760299999999997
+      },
+      "Restart": {
+        "ReplayedPayments": 9,
+        "ReopenedCoffers": 24,
+        "OwnershipReceipt": "ae007d475f7a4b158f3051946b259fb2",
+        "HeldBillsDelivered": 16,
+        "HeldFundsDelivered": 16
+      }
+    }
+  }
+}

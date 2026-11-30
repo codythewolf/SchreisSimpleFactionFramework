@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using FactionFramework.EconomyJournal;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 
@@ -22,6 +23,8 @@ namespace FactionFramework
         private readonly FactionGroupService groups;
 
         private readonly CurrencyService currency;
+        internal JournalGameplayFees? GameplayFees { get; set; }
+        private CurrencyCost? FoundingCost(string typeId) => GameplayFees == null ? currency.FoundingCost(typeId) : GameplayFees.FoundingCost(typeId);
 
         private readonly HashSet<string> pendingPlayers =
             new HashSet<string>(StringComparer.Ordinal);
@@ -219,7 +222,7 @@ namespace FactionFramework
                             }
 
                             FactionOperationResult committed =
-                                CommitCreation(record, inventory);
+                                CommitCreation(request.Caller, record, inventory);
 
                             if (!committed.Succeeded)
                             {
@@ -320,7 +323,7 @@ namespace FactionFramework
 
             }
 
-            if (!type.Requirements.Exists(requirement => requirement.Consume) && currency.FoundingCost(typeId) == null)
+            if (!type.Requirements.Exists(requirement => requirement.Consume) && FoundingCost(typeId) == null)
             {
                 return FactionOperationResult.Error(
                     "This faction type must have at least one consumed " +
@@ -328,7 +331,7 @@ namespace FactionFramework
             }
 
             FactionOperationResult requirementResult =
-                requirements.CheckPlayerRequirements(player, typeId, type);
+                requirements.CheckPlayerRequirements(player, typeId, type, GameplayFees);
 
             if (!requirementResult.Succeeded)
             {
@@ -376,7 +379,7 @@ namespace FactionFramework
                 charter,
                 currency, typeId, api.World,
                 out inventory,
-                out string inventoryError))
+                out string inventoryError, GameplayFees))
             {
                 return FactionOperationResult.Error(inventoryError);
             }
@@ -389,7 +392,7 @@ namespace FactionFramework
         {
             return JsonSerializer.Serialize(types.GetTypes())
                 + "\n"
-                + JsonSerializer.Serialize(types.GetCharterTags()) + "\n" + currency.Fingerprint;
+                + JsonSerializer.Serialize(types.GetCharterTags()) + "\n" + (GameplayFees?.CatalogueFingerprint ?? currency.Fingerprint);
         }
 
         private void RollbackCreatedGroup(
@@ -440,17 +443,25 @@ namespace FactionFramework
         }
 
         private FactionOperationResult CommitCreation(
+            Caller caller,
             FactionRecord record,
             FactionCreationInventory inventory)
         {
             var player = api.World.PlayerByUid(record.LeaderUid);
             if (player == null) return FactionOperationResult.Error("Founding player is unavailable.");
-            var economy = currency.TransactionEconomy;
-            if (economy == null) return FactionOperationResult.RecoveryRequired("Founding transaction service unavailable.");
-            var cost = currency.FoundingCost(record.TypeId);
-            var fee = new ConditionalFee("founding", record.Id, cost == null ? [] : [cost], null);
-            var storageResult = economy.ExecuteFee(player, record.Id, fee, $"Found faction {record.Id} of type {record.TypeId}.",
-                inventory.Plan, () => factions.AddFaction(record));
+            var cost = FoundingCost(record.TypeId);
+            FactionOperationResult storageResult;
+            if (GameplayFees is { } fees)
+                storageResult = fees.Execute(caller, record.Id, GameplayFeeKind.FoundFaction, record.Id, null, null,
+                    cost == null ? [] : [cost], inventory.Plan, () => factions.AddFaction(record), DateTimeOffset.UtcNow);
+            else
+            {
+                var economy = currency.TransactionEconomy;
+                if (economy == null) return FactionOperationResult.RecoveryRequired("Founding transaction service unavailable.");
+                var fee = new ConditionalFee("founding", record.Id, cost == null ? [] : [cost], null);
+                storageResult = economy.ExecuteFee(player, record.Id, fee, $"Found faction {record.Id} of type {record.TypeId}.",
+                    inventory.Plan, () => factions.AddFaction(record));
+            }
             if (!storageResult.Succeeded) return storageResult;
 
             return factions.WithSynchronization(

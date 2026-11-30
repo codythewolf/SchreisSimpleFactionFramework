@@ -7,8 +7,10 @@ using Vintagestory.API.Server;
 
 namespace FactionFramework;
 
-internal sealed class MembershipTaxCommands(ICoreServerAPI api, FactionService factions, ParcelService parcels, CurrencyService currency)
+internal sealed class MembershipTaxCommands(ICoreServerAPI api, FactionService factions, ParcelService parcels, ParcelCurrencyAccess currency)
 {
+    internal MembershipTaxCommands(ICoreServerAPI api, FactionService factions, ParcelService parcels, CurrencyService currency)
+        : this(api, factions, parcels, ParcelCurrencyAccess.From(currency)) { }
     private const string Usage = "Use /faction membertax <faction> info, draft <currency> <default> [<months> <first|last|day>], rank <rank> <amount|default>, enable, or disable.";
 
 
@@ -37,7 +39,7 @@ internal sealed class MembershipTaxCommands(ICoreServerAPI api, FactionService f
                 switch (args)
                 {
                     case ["draft", var tag, var amount, ..] when args.Length is 3 or 5:
-                        currency.Resolve(tag);
+                        currency.RequireEnabled(tag);
                         var parsed = ParcelTaxCommands.ParsePolicy(tag, amount, "0", args.Length == 5 ? args[3] : "1",
                             args.Length == 5 ? args[4] : "first", EconomyService.Actor(caller), calendar.TotalDays);
                         var previous = taxes.Drafts.GetValueOrDefault(faction.Id);
@@ -61,7 +63,7 @@ internal sealed class MembershipTaxCommands(ICoreServerAPI api, FactionService f
                         break;
                     case ["enable"]:
                         var policy = taxes.Drafts.GetValueOrDefault(faction.Id) ?? throw new InvalidOperationException("Save a membership tax draft first.");
-                        currency.Resolve(policy.Currency);
+                        currency.RequireEnabled(policy.Currency);
                         if (!taxes.Tracking)
                         {
                             taxes.LastObservedDay = calendar.TotalDays;

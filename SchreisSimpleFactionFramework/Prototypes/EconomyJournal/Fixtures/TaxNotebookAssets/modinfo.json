@@ -1,0 +1,7 @@
+{
+  "type": "Content",
+  "modid": "schreissimplefactionframework",
+  "name": "Tax notebook test assets",
+  "version": "1.0.0",
+  "dependencies": { "game": "1.22.7" }
+}

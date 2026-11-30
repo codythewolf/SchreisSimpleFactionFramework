@@ -126,7 +126,7 @@ public sealed partial class ParcelTaxData
 public sealed partial class ParcelService
 {
     internal ParcelTaxTransferDisclosure PreviewTaxTransfer(string parcelId, string kind, string? ownerId)
-        => data.Taxes.PreviewTransfer(parcelId, kind, ownerId, api.World.Calendar.TotalDays, ReadFundedTaxCycles(), ReadDissolvedTaxBills());
+        => data.Taxes.PreviewTransfer(parcelId, kind, ownerId, api.World.Calendar.TotalDays, ReadSettledTaxCycles(), ReadDissolvedTaxBills());
 
     internal void RequireTaxTransferDisclosure(string parcelId, string kind, string? ownerId, string stamp)
         => CheckTaxTransferStamp(PreviewTaxTransfer(parcelId, kind, ownerId), stamp);

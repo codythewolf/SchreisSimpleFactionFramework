@@ -18,7 +18,7 @@ internal sealed class ParcelTaxScheduler : IDisposable
     private readonly ICoreServerAPI api;
     private readonly ParcelService parcels;
     private readonly ParcelTaxClockCommands clockCommands;
-    private readonly EconomyService economy;
+    private readonly IParcelBillingBackend economy;
     private readonly FactionService? factions;
     private GameCalendar? calendar;
     private double? observedDay;
@@ -30,16 +30,16 @@ internal sealed class ParcelTaxScheduler : IDisposable
     private object? membershipChargeVersion;
     private object? upkeepChargeVersion;
     private int upkeepIssued;
-    private long? upkeepDay;
     private object? influenceFinanceVersion;
     private object? influenceFinanceConfiguration;
     private long influenceFinanceTaxRevision;
+    private long influenceFinancialRevision;
     private string? collectionFailure;
     private bool collecting;
     private bool processing;
     private string? lastFailure;
 
-    internal ParcelTaxScheduler(ICoreServerAPI api, ParcelService parcels, ParcelTaxClockCommands clockCommands, EconomyService economy,
+    internal ParcelTaxScheduler(ICoreServerAPI api, ParcelService parcels, ParcelTaxClockCommands clockCommands, IParcelBillingBackend economy,
         FactionService? factions = null)
     {
         this.api = api;
@@ -50,6 +50,9 @@ internal sealed class ParcelTaxScheduler : IDisposable
     }
 
     internal bool Ready => calendar != null && clockCommands.Installed;
+
+    internal bool ObserveAtWorldSave() => economy is EconomyJournal.JournalBillingCalendar
+        ? calendar != null && observedDay == calendar.TotalDays : Synchronize();
 
     internal void Start()
     {
@@ -84,9 +87,10 @@ internal sealed class ParcelTaxScheduler : IDisposable
     internal bool Synchronize(bool nativeProgress = false)
     {
         if (processing || calendar == null || !parcels.IsLoaded) return false;
+        if ((economy.PendingBilling != null || economy.PendingCutoff != null) && !economy.BillingMayAdvance) return false;
         double current = calendar.TotalDays;
         if (!parcels.HasActiveTaxPolicies && factions?.TracksMembershipTaxClock != true && factions?.TracksInfluenceUpkeep != true
-            && economy.PendingCutoff == null)
+            && economy.PendingCutoff == null && economy.PendingBilling == null)
         {
             observedDay = current;
             return CollectTaxes(current);
@@ -94,6 +98,10 @@ internal sealed class ParcelTaxScheduler : IDisposable
         processing = true;
         try
         {
+            // A daily retry can still be running when the calendar reaches a new monthly
+            // cutoff. Finish its money attempts and influence effects before issuing later bills.
+            if (economy.PendingCutoff == null && economy.PendingBilling is { } retry
+                && !CollectTaxes(retry.EffectiveDay)) return false;
             parcels.RequireSupportedTaxCalendar(calendar.HoursPerDay);
             var pending = economy.PendingCutoff;
             double horizon = pending == null || nativeProgress ? current : pending.Through;
@@ -123,13 +131,8 @@ internal sealed class ParcelTaxScheduler : IDisposable
             }
 
             long? cutoff = pending?.Day ?? NextCutoff();
-            for (int i = 0; cutoff is long day && day <= horizon; i++)
+            if (cutoff is long day && day <= horizon)
             {
-                if (i == 64)
-                {
-                    economy.SaveTaxCutoff(new(day, horizon));
-                    return false;
-                }
                 economy.SaveTaxCutoff(new(day, horizon));
                 if (factions?.ProcessMembershipTaxes(day, calendar.DaysPerMonth, calendar.HoursPerDay, day,
                         true, parcels.LastTaxClockChange, false) == false
@@ -137,6 +140,11 @@ internal sealed class ParcelTaxScheduler : IDisposable
                     || factions?.ProcessInfluenceUpkeep(day, calendar.DaysPerMonth, calendar.HoursPerDay, null, parcels.LastTaxClockChange) == false
                     || !CollectTaxes(day)) return false;
                 cutoff = NextCutoff();
+                if (cutoff is long next && next <= horizon)
+                {
+                    economy.SaveTaxCutoff(new(next, horizon));
+                    return false; // assessment for a later cutoff gets its own callback too
+                }
             }
             economy.SaveTaxCutoff(null);
             if (!CollectTaxes(horizon)) return false;
@@ -170,34 +178,36 @@ internal sealed class ParcelTaxScheduler : IDisposable
         bool taxesDue = collectionDay == null || day > collectionDay || issued != collectionOrder || membershipIssued != membershipCollectionOrder || upkeepDue;
         bool influenceChanged = factions?.HasInfluence == true && (!ReferenceEquals(factions.InfluenceFinanceVersion, influenceFinanceVersion)
             || !ReferenceEquals(factions.InfluenceFinanceConfiguration, influenceFinanceConfiguration)
-            || parcels.TaxRevision != influenceFinanceTaxRevision);
+            || parcels.TaxRevision != influenceFinanceTaxRevision || economy.FinancialRevision != influenceFinancialRevision);
         bool chargesChanged = (issued != 0 || membershipIssued != 0 || influenceIssued != 0)
             && (chargeRevision != parcels.TaxRevision || !ReferenceEquals(membershipChargeVersion, factions?.MembershipChargeVersion)
                 || !ReferenceEquals(upkeepChargeVersion, factions?.UpkeepChargeVersion));
-        if (!taxesDue && !influenceChanged && !chargesChanged) return true;
+        if (!taxesDue && !influenceChanged && !chargesChanged && economy.PendingBilling == null && !economy.HasQueuedDelivery) return true;
         collecting = true;
         try
         {
-            if (taxesDue && (parcels.HasScheduledTaxBills() || factions?.HasMembershipTaxBills == true || influenceIssued != 0))
+            if (economy.PendingBilling != null || economy.HasQueuedDelivery
+                || taxesDue && (parcels.HasScheduledTaxBills() || factions?.HasMembershipTaxBills == true || influenceIssued != 0))
             {
                 parcels.RequireSupportedTaxCalendar(calendar!.HoursPerDay);
-                economy.ProcessTaxCollections(parcels, day, forceFactionTax: upkeepDue);
+                if (!economy.ProcessTaxCollections(parcels, day, forceFactionTax: upkeepDue, effectiveDay: current)) return false;
             }
             if (chargesChanged)
             {
-                economy.SynchronizeTaxCharges(parcels, day);
+                if (!economy.SynchronizeTaxCharges(parcels, day)) return false;
                 chargeRevision = parcels.TaxRevision;
                 membershipChargeVersion = factions?.MembershipChargeVersion;
                 upkeepChargeVersion = factions?.UpkeepChargeVersion;
             }
             if (factions?.HasInfluence == true)
             {
-                economy.ProcessInfluenceFinance(parcels, day, upkeepDue || upkeepDay == null || day > upkeepDay, current);
+                if (!economy.FinishBilling(parcels, current)) return false;
                 influenceFinanceVersion = factions.InfluenceFinanceVersion;
                 influenceFinanceConfiguration = factions.InfluenceFinanceConfiguration;
                 influenceFinanceTaxRevision = parcels.TaxRevision;
-                upkeepDay = Math.Max(upkeepDay ?? day, day);
+                influenceFinancialRevision = economy.FinancialRevision;
             }
+            else if (economy.PendingBilling != null && !economy.FinishBilling(parcels, current)) return false;
             upkeepIssued = influenceIssued;
             collectionDay = Math.Max(collectionDay ?? day, day);
             collectionOrder = issued;
@@ -240,7 +250,6 @@ internal sealed class ParcelTaxScheduler : IDisposable
             chargeRevision = -1;
             membershipChargeVersion = upkeepChargeVersion = null;
             upkeepIssued = 0;
-            upkeepDay = null;
             influenceFinanceVersion = null;
             influenceFinanceConfiguration = null;
             collectionFailure = null;

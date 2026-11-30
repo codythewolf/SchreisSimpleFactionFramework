@@ -41,9 +41,12 @@ public sealed class ParcelDocumentService
     public const string AttributeKey = "schreissimplefactions:parceldocument";
     private readonly ICoreServerAPI api;
     private readonly ParcelService parcels;
-    private readonly CurrencyJournal recovery;
+    private readonly CurrencyJournal? recovery;
+    private readonly Action<IPlayer> requireInventory;
     public ParcelDocumentService(ICoreServerAPI api, ParcelService parcels, CurrencyJournal recovery)
-    { this.api = api; this.parcels = parcels; this.recovery = recovery; parcels.HeldParcelReference = caller => Resolve(caller, "@held"); }
+        : this(api, parcels, recovery.EnsureReady) => this.recovery = recovery;
+    internal ParcelDocumentService(ICoreServerAPI api, ParcelService parcels, Action<IPlayer> requireInventory)
+    { this.api = api; this.parcels = parcels; this.requireInventory = requireInventory; parcels.HeldParcelReference = caller => Resolve(caller, "@held"); }
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private string WorldId()
     {
@@ -94,7 +97,7 @@ public sealed class ParcelDocumentService
         try
         {
             var player = caller.Player ?? throw new InvalidOperationException("Issuing a physical copy requires a player inventory.");
-            recovery.EnsureReady(player);
+            requireInventory(player);
             var parcel = parcels.DocumentParcel(caller, Resolve(caller, reference));
             var item = api.World.GetItem(new AssetLocation("game:paper-parchment")) ?? throw new InvalidOperationException("The parchment item is unavailable.");
             var document = new ParcelDocumentReference { DocumentId = Guid.NewGuid().ToString("N"), WorldId = WorldId(), ParcelId = parcel.Id,
@@ -135,8 +138,10 @@ public sealed class ParcelDocumentService
                 catch (Exception rollback)
                 {
                     plan!.Notify(api);
-                    return recovery.RecordInventoryReview(caller.Player!, plan,
-                        new OperationRollbackException("Document inventory restoration requires administrator review.", ex, rollback).ToString());
+                    var failure = new OperationRollbackException("Document inventory restoration requires administrator review.", ex, rollback);
+                    if (recovery != null) return recovery.RecordInventoryReview(caller.Player!, plan, failure.ToString());
+                    api.Logger.Error($"[FactionFramework] Parcel document issuance for {caller.Player!.PlayerUID} requires review: {failure}");
+                    return FactionOperationResult.RecoveryRequired(failure.Message);
                 }
             }
             return FactionOperationResult.Error("Document issuance rejected: " + ex.Message);

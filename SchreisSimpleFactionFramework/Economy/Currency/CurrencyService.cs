@@ -109,6 +109,13 @@ public sealed class CurrencyService
 
     private void Validate(CurrencyCatalogue candidate)
     {
+        ValidateCatalogue(api.World, candidate, types.IsLoaded ? id => types.TryGetType(id, out _) : null);
+        foreach (string removed in catalogue.Currencies.Keys.Except(candidate.Currencies!.Keys))
+            if (IsExternallyReferenced?.Invoke(removed) == true) throw new InvalidOperationException("Currency is referenced by an active offer or unsettled credit; clear offers or settle credits first.");
+    }
+
+    internal static void ValidateCatalogue(IWorldAccessor world, CurrencyCatalogue candidate, System.Func<string, bool>? knownType)
+    {
         var captured = new List<CurrencyItemDefinition>();
         foreach (var currency in candidate.Currencies?.Values ?? Enumerable.Empty<CurrencyDefinition>())
             foreach (var item in currency?.Items ?? Enumerable.Empty<CurrencyItemDefinition>())
@@ -117,29 +124,27 @@ public sealed class CurrencyService
                 // Legacy entries have no full snapshot; their configured output is the available capture.
                 var attributes = item.CapturedAttributes.Count == 0 ? item.OutputAttributes : item.CapturedAttributes;
                 var duplicate = captured.FirstOrDefault(other => other.ItemCode == item.ItemCode
-                    && EqualCapturedAttributes(attributes, other.CapturedAttributes.Count == 0 ? other.OutputAttributes : other.CapturedAttributes));
+                    && EqualCapturedAttributes(world, attributes, other.CapturedAttributes.Count == 0 ? other.OutputAttributes : other.CapturedAttributes));
                 if (duplicate != null)
                     throw new InvalidOperationException($"Duplicate currency entry: '{item.ItemCode}' has the same captured attributes and values as '{duplicate.Id}'.");
                 captured.Add(item);
             }
         candidate.Validate();
-        foreach (string removed in catalogue.Currencies.Keys.Except(candidate.Currencies!.Keys))
-            if (IsExternallyReferenced?.Invoke(removed) == true) throw new InvalidOperationException("Currency is referenced by an active offer or unsettled credit; clear offers or settle credits first.");
         foreach (var currency in candidate.Currencies!.Values)
             foreach (var item in currency.Items)
             {
-                var stack = CreateStack(item);
+                var stack = CreateStack(world, item);
                 if (!Matches(item, stack)) throw new InvalidOperationException("Output does not match its denomination.");
                 foreach (var attr in item.IdentityAttributes.Concat(item.OutputAttributes).Concat(item.CapturedAttributes)) ReadAttribute(attr.Key, attr.Value);
             }
-        if (types.IsLoaded)
+        if (knownType != null)
             foreach (string type in candidate.FoundingCosts.Keys)
-                if (!types.TryGetType(type, out _)) throw new InvalidOperationException($"Unknown founding-cost faction type '{type}'.");
+                if (!knownType(type)) throw new InvalidOperationException($"Unknown founding-cost faction type '{type}'.");
     }
 
-    private bool EqualCapturedAttributes(Dictionary<string, string>? a, Dictionary<string, string>? b) =>
+    private static bool EqualCapturedAttributes(IWorldAccessor world, Dictionary<string, string>? a, Dictionary<string, string>? b) =>
         a != null && b != null && a.Count == b.Count && a.All(p => b.TryGetValue(p.Key, out var value)
-            && ReadAttribute(p.Key, p.Value).Equals(api.World, ReadAttribute(p.Key, value)));
+            && ReadAttribute(p.Key, p.Value).Equals(world, ReadAttribute(p.Key, value)));
 
     private static TreeAttribute ReadAttribute(string key, string value)
     {
@@ -161,8 +166,10 @@ public sealed class CurrencyService
         && definition.IdentityAttributes.All(p => stack.Attributes.HasAttribute(p.Key) && CaptureAttribute(stack, p.Key) == p.Value);
 
     public ItemStack CreateStack(CurrencyItemDefinition item)
+        => CreateStack(api.World, item);
+    internal static ItemStack CreateStack(IWorldAccessor world, CurrencyItemDefinition item)
     {
-        var collectible = api.World.GetItem(new AssetLocation(item.ItemCode))
+        var collectible = world.GetItem(new AssetLocation(item.ItemCode))
             ?? throw new InvalidOperationException($"Currency item '{item.ItemCode}' is not installed.");
         if (collectible.MaxStackSize < 1) throw new InvalidOperationException("Currency item has invalid stack capacity.");
         var stack = new ItemStack(collectible, 1);
@@ -170,11 +177,14 @@ public sealed class CurrencyService
         return stack;
     }
 
-    public FactionOperationResult Capture(IPlayer player, string currencyId)
+    public FactionOperationResult Capture(IPlayer player, string currencyId) => Capture(player, currencyId, Edit, api.Logger);
+
+    internal static FactionOperationResult Capture(IPlayer player, string currencyId,
+        System.Func<Action<CurrencyCatalogue>, FactionOperationResult> edit, ILogger logger)
     {
         string itemId = "", code = "";
         string? presetName = null;
-        var result = Edit(candidate =>
+        var result = edit(candidate =>
         {
             if (!candidate.Currencies.TryGetValue(currencyId, out var currency)) throw new InvalidOperationException("Unknown currency tag.");
             var stack = player.InventoryManager.ActiveHotbarSlot?.Itemstack;
@@ -199,11 +209,14 @@ public sealed class CurrencyService
         string message = $"Captured {code} with item ID '{itemId}' (disabled). "
             + (presetName == null ? "No capture preset matched; all attributes selected. " : $"Capture preset '{presetName}' used. ")
             + $"Review /currency info {currencyId}; set its name and value before enabling the item.";
-        api.Logger.Notification($"[FactionFramework] Currency capture by {player.PlayerUID}: {currencyId}; {message}");
+        logger.Notification($"[FactionFramework] Currency capture by {player.PlayerUID}: {currencyId}; {message}");
         return FactionOperationResult.Success(message);
     }
 
-    public FactionOperationResult SetAttributes(string currencyId, string itemId, string identityKeys, string outputKeys) => Edit(candidate =>
+    public FactionOperationResult SetAttributes(string currencyId, string itemId, string identityKeys, string outputKeys)
+        => Edit(candidate => SetAttributes(candidate, currencyId, itemId, identityKeys, outputKeys));
+
+    internal static void SetAttributes(CurrencyCatalogue candidate, string currencyId, string itemId, string identityKeys, string outputKeys)
     {
         if (!candidate.Currencies.TryGetValue(currencyId, out var currency)) throw new InvalidOperationException("Unknown currency tag.");
         var item = currency.Items.SingleOrDefault(i => i.Id == itemId) ?? throw new InvalidOperationException("Unknown currency-item ID.");
@@ -216,15 +229,20 @@ public sealed class CurrencyService
             k => source.TryGetValue(k, out var value) ? value : throw new InvalidOperationException($"No captured attribute '{k}'."));
         item.IdentityAttributes = Select(Keys(identityKeys));
         item.OutputAttributes = Select(Keys(outputKeys).Concat(Keys(identityKeys)));
-    });
+    }
 
     public CurrencyDefinition Resolve(string currencyId)
     {
         RequireLoaded();
+        return Resolve(api.World, catalogue, currencyId);
+    }
+
+    internal static CurrencyDefinition Resolve(IWorldAccessor world, CurrencyCatalogue catalogue, string currencyId)
+    {
         if (!catalogue.Currencies.TryGetValue(currencyId, out var definition) || !definition.Enabled)
             throw new InvalidOperationException($"Currency '{currencyId}' is unknown or disabled.");
         // Check *every* output before any mutation; a removed item mod must fail closed.
-        foreach (var item in definition.Items.Where(i => i.Enabled)) CreateStack(item);
+        foreach (var item in definition.Items.Where(i => i.Enabled)) CreateStack(world, item);
         var resolved = JsonSerializer.Deserialize<CurrencyDefinition>(JsonSerializer.Serialize(definition))!;
         resolved.Items.RemoveAll(i => !i.Enabled);
         return resolved;

@@ -39,7 +39,7 @@ public sealed partial class ParcelTaxData
     // The obligation preserves the issued amount. Release adjustments reduce what is still owed.
     internal long OutstandingAmount(ParcelTaxObligation obligation, IReadOnlySet<string>? funded = null,
         IReadOnlyDictionary<string, TaxReceivableDisposition>? resolved = null)
-        => (funded ?? FundedCycles)?.Contains(obligation.CycleId) == true || ClearedByUnassignment(obligation.CycleId)
+        => (funded ?? SettledCycles)?.Contains(obligation.CycleId) == true || ClearedByUnassignment(obligation.CycleId)
             || Forgiveness.ContainsKey(obligation.CycleId)
             || (resolved ?? DissolvedBills)?.GetValueOrDefault(obligation.CycleId) == TaxReceivableDisposition.Forgive
             ? 0 : AmountAfterReleases(obligation);
@@ -129,7 +129,7 @@ public sealed partial class ParcelService
 {
     internal (string Stamp, string Description) PreviewTaxRelease(string parcelId, ParcelSubplot? subplot)
     {
-        var preview = data.Taxes.PreviewRelease(parcelId, subplot == null ? null : TerritoryRectangle.From(subplot), ReadFundedTaxCycles(), ReadDissolvedTaxBills());
+        var preview = data.Taxes.PreviewRelease(parcelId, subplot == null ? null : TerritoryRectangle.From(subplot), ReadSettledTaxCycles(), ReadDissolvedTaxBills());
         return (preview.Stamp, preview.Describe(data.Taxes));
     }
 
@@ -138,7 +138,7 @@ public sealed partial class ParcelService
     {
         if (HasActiveTaxPolicies && candidate.Taxes.RestructuringCycles([parcelId]).Any(c => c.DueDay <= gameDay))
             throw new InvalidOperationException("This parcel has a tax cutoff awaiting processing. Request a new preview after it is processed.");
-        var preview = candidate.Taxes.PreviewRelease(parcelId, subplot == null ? null : TerritoryRectangle.From(subplot), ReadFundedTaxCycles(), ReadDissolvedTaxBills());
+        var preview = candidate.Taxes.PreviewRelease(parcelId, subplot == null ? null : TerritoryRectangle.From(subplot), ReadSettledTaxCycles(), ReadDissolvedTaxBills());
         if (preview.Stamp != expected)
             throw new InvalidOperationException("Parcel taxes changed after preview. Request a new preview.");
         candidate.Taxes.RecordRelease(parcelId, operationId, caller.Player?.PlayerUID ?? "server", gameDay, preview);

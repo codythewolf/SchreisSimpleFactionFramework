@@ -70,6 +70,7 @@ public sealed class ParcelWorldData
     public List<string> CompletedPurchaseTransactionIds { get; set; } = new();
     public List<CurrencyCredit> CurrencyCredits { get; set; } = new();
     public List<ParcelProtectionRepairEvent> ProtectionRepairs { get; set; } = new();
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] internal List<ParcelJournalReceipt>? JournalTransfers { get; set; }
     public const int MaxSubplots = 256;
     public static string ValidateName(string name)
     {
@@ -120,6 +121,7 @@ public sealed class ParcelWorldData
             || CompletedPurchaseTransactionIds.Distinct().Count() != CompletedPurchaseTransactionIds.Count)
             throw new InvalidOperationException("Invalid parcel purchase completion records.");
         CurrencyCredit.ValidateAll(CurrencyCredits, CompletedPurchaseTransactionIds);
+        ParcelService.ValidateJournalTransfers(this);
         ParcelProtectionRepairEvent.ValidateHistory(ProtectionRepairs);
         if (validateAuthority)
         {

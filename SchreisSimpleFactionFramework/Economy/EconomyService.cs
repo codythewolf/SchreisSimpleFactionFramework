@@ -18,8 +18,12 @@ public sealed class EconomyConfig
     public bool HistoryArchiveEnabled { get; set; } = true;
     public int HistoryRetentionDays { get; set; } = 30;
     public int HistoryArchiveBatchSize { get; set; } = 256;
+    public int BillingBatchAttempts { get; set; } = 32;
+    public int BillingBatchIntervalMilliseconds { get; set; } = 1000;
     public void Validate()
     {
+        if (BillingBatchAttempts is < 1 or > 1024 || BillingBatchIntervalMilliseconds is < 0 or > 60000)
+            throw new InvalidOperationException("Billing batches require 1–1024 attempts and an interval of 0–60000 milliseconds.");
         if (HistoryRetentionDays is < 1 or > 36500 || HistoryArchiveBatchSize is < 1 or > 1024)
             throw new InvalidOperationException("History retention must be 1–36500 real days; archive batches must contain 1–1024 records.");
         if (SchemaVersion != 1 || AllowedDisposalPolicies == null || AllowedDisposalPolicies.Count == 0
@@ -101,6 +105,8 @@ public sealed partial class EconomyService : IDisposable
         initialized = false; error = null;
         try
         {
+            if (api.WorldManager.SaveGame.GetData(EconomyJournal.JournalPersistence.RootKey) != null)
+                throw new RecoveryRequiredException("This world uses the replacement economy journal. Start it with that host to preserve its balances and receipts.");
             var loaded = ConfigurationInitialization.Read<EconomyConfig>(api, ConfigName, allowInitialize: true);
             ValidateConfig(loaded); config = loaded;
             var data = Data();
@@ -194,18 +200,7 @@ public sealed partial class EconomyService : IDisposable
     internal void Authorize(Caller caller, EconomyLedger ledger, EconomyRight right)
         => Authorize(caller, ledger.OwnerKind, ledger.OwnerId, right, factions.ReadEconomy());
     private void Authorize(Caller caller, string ownerKind, string ownerId, EconomyRight right, EconomyReadState read)
-    {
-        if (caller.HasPrivilege(Privilege.controlserver)) return;
-        string uid = caller.Player?.PlayerUID ?? throw new InvalidOperationException("An identified player is required.");
-        if (ownerKind == "player" && ownerId == uid) return;
-        if (ownerKind == "faction")
-        {
-            var faction = read.FactionSnapshot(ownerId) ?? throw new InvalidOperationException("Unknown faction.");
-            var permission = right switch { EconomyRight.View => FactionPermission.LedgerView, EconomyRight.Deposit => FactionPermission.LedgerDeposit, EconomyRight.Withdraw => FactionPermission.LedgerWithdraw, EconomyRight.Pay => FactionPermission.LedgerPay, _ => FactionPermission.ManageCoffers };
-            if (FactionAuthorization.Has(faction, uid, false, permission)) return;
-        }
-        throw new InvalidOperationException("You do not have direct permission for this ledger operation.");
-    }
+        => EconomyAuthorization.Require(caller, ownerKind, ownerId, right, read.FactionSnapshot);
     internal void Movable(EconomyLedger ledger, bool completingDissolution = false)
     {
         var read = factions.ReadEconomy();

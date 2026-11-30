@@ -41,6 +41,11 @@ public sealed partial class FactionService
         {
             var payment = InfluencePaymentEvidence.Read(operation);
             transactions.TryGetValue(operation.Id, out var audit);
+            if (payment.JournalOrder != null)
+            {
+                if (audit != null) throw new InvalidOperationException("An SoI fee has both legacy and replacement journal evidence.");
+                continue;
+            }
             if (audit?.Fee is { } fee && (fee.Kind != "influence" || fee.FactionId != operation.FactionId
                 || fee.ReferenceId != operation.InfluenceId || fee.LedgerId != payment.Ledger || audit.Actor != operation.Actor
                 || !TransactionService.SameCosts(fee.Costs, payment.Costs)
@@ -75,6 +80,23 @@ public sealed partial class FactionService
             throw new RecoveryRequiredException("SoI completion and payment journal disagree.");
         return true;
     }
+    internal bool HasJournalInfluenceOutcome(string id, string kind, string faction, string influence, string actor,
+        string? ledger, IReadOnlyDictionary<string, long> costs, string orderHash)
+    {
+        if (!IsLoaded) throw new RecoveryRequiredException("Faction/SoI evidence is unavailable. " + LoadError);
+        var operation = factionData.Influence.Operations.SingleOrDefault(row => row.Id == id);
+        if (operation == null) return false;
+        var payment = InfluencePaymentEvidence.Read(operation);
+        if (operation.Kind != kind || operation.FactionId != faction || operation.InfluenceId != influence
+            || operation.Actor != actor || payment.JournalOrder != orderHash || payment.Ledger != ledger
+            || payment.Costs.Count != costs.Count || payment.Costs.Any(cost => costs.GetValueOrDefault(cost.CurrencyId) != cost.BaseUnits))
+            throw new RecoveryRequiredException("SoI action and its journal fee disagree.");
+        return true;
+    }
+
+    internal IEnumerable<string> JournalInfluenceOutcomes()
+        => factionData.Influence.Operations.Where(operation => operation.Kind is "found" or "relocate")
+            .Where(operation => InfluencePaymentEvidence.Read(operation).JournalOrder != null).Select(operation => operation.Id);
     private void RemoveInfluenceForDissolution(FactionWorldData candidate, FactionRecord target)
     {
         var influence = candidate.Influence;

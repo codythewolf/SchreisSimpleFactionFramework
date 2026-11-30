@@ -5,7 +5,7 @@ using Vintagestory.API.Server;
 namespace FactionFramework
 {
     // Composition root: creates services, registers commands and manages events.
-    public class FactionFrameworkModSystem : ModSystem
+    public partial class FactionFrameworkModSystem : ModSystem
     {
         private ICoreServerAPI? serverApi;
         private FactionService? factions;
@@ -62,7 +62,19 @@ namespace FactionFramework
             base.StartServerSide(api);
 
             serverApi = api;
-            
+            string? backend = System.Environment.GetEnvironmentVariable(BackendVariable);
+            if (backend == "journal")
+            {
+                api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, StartJournalWorld);
+                api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, SaveJournalWorld);
+                return;
+            }
+            if (!string.IsNullOrEmpty(backend) && backend != "legacy")
+            {
+                api.Logger.Error("[FactionFramework] Unknown economy backend. Set " + BackendVariable + " to journal or legacy.");
+                return;
+            }
+
             var requirements = new FactionRequirementService(api);
 
             var types = new FactionTypeService(api, requirements);
@@ -104,8 +116,7 @@ namespace FactionFramework
             factions.CheckExternalChanges = parcels.CheckFactionChanges;
             factions.Changed += parcels.ReconcileAtStartup;
             api.Event.OnTestBlockAccessClaim += parcels.CheckOwnerAccess;
-            api.Event.SaveGameLoaded += LoadConfiguration;
-            api.Event.SaveGameLoaded += parcels.Load;
+            api.Event.SaveGameLoaded += LoadLegacyWorld;
             api.Event.GameWorldSave += parcels.Save;
             api.Event.PlayerNowPlaying += parcels.DeliverTaxTransferNotices;
             api.Event.PlayerNowPlaying += parcels.DeliverTaxRemindersOnLogin;
@@ -156,10 +167,6 @@ namespace FactionFramework
             Economy.ReconcileParcelPayments = () => { var result = ParcelPayments.Recover(); ledger.ReconcileLedgerCredits(); return result.Succeeded
                 ? FactionOperationResult.Success(result.Message + "\nSeller ledger credits still pending: " + parcels.Credits().Count(c => c.Delivery == "ledger" && c.PayoutState == "pending")) : result; };
 
-            api.Event.SaveGameLoaded += factions.Load;
-            api.Event.SaveGameLoaded += currency.Journal.Load;
-            api.Event.SaveGameLoaded += Economy.Initialize;
-            api.Event.PlayerNowPlaying += currency.Journal.OnPlayerNowPlaying;
             api.Event.PlayerNowPlaying += Economy.ReconcileTransactionReceipts;
             synchronization = new FactionSynchronizationService(api, factions);
             promotionListener = new FactionPromotionListener(api, factions);
@@ -177,9 +184,10 @@ namespace FactionFramework
             var commands = new ModCommandRegistration(api, commandHandlers, factions);
             var taxLog = new ParcelTaxCreditorLog(api, parcels, factions, currency);
             var notebooks = new ParcelTaxNotebookService(api, parcels, factions, taxLog, currency.Journal);
-            commands.RegisterAll(Economy, ledger, Influence, Authority, boundaries, wilderness, Documents, gifts, sales,
-                new ParcelTaxCommands(api, factions, parcels, currency), new MembershipTaxCommands(api, factions, parcels, currency),
-                taxLog, notebooks, new ParcelTaxPaymentCommands(api, parcels, factions, Economy, currency));
+            commands.RegisterCommon(Authority, Documents, gifts, new ParcelTaxCommands(api, factions, parcels, currency),
+                new MembershipTaxCommands(api, factions, parcels, currency));
+            commands.RegisterLegacyEconomy(Economy, ledger, Influence, boundaries, wilderness, sales, taxLog, notebooks,
+                new ParcelTaxPaymentCommands(api, parcels, factions, Economy, currency));
             commandHandlers.StartSessions();
             Economy.StartCommands();
             Economy.StartCoffers();
@@ -197,7 +205,10 @@ namespace FactionFramework
             }
             parcelTaxScheduler = new ParcelTaxScheduler(api, parcels, parcelTaxClock, Economy, factions);
             factions.SynchronizeMembershipTaxes = () => parcelTaxScheduler.Synchronize();
-            api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, parcelTaxScheduler.Start);
+            api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, () =>
+            {
+                if (parcels.IsLoaded && factions.IsLoaded) parcelTaxScheduler.Start();
+            });
             InfluenceMaintenance = new InfluenceMaintenanceService(api, factions, types);
             InfluenceMaintenance.Start();
 
@@ -205,6 +216,21 @@ namespace FactionFramework
             nativeGroupCommandGuard.Register();
         }
 
+        private void LoadLegacyWorld()
+        {
+            var api = serverApi!;
+            if (api.WorldManager.SaveGame.GetData(EconomyJournal.JournalPersistence.RootKey) != null)
+            {
+                api.Logger.Error("[FactionFramework] This world uses the economy journal. Set " + BackendVariable + " to journal and restart to load its records.");
+                return;
+            }
+            LoadConfiguration();
+            parcels!.Load();
+            factions!.Load();
+            currency!.Journal.Load();
+            api.Event.PlayerNowPlaying += currency.Journal.OnPlayerNowPlaying;
+            Economy!.Initialize();
+        }
 
         private void LoadConfiguration()
         {
@@ -219,7 +245,7 @@ namespace FactionFramework
 
         private void SaveWithReconciliation()
         {
-            if (factions == null)
+            if (factions?.IsLoaded != true)
             {
                 return;
             }
@@ -245,10 +271,9 @@ namespace FactionFramework
         {
             TaxNotebookReader?.Dispose();
             TaxNotebookReader = null;
-            if (serverApi != null) serverApi.Event.SaveGameLoaded -= LoadConfiguration;
+            if (serverApi != null) serverApi.Event.SaveGameLoaded -= LoadLegacyWorld;
             if (serverApi != null && factions != null)
             {
-                serverApi.Event.SaveGameLoaded -= factions.Load;
                 serverApi.Event.GameWorldSave -= SaveWithReconciliation;
             }
 
@@ -260,16 +285,19 @@ namespace FactionFramework
 
             if (serverApi != null && currency != null)
             {
-                serverApi.Event.SaveGameLoaded -= currency.Journal.Load;
                 serverApi.Event.PlayerNowPlaying -= currency.Journal.OnPlayerNowPlaying;
             }
             commandHandlers?.Dispose(); commandHandlers = null;
-            if (serverApi != null && Economy != null) serverApi.Event.SaveGameLoaded -= Economy.Initialize;
             if (serverApi != null && Economy != null) serverApi.Event.PlayerNowPlaying -= Economy.ReconcileTransactionReceipts;
             if (factions != null && Economy != null) factions.Changed -= Economy.Notify;
             Authority?.Dispose(); Authority = null;
             InfluenceMaintenance?.Dispose(); InfluenceMaintenance = null;
             Influence?.Dispose(); Influence = null;
+            if (StartupJournal != null)
+            {
+                StartupJournal.Dispose(); StartupJournal = null;
+                boundaries = null; wilderness = null; // Their command sessions belong to this host.
+            }
             Economy?.Dispose(); Economy = null;
             ledger = null;
             sales?.Dispose(); sales = null;
@@ -287,10 +315,9 @@ namespace FactionFramework
             parcelTaxClock = null;
             if (serverApi != null && parcels != null)
             {
-                serverApi.Event.UnregisterGameTickListener(parcelRetryListener);
+                if (parcelRetryListener != 0) serverApi.Event.UnregisterGameTickListener(parcelRetryListener);
                 serverApi.Event.OnTestBlockAccessClaim -= parcels.CheckOwnerAccess;
                 if (factions != null) { factions.Changed -= parcels.ReconcileAtStartup; factions.CheckExternalRemoval = null; factions.CheckExternalChanges = null; }
-                serverApi.Event.SaveGameLoaded -= parcels.Load;
                 serverApi.Event.GameWorldSave -= parcels.Save;
                 serverApi.Event.PlayerNowPlaying -= parcels.DeliverTaxTransferNotices;
                 serverApi.Event.PlayerNowPlaying -= parcels.DeliverTaxRemindersOnLogin;

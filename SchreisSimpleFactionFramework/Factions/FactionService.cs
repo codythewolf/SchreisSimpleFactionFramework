@@ -62,6 +62,7 @@ namespace FactionFramework
             this.types = types;
             types.ValidateWorldConfiguration = candidate =>
             {
+                TransactionService.RequireBillingComplete(BillingRestrictions);
                 if (factionDataLoaded)
                 {
                     foreach (var faction in factionData.Factions)
@@ -251,6 +252,9 @@ namespace FactionFramework
                     "Faction world data is unavailable.");
             }
 
+            if (recoveryFactionId == null && BillingFactionChanges(candidate))
+                return FactionOperationResult.Error(TransactionService.BillingMessage(BillingRestrictions!));
+
             try { PrepareDiplomaticChanges(candidate); }
             catch (InvalidOperationException ex) { return FactionOperationResult.Error("Diplomacy unchanged: " + ex.Message); }
             var admissionCheck = CheckAdmissionChanges(candidate, mutinyAdmissions);
@@ -306,8 +310,9 @@ namespace FactionFramework
                 recoveryCheck = CheckRecoveryChanges(candidate, recoveryFactionId);
                 if (!recoveryCheck.Succeeded) return recoveryCheck;
                 candidate.MembershipTaxes.ApplyFactionChanges(candidate, api.World.Calendar.TotalDays,
-                    auditActor?.PlayerUID ?? "system", InventoryJournal);
-                if (influenceWrite) candidate.Influence.Upkeep.ObserveRecords(candidate.Influence, candidate.Economy, effectiveDay ?? api.World.Calendar.TotalDays);
+                    auditActor?.PlayerUID ?? "system", InventoryJournal, JournalBillFunded == null ? null : JournalBillSettled, JournalPendingBills?.Invoke());
+                if (influenceWrite) candidate.Influence.Upkeep.ObserveRecords(candidate.Influence, candidate.Economy,
+                    effectiveDay ?? api.World.Calendar.TotalDays, JournalBillFunded);
                 var beforeTerritory = TerritorySourceState.Capture(previousData, types);
                 var nextTerritory = TerritorySourceState.Capture(candidate, types);
                 TerritoryGate.CheckSource(beforeTerritory.Fingerprint() != nextTerritory.Fingerprint() || JsonSerializer.Serialize(previousData.Factions) != JsonSerializer.Serialize(candidate.Factions)

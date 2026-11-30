@@ -12,13 +12,17 @@ The shared initializer creates missing configuration after save-game data become
 | Existing file contains null, malformed JSON or invalid settings | Preserve it and reject its load. Retain an already active valid configuration where supported. |
 | Save data cannot yet be inspected | Do not assume first run or generate defaults. |
 
-Stored register bytes count as evidence even when corrupt. Retained inventory journal, audit or economy archive files from other worlds also prevent silently regenerating server-wide settings. The seven settings files affect the shared faction/parcel state; the missing-file check conservatively protects that state as a whole. The initializer does not scan other world databases or reconstruct historical settings. See [economy history archival](ECONOMY_HISTORY_ARCHIVE.md) for archive retention settings and backup requirements.
+Stored register and economy journal root bytes count as evidence even when corrupt. Retained inventory journal, audit or economy archive files from other worlds also prevent silently regenerating server-wide settings. The seven settings files affect the shared faction/parcel state; the missing-file check conservatively protects that state as a whole. The initializer does not scan other world databases or reconstruct historical settings. See [economy history archival](ECONOMY_HISTORY_ARCHIVE.md) for archive retention settings and backup requirements.
 
 Each new file is written completely to a temporary sibling and moved into place without replacement. An operator file created concurrently wins. Unrelated files, existing definitions and saved world records are not rewritten. A failed faction-type reload now retains the active in-memory definitions without writing over the edited or missing file.
 
 For missing settings on an existing server, restore the matching configuration backup, then use the feature's reload/reconciliation command or restart. In particular, replacing a missing currency catalogue with the example could change the meaning of saved funds, so it is never automatic. Successful schema/identity migrations and explicit administrator configuration edits retain their own established behavior.
 
 Explicit faction-type, secession-policy, land-fee and currency-catalogue edits use the same shared file writer: serialize first, flush a temporary sibling, then replace the target file. Rejected serialization or replacement retains the existing file and active settings. Currency edits still coordinate that publication with their durable catalogue intent and holdings reconciliation. This is file-level publication, not a guarantee of atomicity across independent world, player and filesystem backups.
+
+## Economy backend for development worlds
+
+The server defaults to the existing economy. For a fresh development world, set the server process environment variable `SSFF_ECONOMY_BACKEND` to `journal` before launch. Keep the same setting on restart. Worlds stay with the economy backend that created them. The packaged rehearsal uses a separate Atlas world. [Rehearsal procedure](../Prototypes/EconomyJournal/README.md#packaged-journal-rehearsal)
 
 ## Bundled JSON files
 
@@ -65,6 +69,8 @@ For optional Coinage support, add this selection inside the catalogue's `Capture
 Create a separate currency, hold each actual minted coin, and use `/currency capture <currencyTag>`. Review the captured entry, set its name/value and enable it through the existing commands. Coinage designs/attribute values are not fabricated in the default files, and this preset does not install a Coinage dependency. See [the currency guide](CURRENCY.md).
 
 ## Implementation and tests
+
+Economy configuration also includes the trial `BillingBatchAttempts` (32) and `BillingBatchIntervalMilliseconds` (1000) settings. See [billing controls and their operational limits](BATCHED_BILLING.md). These limits do not guarantee a maximum server tick duration.
 
 `Configuration/ConfigurationInitialization.cs` owns missing-file checks, safe creation, explicit configuration publication and shared reading. `Configuration/ConfigurationDefaults.cs` maps resources to their owning models and structural validators. Feature services retain activation, live reference/asset checks and explicit edit/reload commands.
 

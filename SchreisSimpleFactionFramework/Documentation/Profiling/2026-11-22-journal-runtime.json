@@ -1,0 +1,157 @@
+{
+  "LocalDate": "2026-11-22",
+  "RecordedUtc": "2026-11-23T03:57:12.5918769+00:00",
+  "Scope": "Inactive runtime and real ledger-only adapter; no gameplay cutover, migration or new commands",
+  "Game": "1.22.7",
+  "Api": "1.22.0",
+  "Target": "net10.0",
+  "Journal": {
+    "Evidence": "C:\\Users\\Schrei\\Documents\\Codex\\work\\economy-runtime-2026-11-22\\runtime-full.trx",
+    "SHA256": "3C1FD8D16E31060D616BF95F5C07B335C9CC79ABE0120DD64A5F289B933E2423",
+    "Total": 170,
+    "Passed": 170,
+    "Failed": 0,
+    "Skipped": 0,
+    "Start": "2026-11-22T20:44:02.3511646-07:00",
+    "Finish": "2026-11-22T20:52:50.9744956-07:00"
+  },
+  "NewRuntimeCases": 15,
+  "RuntimeNativeCases": 12,
+  "RuntimeOptionCases": 3,
+  "NewRuntimeRestarts": 2,
+  "ActiveCompatibility": {
+    "Evidence": "C:\\Users\\Schrei\\Documents\\Codex\\work\\economy-runtime-2026-11-22\\runtime-active-focused-final.trx",
+    "SHA256": "DB4A9C6CC2ACF077FDE876E13181BD2593B247591EAD167EB6EBF2A57B7A6800",
+    "Total": 14,
+    "Passed": 14,
+    "Failed": 0,
+    "Skipped": 0,
+    "Start": "2026-11-22T20:55:55.6154525-07:00",
+    "Finish": "2026-11-22T20:56:48.4286623-07:00"
+  },
+  "CompatibilityScope": "One legacy-writer refusal case, eleven authorization cases and two existing economy cases; not the full active gameplay suite",
+  "Builds": {
+    "ProductionWarnings": 0,
+    "ProductionErrors": 0,
+    "StandaloneTestWarnings": 0,
+    "StandaloneTestErrors": 0,
+    "ActiveTestWarnings": 0,
+    "ActiveTestErrors": 0
+  },
+  "ProductionCopies": [
+    {
+      "Path": "bin\\Release\\Mods\\mod\\SchreisSimpleFactionFramework.dll",
+      "SHA256": "B2FFE1C07F710CB53BBD861876357F9930DF2E19987CD65C0C998311852B5510"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\bin\\Release\\net10.0\\SchreisSimpleFactionFramework.dll",
+      "SHA256": "B2FFE1C07F710CB53BBD861876357F9930DF2E19987CD65C0C998311852B5510"
+    },
+    {
+      "Path": "..\\SchreisSimpleFactionFramework.Tests\\bin\\Release\\net10.0\\SchreisSimpleFactionFramework.dll",
+      "SHA256": "B2FFE1C07F710CB53BBD861876357F9930DF2E19987CD65C0C998311852B5510"
+    }
+  ],
+  "SourceFiles": [
+    {
+      "Path": "..\\SchreisSimpleFactionFramework.Tests\\Economy\\JournalRuntimeCompatibilityScenarios.cs",
+      "SHA256": "9A7D1CAAC0A90204790AFB0B0DD8A77B6953998B612C0CEE582D4B8EF60A004D"
+    },
+    {
+      "Path": "Economy\\Currency\\CurrencyService.cs",
+      "SHA256": "35F430592B98520C0038448E68269D85AA600A0B7A8953B3F84E6DF8108E1818"
+    },
+    {
+      "Path": "Economy\\EconomyAuthorization.cs",
+      "SHA256": "B32633195756128CAC1A76080582CF2551AEAC21721270007B2B8BA42AEBADC4"
+    },
+    {
+      "Path": "Economy\\EconomyService.cs",
+      "SHA256": "A2CA0C4580A4575088100EA8ED1E3F9789420723105DAC222922F38A67D5F1E7"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalArchives.cs",
+      "SHA256": "4A184B72EC57B3D1A6AF339B55C4D954CAA712829D60773A5BDB4E21E9FB776A"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalCheckpointValidation.cs",
+      "SHA256": "F746E694626A4505CE421141B07D2FE53D66C2E88C991D2CF878ECCC8F77E952"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalCoordinator.cs",
+      "SHA256": "BFE5CCB85058F69D908813F4FFE7A4392645E679FA9A90AC74BD51D9DB107DCB"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalCurrencyPlanner.cs",
+      "SHA256": "7F4255B813B81EBCD86DF14C98FB53163DF28B0818C955C4AC6B9A526B8C7FFE"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalDictionaryConverter.cs",
+      "SHA256": "845BEF177BC85C853790FE0D936E5130E37B56F1523FFF37E1E2A13016AA2F67"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalLedgerAdapter.cs",
+      "SHA256": "9A49F4FC69BCA16BB646057E4D2D0BB30C974BF249F888145695D3A50907F64B"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalLedgerPolicy.cs",
+      "SHA256": "984A9425FFB54492557090A7045624C8727FAD0BCDDB8E1B841852DFAF2F1115"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalPersistence.cs",
+      "SHA256": "200B0F0FCB67ADFB3209C1AC82872DCD7631A8F00A01FE47472CFBF35AC4C001"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalRecords.cs",
+      "SHA256": "B7CA9019F057BB97D2D8AF4B80E7703F1D0975BCD5884D6BD46DBB5568888938"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalReducer.cs",
+      "SHA256": "6DDD51DCC7F8E9F3D113B385D6F9028102A4391ABC0488ECD42931007C55615D"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalRequests.cs",
+      "SHA256": "979531267A0770704FEF3A35C236E59D068C02A398F5B472C1EA5B84ECCDE73B"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalRetirement.cs",
+      "SHA256": "B550F176778C3F8BA20D043E9EF8FBE831B4AAECCBAF73E20EF3CCB25D7D81F6"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalRuntime.cs",
+      "SHA256": "4897F95281538159E9964C528A95D31421C8D24C0CB3C2D9C83CDF86F68E6638"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalState.cs",
+      "SHA256": "68220172CC04347B254FF8111D89C46BD75A8867074BE3B278BFAE7B645CAA3A"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalStorage.cs",
+      "SHA256": "0AD24A10D0C9D6309190BC24A0202A86FFDDC7921A5D9BD63C8D0407A09DC83E"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalValidation.cs",
+      "SHA256": "5488197183EA598E46D926502E85E956D743767D2093A3B06759EBC12A424D59"
+    },
+    {
+      "Path": "Economy\\Journal\\JournalWriter.cs",
+      "SHA256": "6BFCC01E6D67E409CB5A568B6946CD93432C3C3CCE95508155DC7039A8338AEE"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\JournalRuntimeRestartScenarios.cs",
+      "SHA256": "604588B9974EA1449B44FDDB53221160C2C35612406ABE6BEBC2EC5B4BD63ADD"
+    },
+    {
+      "Path": "Prototypes\\EconomyJournal\\JournalRuntimeScenarios.cs",
+      "SHA256": "2AD000D6DBD1DC19F290225712B7634CD36DE777A0A801FD4451936B5252B9B8"
+    }
+  ],
+  "Caveats": [
+    "No connected-client or sustained runtime benchmark",
+    "Normal world-save durability; no forced-termination test in this phase",
+    "External inventory/domain recovery and billing/Coffer cutover remain",
+    "Initial overlong synthetic player names corrected before passing runs",
+    "An accidentally broad final compatibility selection was stopped and replaced by the exact passing 14-case selection; that incomplete run is not evidence"
+  ],
+  "GitCommitMade": false
+}

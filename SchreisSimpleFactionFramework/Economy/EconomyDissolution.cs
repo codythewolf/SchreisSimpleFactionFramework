@@ -11,6 +11,28 @@ namespace FactionFramework;
 
 public static class EconomyDistribution
 {
+    internal static EconomyDisposal EditSettings(FactionRecord faction, EconomyDisposal current, IDictionary<int, int> shares,
+        string[] operation, System.Func<EconomyDisposal, bool> allowed)
+    {
+        if (operation is ["policy", var name] && Enum.TryParse<EconomyDisposal>(name, true, out var policy)
+            && Enum.IsDefined(policy) && allowed(policy)) return policy;
+        if (operation is ["share", var rankReference, var amount])
+        {
+            var rank = FactionRanks.Resolve(faction, rankReference) ?? throw new InvalidOperationException("Unknown rank name or ID.");
+            if (!decimal.TryParse(amount, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out decimal percent)
+                || percent <= 0 || percent > 100 || percent * 100 != decimal.Truncate(percent * 100))
+                throw new InvalidOperationException("Use a positive percentage with at most two decimal places.");
+            shares[rank.Precedence] = (int)(percent * 100);
+        }
+        else if (operation is ["removeshare", var removeRank])
+        {
+            var rank = FactionRanks.Resolve(faction, removeRank) ?? throw new InvalidOperationException("Unknown rank name or ID.");
+            shares.Remove(rank.Precedence);
+        }
+        else throw new InvalidOperationException("Use policy Server|Destroy|Split; share <rank> <percent>; removeshare <rank>.");
+        return current;
+    }
+
     public static Dictionary<string, long> Split(long amount, IReadOnlyDictionary<int, int> shares,
         IReadOnlyDictionary<int, string[]> ranks, IEnumerable<string> effective, string leader)
     {
@@ -91,19 +113,7 @@ public sealed partial class EconomyService
         {
             var l = Resolve(caller, reference, EconomyRight.View, false); RequireFactionAvailable(l, EconomyRight.Pay, true); Owner(caller, l); Movable(l);
             var next = Data(); var target = next.Ledgers.Single(x => x.Id == l.Id);
-            if (p.Length == 2 && p[0] == "policy" && Enum.TryParse<EconomyDisposal>(p[1], true, out var policy) && Enum.IsDefined(policy) && config.AllowedDisposalPolicies.Contains(policy)) target.Disposal = policy;
-            else if (p.Length == 3 && p[0] == "share")
-            {
-                var rank = FactionRanks.Resolve(Faction(l.OwnerId), p[1]) ?? throw new InvalidOperationException("Unknown rank name or ID.");
-                if (!decimal.TryParse(p[2], System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out decimal percent)
-                    || percent <= 0 || percent > 100 || percent * 100 != decimal.Truncate(percent * 100)) throw new InvalidOperationException("Use a positive percentage with at most two decimal places.");
-                target.Shares[rank.Precedence] = (int)(percent * 100);
-            }
-            else if (p.Length == 2 && p[0] == "removeshare")
-            {
-                var rank = FactionRanks.Resolve(Faction(l.OwnerId), p[1]) ?? throw new InvalidOperationException("Unknown rank."); target.Shares.Remove(rank.Precedence);
-            }
-            else throw new InvalidOperationException("Use policy Server|Destroy|Split; share <rank> <percent>; removeshare <rank>.");
+            target.Disposal = EconomyDistribution.EditSettings(Faction(l.OwnerId), target.Disposal, target.Shares, p, config.AllowedDisposalPolicies.Contains);
             Require(Commit(next, "dissolution-settings", Actor(caller), new[] { l.Id }, JsonSerializer.Serialize(new { target.Disposal, target.Shares })));
         });
     }

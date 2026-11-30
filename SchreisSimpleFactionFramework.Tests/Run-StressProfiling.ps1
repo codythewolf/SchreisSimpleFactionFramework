@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Matrix','History','Billing','MixedCurrencies','Registry','PaymentStages','All')][string]$Suite = 'All',
+    [ValidateSet('Matrix','History','Billing','MixedCurrencies','Registry','PaymentStages','Stability','All')][string]$Suite = 'All',
     [string]$OutputPath = (Join-Path $PSScriptRoot ('TestResults\Profiling\' + (Get-Date -Format 'yyyyMMdd-HHmmss')))
 )
 $ErrorActionPreference = 'Stop'
@@ -18,6 +18,7 @@ $filter = switch ($Suite) {
     'MixedCurrencies' { 'FullyQualifiedName~StressProfilingScenarios.Focus05' }
     'Registry' { 'FullyQualifiedName~StressProfilingScenarios.Registry' }
     'PaymentStages' { 'FullyQualifiedName~StressProfilingScenarios.Stage01|FullyQualifiedName~StressProfilingScenarios.Stage02' }
+    'Stability' { 'FullyQualifiedName~StressProfilingScenarios.Sustained' }
     'All' { 'Category=Profiling' }
 }
 try {

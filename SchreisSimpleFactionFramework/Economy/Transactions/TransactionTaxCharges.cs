@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace FactionFramework;
 
-public sealed record TaxCutoffProgress(long Day, double Through);
+public sealed record TaxCutoffProgress(long Day, double Through, bool Paused = false);
 
 public sealed partial class EconomyWorldData
 {
@@ -13,27 +13,78 @@ public sealed partial class EconomyWorldData
 
 public sealed partial class FactionService
 {
-    internal TaxCutoffProgress? PendingTaxCutoff => IsLoaded ? factionData.Economy.TaxCutoff : null;
+    internal TaxCutoffProgress? PendingTaxCutoff => IsLoaded ? JournalTaxCutoff?.Invoke() ?? factionData.Economy.TaxCutoff : null;
+
+    internal (long Revision, Dictionary<string, RecurringChargeState> Charges) ReadChargeStates(IReadOnlySet<string> ids)
+    {
+        if (!IsLoaded) throw new RecoveryRequiredException("Faction/economy register unavailable.");
+        var data = factionData.Economy;
+        var result = new Dictionary<string, RecurringChargeState>(StringComparer.Ordinal);
+        void Add(EconomyTransaction entry)
+        {
+            if (ids.Contains(entry.Id)) result.Add(entry.Id, new(entry.Operation, entry.ChargeHistory?.FirstOrDefault(), entry.ChargeHistory?.LastOrDefault()));
+        }
+        foreach (var entry in data.Transactions) Add(entry);
+        foreach (var receipt in data.ArchivedTransactions) Add(receipt.Summary);
+        return (data.Revision, result);
+    }
+
+    internal (string Id, RecurringChargeTerms Issued, RecurringChargeTerms Current)[] ReadFactionChargeTerms(long day)
+    {
+        if (!IsLoaded) throw new RecoveryRequiredException("Faction/economy register unavailable.");
+        var world = factionData;
+        return world.MembershipTaxes.Cycles.Where(c => c.IssuanceOrder != null && c.DueDay <= day)
+            .Select(c =>
+            {
+                var terms = new RecurringChargeTerms("membership", c.DueDay, "player", c.PlayerUid, c.FactionId, c.Currency, c.Amount);
+                return (c.Id, terms, c.Clearance == null ? terms : terms with { Amount = 0 });
+            }).Concat(world.Influence.Upkeep.Cycles.Where(c => c.Issued && c.DueDay <= day)
+            .Select(c =>
+            {
+                var terms = new RecurringChargeTerms("upkeep", c.DueDay, "faction", c.FactionId, "server", c.Currency, c.Amount);
+                return (c.Id, terms, c.Closure == null ? terms : terms with { Amount = 0 });
+            })).ToArray();
+    }
 }
+
+internal sealed record RecurringChargeState(string Operation, RecurringChargeTerms? First, RecurringChargeTerms? Last);
 
 internal sealed partial class TransactionService
 {
     internal void SaveTaxCutoff(TaxCutoffProgress? progress)
     {
         if (factions.PendingTaxCutoff == progress) return;
-        var previous = factions.EconomySnapshot();
-        var next = previous.Copy();
+        var next = factions.EconomySnapshot();
         next.TaxCutoff = progress;
-        EconomyService.Require(SaveTransition(next, previous));
+        SaveChargeMetadata(next);
     }
 
     internal void SynchronizeCharges(IEnumerable<(string Id, RecurringChargeTerms Issued, RecurringChargeTerms Current)> charges)
     {
-        var previous = factions.EconomySnapshot();
-        var next = previous.Copy();
-        var byId = next.TransactionEvidence.ToDictionary(t => t.Id);
-        bool changed = false;
-        foreach (var charge in charges)
+        var requested = charges.ToArray();
+        if (requested.Length == 0) return;
+        var (revision, states) = factions.ReadChargeStates(requested.Select(c => c.Id).ToHashSet(StringComparer.Ordinal));
+        var changes = new List<(string Id, RecurringChargeTerms Issued, RecurringChargeTerms Current)>();
+        foreach (var charge in requested)
+        {
+            if (states.TryGetValue(charge.Id, out var state))
+            {
+                if (state.Operation == "tax-collected") continue;
+                if (state.Operation != "tax-charge" || state.First != charge.Issued)
+                    throw new RecoveryRequiredException("Tax charge disagrees with its original bill: " + charge.Id);
+                if (state.Last == charge.Current) continue;
+            }
+            changes.Add(charge);
+            states[charge.Id] = new("tax-charge", charge.Issued, charge.Current);
+        }
+        if (changes.Count == 0) return;
+
+        // Only metadata changes below. Retain one detached candidate rather than a second
+        // full before-image; no balance, coin group or funding leg is modified by this path.
+        var next = factions.EconomySnapshot();
+        if (next.Revision != revision) throw new InvalidOperationException("Economy changed while preparing tax charges. Retry synchronization.");
+        var byId = next.Transactions.ToDictionary(t => t.Id);
+        foreach (var charge in changes)
         {
             if (byId.TryGetValue(charge.Id, out var entry))
             {
@@ -56,9 +107,16 @@ internal sealed partial class TransactionService
             }
             entry.State = charge.Current.Amount == 0 ? TransactionState.Rejected : TransactionState.Pending;
             entry.Outcome = charge.Current.Amount == 0 ? "Outstanding charge cleared." : "Payment outstanding.";
-            changed = true;
         }
-        if (changed) EconomyService.Require(SaveTransition(next, previous));
+        SaveChargeMetadata(next);
+    }
+
+    private void SaveChargeMetadata(EconomyWorldData next)
+    {
+        if (next.Revision != factions.ReadEconomy().Revision)
+            throw new InvalidOperationException("Economy changed while saving billing metadata. Retry synchronization.");
+        next.Revision = checked(next.Revision + 1);
+        EconomyService.Require(factions.CommitEconomy(next));
     }
 }
 
@@ -70,19 +128,7 @@ public sealed partial class EconomyService
     internal void SynchronizeTaxCharges(ParcelService parcels, long day)
     {
         Ready();
-        var world = factions.InfluenceSnapshot();
-        var charges = parcels.ReadTaxChargeTerms(day).Concat(world.MembershipTaxes.Cycles
-            .Where(c => c.IssuanceOrder != null && c.DueDay <= day)
-            .Select(c =>
-            {
-                var terms = new RecurringChargeTerms("membership", c.DueDay, "player", c.PlayerUid, c.FactionId, c.Currency, c.Amount);
-                return (c.Id, terms, c.Clearance == null ? terms : terms with { Amount = 0 });
-            })).Concat(world.Influence.Upkeep.Cycles.Where(c => c.Issued && c.DueDay <= day)
-            .Select(c =>
-            {
-                var terms = new RecurringChargeTerms("upkeep", c.DueDay, "faction", c.FactionId, "server", c.Currency, c.Amount);
-                return (c.Id, terms, c.Closure == null ? terms : terms with { Amount = 0 });
-            }));
+        var charges = parcels.ReadTaxChargeTerms(day).Concat(factions.ReadFactionChargeTerms(day));
         transactions.SynchronizeCharges(charges);
     }
 }

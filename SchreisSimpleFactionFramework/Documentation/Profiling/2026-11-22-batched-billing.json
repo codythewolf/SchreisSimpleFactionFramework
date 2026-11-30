@@ -1,0 +1,2211 @@
+{
+  "SchemaVersion": 2,
+  "Runtime": ".NET 10.0.14",
+  "Server": "1.22.7.0",
+  "Build": "Release",
+  "MeasuredUtc": "2026-11-22T00:31:05.4087327-07:00",
+  "Seconds": 715.7474939,
+  "Players": 64,
+  "Online": 24,
+  "Factions": 43,
+  "Parcels": 326,
+  "SoIs": 103,
+  "SeededHistory": 35690,
+  "States": [
+    {
+      "State": "live",
+      "Payments": {
+        "Count": 60,
+        "Median": 1913.4762,
+        "Min": 1730.1014,
+        "Max": 2326.3679
+      },
+      "FollowingProbeMs": {
+        "Count": 60,
+        "Median": 1919.76,
+        "Min": 1736.6109,
+        "Max": 2432.631
+      },
+      "NativeBusyMaxMs": 2599.0,
+      "PaymentAllocationBytes": {
+        "Count": 60,
+        "Median": 683034448,
+        "Min": 682453928,
+        "Max": 702576928
+      },
+      "EarlyWindowMedianMeanMs": 2000.7550666666666,
+      "LateWindowMedianMeanMs": 1897.7308999999998,
+      "LateToEarlyRatio": 0.948507356855875,
+      "Windows": [
+        {
+          "State": "live",
+          "Window": 0,
+          "Payments": 10,
+          "MedianMs": 1918.9267,
+          "MaxMs": 2300.7379,
+          "AllocatedMedianBytes": 682522112,
+          "Packets": 12
+        },
+        {
+          "State": "live",
+          "Window": 1,
+          "Payments": 10,
+          "MedianMs": 1958.3918,
+          "MaxMs": 2316.692,
+          "AllocatedMedianBytes": 682725448,
+          "Packets": 12
+        },
+        {
+          "State": "live",
+          "Window": 2,
+          "Payments": 10,
+          "MedianMs": 2124.9467,
+          "MaxMs": 2326.3679,
+          "AllocatedMedianBytes": 682928664,
+          "Packets": 12
+        },
+        {
+          "State": "live",
+          "Window": 3,
+          "Payments": 10,
+          "MedianMs": 1787.5259,
+          "MaxMs": 2087.6014,
+          "AllocatedMedianBytes": 683133912,
+          "Packets": 60
+        },
+        {
+          "State": "live",
+          "Window": 4,
+          "Payments": 10,
+          "MedianMs": 1992.1906,
+          "MaxMs": 2260.3958,
+          "AllocatedMedianBytes": 702307216,
+          "Packets": 12
+        },
+        {
+          "State": "live",
+          "Window": 5,
+          "Payments": 10,
+          "MedianMs": 1913.4762,
+          "MaxMs": 2191.7377,
+          "AllocatedMedianBytes": 702509888,
+          "Packets": 12
+        }
+      ],
+      "Billing": {
+        "Workload": "live/monthly-cutoff",
+        "BodyMs": 6451.4727,
+        "DispatchMs": 3.5421,
+        "FollowingProbeMs": 6455.0167,
+        "Thread": 17,
+        "Ticks": {
+          "Passes": 5,
+          "BusyTime": {
+            "MinMs": 1,
+            "MedianMs": 3,
+            "P95Ms": 6618,
+            "MaxMs": 6618,
+            "MeanMs": 1395.2,
+            "TotalMs": 6976
+          },
+          "WallTime": "00:00:07.1086767",
+          "AllocatedBytes": 3088843048
+        }
+      },
+      "BatchedCutoff": {
+        "State": "live",
+        "Day": 54,
+        "ElapsedMs": 38114.714,
+        "Batches": 12,
+        "Attempts": 355,
+        "MaxBatchMs": 2234.9898,
+        "RestrictedLedgerCurrencyPairs": 107,
+        "RestrictionsEndedMs": 38115.4833,
+        "LocksReleased": true,
+        "ScopeDurations": [
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile00",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile01",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile05",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile09",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile02",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile03",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile04",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile54",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile55",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile56",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile06",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile07",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile08",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile57",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile58",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile59",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile10",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile11",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile12",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile60",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile61",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile62",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile13",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile14",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile18",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile22",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile15",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile16",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile17",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile63",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile19",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile20",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile21",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile39",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile40",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile41",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile23",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile24",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile25",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile42",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile43",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile44",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile26",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile27",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile31",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile35",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile28",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile29",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile30",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile45",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile46",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile47",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile32",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile33",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile34",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile48",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile49",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile50",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile36",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile37",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile38",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile51",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile52",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile53",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000000f",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000002",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000009",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000000a",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000000c",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000010",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000014",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000000e",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000007",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000008",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000000b",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000006",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000012",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000011",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000004",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000000d",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000003",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000001",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000005",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000013",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000015",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000016",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000017",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000018",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000019",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000001a",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000001b",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000001c",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000001d",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000001e",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000001f",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000020",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000021",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000022",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000023",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000024",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000025",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000026",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000027",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000028",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000029",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000002a",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000002b",
+            "Currency": "single",
+            "DurationMs": 28606.638
+          }
+        ],
+        "UnrelatedCurrencySucceeded": true,
+        "LockedPaymentRejected": true,
+        "BalanceAtProbe": 99999
+      },
+      "BillingBatchTimes": {
+        "Count": 12,
+        "Median": 1061.9822,
+        "Min": 958.7104,
+        "Max": 2234.9898
+      },
+      "BillingCounts": {
+        "SustainedBilling": "live",
+        "DueDay": 54,
+        "Membership": 165,
+        "Parcel": 87,
+        "Upkeep": 103
+      },
+      "FullGcMemory": [
+        {
+          "Point": "live/start",
+          "FullGc": true,
+          "ManagedBytes": 1296204840,
+          "WorkingSetBytes": 2714341376,
+          "PrivateBytes": 2844282880,
+          "Gen0": 4324,
+          "Gen1": 566,
+          "Gen2": 18,
+          "Counts": {
+            "Revision": 30,
+            "Live": 35717,
+            "Receipts": 0,
+            "Payments": 0,
+            "Bytes": 61074450
+          }
+        },
+        {
+          "Point": "live/window-2",
+          "FullGc": true,
+          "ManagedBytes": 1080368856,
+          "WorkingSetBytes": 2541989888,
+          "PrivateBytes": 2554150912,
+          "Gen0": 8287,
+          "Gen1": 1824,
+          "Gen2": 44,
+          "Counts": {
+            "Revision": 102,
+            "Live": 35753,
+            "Receipts": 0,
+            "Payments": 0,
+            "Bytes": 61138355
+          }
+        },
+        {
+          "Point": "live/window-5",
+          "FullGc": true,
+          "ManagedBytes": 1085685872,
+          "WorkingSetBytes": 2459525120,
+          "PrivateBytes": 2466885632,
+          "Gen0": 12984,
+          "Gen1": 3797,
+          "Gen2": 81,
+          "Counts": {
+            "Revision": 194,
+            "Live": 36146,
+            "Receipts": 0,
+            "Payments": 355,
+            "Bytes": 62153934
+          }
+        }
+      ],
+      "PostGcManagedDeltaBytes": -210518968,
+      "NativeSaves": [
+        {
+          "SustainedSave": "live",
+          "Window": 0,
+          "Milliseconds": 1694.76,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "live",
+          "Window": 1,
+          "Milliseconds": 1594.2536,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "live",
+          "Window": 2,
+          "Milliseconds": 1551.7874,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "live",
+          "Window": 3,
+          "Milliseconds": 1906.5406,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "live",
+          "Window": 4,
+          "Milliseconds": 1519.4948,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "live",
+          "Window": 5,
+          "Milliseconds": 1551.5713,
+          "Scope": "Native save completion, not filesystem fsync"
+        }
+      ],
+      "IdleTicks": [
+        {
+          "SustainedIdleTicks": "live",
+          "Window": 0,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 4,
+              "P95Ms": 7,
+              "MaxMs": 24,
+              "MeanMs": 4.3,
+              "TotalMs": 258
+            },
+            "WallTime": "00:00:02.7984994",
+            "AllocatedBytes": 14807896
+          }
+        },
+        {
+          "SustainedIdleTicks": "live",
+          "Window": 1,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 3,
+              "P95Ms": 6,
+              "MaxMs": 11,
+              "MeanMs": 3.1,
+              "TotalMs": 186
+            },
+            "WallTime": "00:00:02.7970013",
+            "AllocatedBytes": 15084624
+          }
+        },
+        {
+          "SustainedIdleTicks": "live",
+          "Window": 2,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 4,
+              "P95Ms": 8,
+              "MaxMs": 15,
+              "MeanMs": 4.666666666666667,
+              "TotalMs": 280
+            },
+            "WallTime": "00:00:02.8014496",
+            "AllocatedBytes": 14913896
+          }
+        },
+        {
+          "SustainedIdleTicks": "live",
+          "Window": 3,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 4,
+              "P95Ms": 8,
+              "MaxMs": 34,
+              "MeanMs": 4.583333333333333,
+              "TotalMs": 275
+            },
+            "WallTime": "00:00:02.7667296",
+            "AllocatedBytes": 14954784
+          }
+        },
+        {
+          "SustainedIdleTicks": "live",
+          "Window": 4,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 2,
+              "P95Ms": 9,
+              "MaxMs": 16,
+              "MeanMs": 3.316666666666667,
+              "TotalMs": 199
+            },
+            "WallTime": "00:00:02.7785676",
+            "AllocatedBytes": 15029752
+          }
+        },
+        {
+          "SustainedIdleTicks": "live",
+          "Window": 5,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 5,
+              "P95Ms": 10,
+              "MaxMs": 33,
+              "MeanMs": 5.316666666666666,
+              "TotalMs": 319
+            },
+            "WallTime": "00:00:02.7797453",
+            "AllocatedBytes": 14956312
+          }
+        }
+      ]
+    },
+    {
+      "State": "archived",
+      "Payments": {
+        "Count": 60,
+        "Median": 1746.3713,
+        "Min": 1527.0849,
+        "Max": 2116.2026
+      },
+      "FollowingProbeMs": {
+        "Count": 60,
+        "Median": 1749.919,
+        "Min": 1532.9308,
+        "Max": 2867.5669
+      },
+      "NativeBusyMaxMs": 3051.0,
+      "PaymentAllocationBytes": {
+        "Count": 60,
+        "Median": 712999728,
+        "Min": 712390024,
+        "Max": 736862304
+      },
+      "EarlyWindowMedianMeanMs": 1749.0920666666668,
+      "LateWindowMedianMeanMs": 1785.2509666666665,
+      "LateToEarlyRatio": 1.020672954093783,
+      "Windows": [
+        {
+          "State": "archived",
+          "Window": 0,
+          "Payments": 10,
+          "MedianMs": 1899.4916,
+          "MaxMs": 2116.2026,
+          "AllocatedMedianBytes": 712487312,
+          "Packets": 12
+        },
+        {
+          "State": "archived",
+          "Window": 1,
+          "Payments": 10,
+          "MedianMs": 1655.2066,
+          "MaxMs": 2052.0475,
+          "AllocatedMedianBytes": 712690216,
+          "Packets": 12
+        },
+        {
+          "State": "archived",
+          "Window": 2,
+          "Payments": 10,
+          "MedianMs": 1692.578,
+          "MaxMs": 2055.1891,
+          "AllocatedMedianBytes": 712894728,
+          "Packets": 12
+        },
+        {
+          "State": "archived",
+          "Window": 3,
+          "Payments": 10,
+          "MedianMs": 1674.5716,
+          "MaxMs": 2104.0458,
+          "AllocatedMedianBytes": 713097672,
+          "Packets": 60
+        },
+        {
+          "State": "archived",
+          "Window": 4,
+          "Payments": 10,
+          "MedianMs": 1875.3752,
+          "MaxMs": 2104.6008,
+          "AllocatedMedianBytes": 736597056,
+          "Packets": 12
+        },
+        {
+          "State": "archived",
+          "Window": 5,
+          "Payments": 10,
+          "MedianMs": 1805.8061,
+          "MaxMs": 2074.6106,
+          "AllocatedMedianBytes": 736797168,
+          "Packets": 12
+        }
+      ],
+      "Billing": {
+        "Workload": "archived/monthly-cutoff",
+        "BodyMs": 7591.1057,
+        "DispatchMs": 2.0025,
+        "FollowingProbeMs": 7593.1093,
+        "Thread": 17,
+        "Ticks": {
+          "Passes": 5,
+          "BusyTime": {
+            "MinMs": 1,
+            "MedianMs": 2,
+            "P95Ms": 7772,
+            "MaxMs": 7772,
+            "MeanMs": 1645.2,
+            "TotalMs": 8226
+          },
+          "WallTime": "00:00:08.3594861",
+          "AllocatedBytes": 3954215272
+        }
+      },
+      "BatchedCutoff": {
+        "State": "archived",
+        "Day": 63,
+        "ElapsedMs": 37034.5323,
+        "Batches": 12,
+        "Attempts": 355,
+        "MaxBatchMs": 2380.8832,
+        "RestrictedLedgerCurrencyPairs": 107,
+        "RestrictionsEndedMs": 37034.5369,
+        "LocksReleased": true,
+        "ScopeDurations": [
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile00",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile01",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile05",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile09",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile02",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile03",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile04",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile54",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile55",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile56",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile06",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile07",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile08",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile57",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile58",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile59",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile10",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile11",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile12",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile60",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile61",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile62",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile13",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile14",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile18",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile22",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile15",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile16",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile17",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile63",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile19",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile20",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile21",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile39",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile40",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile41",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile23",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile24",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile25",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile42",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile43",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile44",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile26",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile27",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile31",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile35",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile28",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile29",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile30",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile45",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile46",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile47",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile32",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile33",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile34",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile48",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile49",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile50",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile36",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile37",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile38",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile51",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile52",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "player",
+            "Owner": "atlas-Profile53",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000010",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000003",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000000e",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000002",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000000f",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000006",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000012",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000011",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000000c",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000000d",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000000a",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000008",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000000b",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000007",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000009",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000004",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000014",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000001",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000005",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000013",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000015",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000016",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000017",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000018",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000019",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000001a",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000001b",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000001c",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000001d",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000001e",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000001f",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000020",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000021",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000022",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000023",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000024",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000025",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000026",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000027",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000028",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "00000000000000000000000000000029",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000002a",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          },
+          {
+            "Kind": "faction",
+            "Owner": "0000000000000000000000000000002b",
+            "Currency": "single",
+            "DurationMs": 26850.9364
+          }
+        ],
+        "UnrelatedCurrencySucceeded": true,
+        "LockedPaymentRejected": true,
+        "BalanceAtProbe": 99996
+      },
+      "BillingBatchTimes": {
+        "Count": 12,
+        "Median": 892.7287,
+        "Min": 853.2511,
+        "Max": 2380.8832
+      },
+      "BillingCounts": {
+        "SustainedBilling": "archived",
+        "DueDay": 63,
+        "Membership": 330,
+        "Parcel": 174,
+        "Upkeep": 206
+      },
+      "FullGcMemory": [
+        {
+          "Point": "archived/start",
+          "FullGc": true,
+          "ManagedBytes": 1127498096,
+          "WorkingSetBytes": 2452447232,
+          "PrivateBytes": 2396958720,
+          "Gen0": 14797,
+          "Gen1": 4462,
+          "Gen2": 92,
+          "Counts": {
+            "Revision": 230,
+            "Live": 492,
+            "Receipts": 35690,
+            "Payments": 355,
+            "Bytes": 38814309
+          }
+        },
+        {
+          "Point": "archived/window-2",
+          "FullGc": true,
+          "ManagedBytes": 1038910048,
+          "WorkingSetBytes": 2080317440,
+          "PrivateBytes": 2061594624,
+          "Gen0": 20522,
+          "Gen1": 6172,
+          "Gen2": 121,
+          "Counts": {
+            "Revision": 302,
+            "Live": 528,
+            "Receipts": 35690,
+            "Payments": 355,
+            "Bytes": 38878201
+          }
+        },
+        {
+          "Point": "archived/window-5",
+          "FullGc": true,
+          "ManagedBytes": 1045222696,
+          "WorkingSetBytes": 2104340480,
+          "PrivateBytes": 2086625280,
+          "Gen0": 27972,
+          "Gen1": 8378,
+          "Gen2": 157,
+          "Counts": {
+            "Revision": 394,
+            "Live": 921,
+            "Receipts": 35690,
+            "Payments": 710,
+            "Bytes": 39893708
+          }
+        }
+      ],
+      "PostGcManagedDeltaBytes": -82275400,
+      "NativeSaves": [
+        {
+          "SustainedSave": "archived",
+          "Window": 0,
+          "Milliseconds": 1915.0576,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "archived",
+          "Window": 1,
+          "Milliseconds": 1754.8302,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "archived",
+          "Window": 2,
+          "Milliseconds": 1887.4753,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "archived",
+          "Window": 3,
+          "Milliseconds": 1843.3946,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "archived",
+          "Window": 4,
+          "Milliseconds": 1552.5336,
+          "Scope": "Native save completion, not filesystem fsync"
+        },
+        {
+          "SustainedSave": "archived",
+          "Window": 5,
+          "Milliseconds": 1554.5139,
+          "Scope": "Native save completion, not filesystem fsync"
+        }
+      ],
+      "IdleTicks": [
+        {
+          "SustainedIdleTicks": "archived",
+          "Window": 0,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 3,
+              "P95Ms": 10,
+              "MaxMs": 11,
+              "MeanMs": 4.233333333333333,
+              "TotalMs": 254
+            },
+            "WallTime": "00:00:02.8008584",
+            "AllocatedBytes": 14947440
+          }
+        },
+        {
+          "SustainedIdleTicks": "archived",
+          "Window": 1,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 2,
+              "P95Ms": 6,
+              "MaxMs": 14,
+              "MeanMs": 2.8333333333333335,
+              "TotalMs": 170
+            },
+            "WallTime": "00:00:02.7892538",
+            "AllocatedBytes": 14957488
+          }
+        },
+        {
+          "SustainedIdleTicks": "archived",
+          "Window": 2,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 5,
+              "P95Ms": 10,
+              "MaxMs": 25,
+              "MeanMs": 4.533333333333333,
+              "TotalMs": 272
+            },
+            "WallTime": "00:00:02.7833454",
+            "AllocatedBytes": 15361224
+          }
+        },
+        {
+          "SustainedIdleTicks": "archived",
+          "Window": 3,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 5,
+              "P95Ms": 11,
+              "MaxMs": 411,
+              "MeanMs": 11.9,
+              "TotalMs": 714
+            },
+            "WallTime": "00:00:03.1528571",
+            "AllocatedBytes": 258717144
+          }
+        },
+        {
+          "SustainedIdleTicks": "archived",
+          "Window": 4,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 3,
+              "P95Ms": 8,
+              "MaxMs": 27,
+              "MeanMs": 4.3,
+              "TotalMs": 258
+            },
+            "WallTime": "00:00:02.8024970",
+            "AllocatedBytes": 15169728
+          }
+        },
+        {
+          "SustainedIdleTicks": "archived",
+          "Window": 5,
+          "Measurement": {
+            "Passes": 60,
+            "BusyTime": {
+              "MinMs": 1,
+              "MedianMs": 5,
+              "P95Ms": 10,
+              "MaxMs": 11,
+              "MeanMs": 4.8,
+              "TotalMs": 288
+            },
+            "WallTime": "00:00:02.8030204",
+            "AllocatedBytes": 15149672
+          }
+        }
+      ]
+    }
+  ],
+  "Memory": [
+    {
+      "Point": "live/start",
+      "FullGc": true,
+      "ManagedBytes": 1296204840,
+      "WorkingSetBytes": 2714341376,
+      "PrivateBytes": 2844282880,
+      "Gen0": 4324,
+      "Gen1": 566,
+      "Gen2": 18,
+      "Counts": {
+        "Revision": 30,
+        "Live": 35717,
+        "Receipts": 0,
+        "Payments": 0,
+        "Bytes": 61074450
+      }
+    },
+    {
+      "Point": "live/window-0",
+      "FullGc": false,
+      "ManagedBytes": 1594163016,
+      "WorkingSetBytes": 2950516736,
+      "PrivateBytes": 2928345088,
+      "Gen0": 6331,
+      "Gen1": 1009,
+      "Gen2": 25,
+      "Counts": {
+        "Revision": 54,
+        "Live": 35729,
+        "Receipts": 0,
+        "Payments": 0,
+        "Bytes": 61095747
+      }
+    },
+    {
+      "Point": "live/window-1",
+      "FullGc": false,
+      "ManagedBytes": 2049935064,
+      "WorkingSetBytes": 2670645248,
+      "PrivateBytes": 2683699200,
+      "Gen0": 7305,
+      "Gen1": 1413,
+      "Gen2": 33,
+      "Counts": {
+        "Revision": 78,
+        "Live": 35741,
+        "Receipts": 0,
+        "Payments": 0,
+        "Bytes": 61117051
+      }
+    },
+    {
+      "Point": "live/window-2",
+      "FullGc": true,
+      "ManagedBytes": 1080368856,
+      "WorkingSetBytes": 2541989888,
+      "PrivateBytes": 2554150912,
+      "Gen0": 8287,
+      "Gen1": 1824,
+      "Gen2": 44,
+      "Counts": {
+        "Revision": 102,
+        "Live": 35753,
+        "Receipts": 0,
+        "Payments": 0,
+        "Bytes": 61138355
+      }
+    },
+    {
+      "Point": "live/window-3",
+      "FullGc": false,
+      "ManagedBytes": 1353822504,
+      "WorkingSetBytes": 2672078848,
+      "PrivateBytes": 2681393152,
+      "Gen0": 10409,
+      "Gen1": 2678,
+      "Gen2": 60,
+      "Counts": {
+        "Revision": 146,
+        "Live": 36122,
+        "Receipts": 0,
+        "Payments": 355,
+        "Bytes": 62111351
+      }
+    },
+    {
+      "Point": "live/window-4",
+      "FullGc": false,
+      "ManagedBytes": 1164237696,
+      "WorkingSetBytes": 2586443776,
+      "PrivateBytes": 2594406400,
+      "Gen0": 11699,
+      "Gen1": 3239,
+      "Gen2": 70,
+      "Counts": {
+        "Revision": 170,
+        "Live": 36134,
+        "Receipts": 0,
+        "Payments": 355,
+        "Bytes": 62132645
+      }
+    },
+    {
+      "Point": "live/window-5",
+      "FullGc": true,
+      "ManagedBytes": 1085685872,
+      "WorkingSetBytes": 2459525120,
+      "PrivateBytes": 2466885632,
+      "Gen0": 12984,
+      "Gen1": 3797,
+      "Gen2": 81,
+      "Counts": {
+        "Revision": 194,
+        "Live": 36146,
+        "Receipts": 0,
+        "Payments": 355,
+        "Bytes": 62153934
+      }
+    },
+    {
+      "Point": "archived/start",
+      "FullGc": true,
+      "ManagedBytes": 1127498096,
+      "WorkingSetBytes": 2452447232,
+      "PrivateBytes": 2396958720,
+      "Gen0": 14797,
+      "Gen1": 4462,
+      "Gen2": 92,
+      "Counts": {
+        "Revision": 230,
+        "Live": 492,
+        "Receipts": 35690,
+        "Payments": 355,
+        "Bytes": 38814309
+      }
+    },
+    {
+      "Point": "archived/window-0",
+      "FullGc": false,
+      "ManagedBytes": 1515331936,
+      "WorkingSetBytes": 2144210944,
+      "PrivateBytes": 2126278656,
+      "Gen0": 16769,
+      "Gen1": 5051,
+      "Gen2": 101,
+      "Counts": {
+        "Revision": 254,
+        "Live": 504,
+        "Receipts": 35690,
+        "Payments": 355,
+        "Bytes": 38835608
+      }
+    },
+    {
+      "Point": "archived/window-1",
+      "FullGc": false,
+      "ManagedBytes": 1755321048,
+      "WorkingSetBytes": 2218172416,
+      "PrivateBytes": 2200412160,
+      "Gen0": 18649,
+      "Gen1": 5608,
+      "Gen2": 110,
+      "Counts": {
+        "Revision": 278,
+        "Live": 516,
+        "Receipts": 35690,
+        "Payments": 355,
+        "Bytes": 38856906
+      }
+    },
+    {
+      "Point": "archived/window-2",
+      "FullGc": true,
+      "ManagedBytes": 1038910048,
+      "WorkingSetBytes": 2080317440,
+      "PrivateBytes": 2061594624,
+      "Gen0": 20522,
+      "Gen1": 6172,
+      "Gen2": 121,
+      "Counts": {
+        "Revision": 302,
+        "Live": 528,
+        "Receipts": 35690,
+        "Payments": 355,
+        "Bytes": 38878201
+      }
+    },
+    {
+      "Point": "archived/window-3",
+      "FullGc": false,
+      "ManagedBytes": 1489621080,
+      "WorkingSetBytes": 2275983360,
+      "PrivateBytes": 2260643840,
+      "Gen0": 24172,
+      "Gen1": 7241,
+      "Gen2": 137,
+      "Counts": {
+        "Revision": 346,
+        "Live": 897,
+        "Receipts": 35690,
+        "Payments": 710,
+        "Bytes": 39851125
+      }
+    },
+    {
+      "Point": "archived/window-4",
+      "FullGc": false,
+      "ManagedBytes": 1767876224,
+      "WorkingSetBytes": 2245328896,
+      "PrivateBytes": 2231054336,
+      "Gen0": 26074,
+      "Gen1": 7810,
+      "Gen2": 146,
+      "Counts": {
+        "Revision": 370,
+        "Live": 909,
+        "Receipts": 35690,
+        "Payments": 710,
+        "Bytes": 39872419
+      }
+    },
+    {
+      "Point": "archived/window-5",
+      "FullGc": true,
+      "ManagedBytes": 1045222696,
+      "WorkingSetBytes": 2104340480,
+      "PrivateBytes": 2086625280,
+      "Gen0": 27972,
+      "Gen1": 8378,
+      "Gen2": 157,
+      "Counts": {
+        "Revision": 394,
+        "Live": 921,
+        "Receipts": 35690,
+        "Payments": 710,
+        "Bytes": 39893708
+      }
+    }
+  ],
+  "Restart": {
+    "Completed": true,
+    "Pilot": false,
+    "WorldId": "48045768-f231-4b9c-a249-564031e47d2e",
+    "Revision": 394,
+    "Replayed": 16,
+    "Coffers": 24,
+    "FundsUnchanged": true,
+    "IssuanceUnchanged": true
+  },
+  "Limits": [
+    "Correctness passed is distinct from latency/queue-pause acceptance. No performance threshold is silently inferred.",
+    "Median is the upper-middle observation for even counts; extrema are observed values, not guaranteed bounds.",
+    "Native work runs on the server task queue; the following probe measures head-of-line delay.",
+    "Atlas controls ticks; no rendered clients, real network latency, continuous live server or overnight leak claim.",
+    "Periodic explicit full GC diagnostics perturb following workload behavior; memory also grows with legitimate new records.",
+    "The archived phase follows the live phase in the same world. It has additional real activity and bills, so it is not an identical-history archival A/B comparison.",
+    "Native save completion does not establish filesystem fsync."
+  ]
+}

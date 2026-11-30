@@ -12,12 +12,12 @@ internal sealed class ParcelFeePolicyService
 {
     private readonly ICoreServerAPI api;
     private readonly ParcelService parcels;
-    private readonly CurrencyService currency;
+    private readonly ParcelCurrencyAccess currency;
     private readonly string configFileName, featureLabel, settingsCommand;
     private ParcelWildernessConfig config = new();
     public bool IsLoaded { get; private set; }
     public string? LoadError { get; private set; }
-    public ParcelFeePolicyService(ICoreServerAPI api, ParcelService parcels, CurrencyService currency,
+    public ParcelFeePolicyService(ICoreServerAPI api, ParcelService parcels, ParcelCurrencyAccess currency,
         string configFileName, string featureLabel, string settingsCommand)
     { this.api = api; this.parcels = parcels; this.currency = currency; this.configFileName = configFileName; this.featureLabel = featureLabel; this.settingsCommand = settingsCommand; }
     public string Fingerprint => JsonSerializer.Serialize(config);
@@ -36,8 +36,8 @@ internal sealed class ParcelFeePolicyService
     {
         candidate.Validate();
         if (!candidate.Enabled) return;
-        if (!currency.IsLoaded) throw new InvalidOperationException("Currency catalogue unavailable.");
-        if (candidate.CurrencyTag != null) currency.Resolve(candidate.CurrencyTag);
+        currency.RequireAvailable();
+        if (candidate.CurrencyTag != null) currency.RequireEnabled(candidate.CurrencyTag);
         foreach (var item in candidate.Requirements)
             if (api.World.GetItem(new AssetLocation(item.ItemCode)) == null) throw new InvalidOperationException("Unknown requirement item: " + item.ItemCode);
     }
@@ -74,7 +74,7 @@ internal sealed class ParcelFeePolicyService
             switch (p[0])
             {
                 case "fees" when p.Length == 4:
-                    currency.Resolve(p[1]); candidate.CurrencyTag = p[1]; candidate.FixedCurrencyFee = Number(p[2]); candidate.CurrencyPerSquareBlock = Number(p[3]); candidate.PriceConfigured = true; break;
+                    currency.RequireEnabled(p[1]); candidate.CurrencyTag = p[1]; candidate.FixedCurrencyFee = Number(p[2]); candidate.CurrencyPerSquareBlock = Number(p[3]); candidate.PriceConfigured = true; break;
                 case "free" when p.Length == 1:
                     candidate.CurrencyTag = null; candidate.FixedCurrencyFee = candidate.CurrencyPerSquareBlock = 0; candidate.PriceConfigured = true; break;
                 case "limits" when p.Length == 3:
@@ -96,16 +96,16 @@ internal sealed class ParcelFeePolicyService
         }
         catch (Exception ex) { return FactionOperationResult.Error(featureLabel + " configuration unchanged: " + ex.Message); }
     }
-    internal (CurrencyInventoryPlan Plan, CurrencyCost? Cost, CurrencySelection? Payment) PrepareFees(IPlayer player, long area, bool ledger = false)
+    internal (CurrencyInventoryPlan Plan, CurrencyCost? Cost, CurrencySelection? Payment) PrepareFees(CurrencyService legacyCurrency, IPlayer player, long area, bool ledger = false)
     {
-        Available(); var cost = config.Cost(area); currency.Journal.EnsureReady(player);
+        Available(); var cost = config.Cost(area); legacyCurrency.Journal.EnsureReady(player);
         var plan = new CurrencyInventoryPlan(api.World); plan.Include(player);
         foreach (var r in config.Requirements)
         {
             bool Matches(ItemStack stack) => stack.Item?.Code.ToString() == r.ItemCode;
             if (r.Consume) plan.Deduct(player, Matches, r.Quantity); else plan.Reserve(player, Matches, r.Quantity);
         }
-        var payment = ledger || cost == null ? null : currency.Prepare(plan, player, cost);
+        var payment = ledger || cost == null ? null : legacyCurrency.Prepare(plan, player, cost);
         return (plan, cost, payment);
     }
 }

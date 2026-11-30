@@ -32,7 +32,8 @@ public sealed partial class ParcelService
         return name;
     }
     internal FactionOperationResult RegisterWilderness(string id, string name, int dimension, IReadOnlyList<ParcelSubplot> plots,
-        string kind, string ownerId, string accessUid, string actorUid, string transactionId)
+        string kind, string ownerId, string accessUid, string actorUid, string transactionId,
+        ParcelJournalReceipt? journalReceipt = null)
     {
         try
         {
@@ -45,6 +46,7 @@ public sealed partial class ParcelService
             var parcel = new ParcelRecord { Id = id, Name = name, DimensionId = dimension, CreatedGameTotalDays = day, Subplots = Copy(plots.ToList()),
                 OwnershipHistory = new() { new() { ActorUid = actorUid, GameTotalDays = day } } };
             candidate.Parcels.Add(parcel); AssignRecipient(candidate, parcel, kind, ownerId, accessUid, actorUid, transactionId);
+            if (journalReceipt != null) CompleteJournalTransfer(candidate, transactionId, journalReceipt);
             Validate(candidate); CommitProjection(null, parcel, candidate);
             api.Logger.Notification($"[FactionFramework] Wilderness acquired: parcel={id}; owner={kind}/{ownerId}; actor={actorUid}; transaction={transactionId}; area={parcel.Area}.");
             return FactionOperationResult.Success($"Acquired '{name}' (ID={id}), {parcel.Area} square blocks. Owner: {OwnerDescription(parcel)}. Native protection is active.");

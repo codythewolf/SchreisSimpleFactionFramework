@@ -1,0 +1,331 @@
+{
+  "LocalDate": "2026-11-22",
+  "Scope": "Inactive production backend, 1000 actual synthetic transfers, real JSON archives and native saves; not full gameplay or a sustained/matched world-save benchmark",
+  "Final": {
+    "MeasuredUtc": "2026-11-22T19:31:18.4582133-07:00",
+    "Scope": "1000 actual alternating transfers; two synthetic accounts, one currency, native saves and real flushed JSON archives. Not a full gameplay/stress comparison.",
+    "Transfers": 1000,
+    "ArchivedCommits": 1000,
+    "NativePagesBefore": 1025,
+    "NativePagesAfter": 30,
+    "NativeBytesBefore": 4092716,
+    "NativeBytesAfter": 1522302,
+    "ArchiveFileBytes": 2847426,
+    "InitialSaveMs": 293.4387,
+    "PublishArchiveSaveMs": 249.166,
+    "Batches": [
+      {
+        "Transactions": 256,
+        "Commits": 256,
+        "NativeDetailBytes": 689914,
+        "FileBytes": 727778,
+        "ServiceMs": 287.9214,
+        "AllocationBytes": 154248696
+      },
+      {
+        "Transactions": 256,
+        "Commits": 256,
+        "NativeDetailBytes": 690519,
+        "FileBytes": 728383,
+        "ServiceMs": 277.3086,
+        "AllocationBytes": 155295848
+      },
+      {
+        "Transactions": 256,
+        "Commits": 256,
+        "NativeDetailBytes": 691968,
+        "FileBytes": 729832,
+        "ServiceMs": 273.326,
+        "AllocationBytes": 156605096
+      },
+      {
+        "Transactions": 232,
+        "Commits": 232,
+        "NativeDetailBytes": 627097,
+        "FileBytes": 661433,
+        "ServiceMs": 257.7932,
+        "AllocationBytes": 145362504
+      }
+    ],
+    "RetirementCycles": [
+      {
+        "Pages": 128,
+        "Bytes": 418761,
+        "PrepareMs": 401.8103,
+        "SaveAndCleanupMs": 686.0132
+      },
+      {
+        "Pages": 128,
+        "Bytes": 386960,
+        "PrepareMs": 422.997,
+        "SaveAndCleanupMs": 1404.3696
+      },
+      {
+        "Pages": 128,
+        "Bytes": 543103,
+        "PrepareMs": 440.7701,
+        "SaveAndCleanupMs": 613.4709
+      },
+      {
+        "Pages": 128,
+        "Bytes": 766817,
+        "PrepareMs": 413.6349,
+        "SaveAndCleanupMs": 579.4146
+      },
+      {
+        "Pages": 128,
+        "Bytes": 345452,
+        "PrepareMs": 404.7213,
+        "SaveAndCleanupMs": 610.6039
+      },
+      {
+        "Pages": 128,
+        "Bytes": 379512,
+        "PrepareMs": 401.378,
+        "SaveAndCleanupMs": 571.1249
+      },
+      {
+        "Pages": 128,
+        "Bytes": 345578,
+        "PrepareMs": 403.2986,
+        "SaveAndCleanupMs": 607.4907
+      },
+      {
+        "Pages": 119,
+        "Bytes": 362869,
+        "PrepareMs": 410.4774,
+        "SaveAndCleanupMs": 645.3942
+      }
+    ],
+    "BalancesAndOperationalStateUnchanged": true,
+    "IncludesForcedTermination": false
+  },
+  "BeforeGrouping": {
+    "MeasuredUtc": "2026-11-22T19:04:07.8437987-07:00",
+    "Scope": "1000 actual alternating transfers; two synthetic accounts, one currency, native saves and real flushed JSON archives. Not a full gameplay/stress comparison.",
+    "Transfers": 1000,
+    "ArchivedCommits": 1000,
+    "NativePagesBefore": 1025,
+    "NativePagesAfter": 30,
+    "NativeBytesBefore": 4092716,
+    "NativeBytesAfter": 1522302,
+    "ArchiveFileBytes": 2847362,
+    "InitialSaveMs": 1269.3914,
+    "PublishArchiveSaveMs": 288.7728,
+    "Batches": [
+      {
+        "Transactions": 256,
+        "Commits": 256,
+        "NativeDetailBytes": 691060,
+        "FileBytes": 728908,
+        "ServiceMs": 366.2887,
+        "AllocationBytes": 157416280
+      },
+      {
+        "Transactions": 256,
+        "Commits": 256,
+        "NativeDetailBytes": 691067,
+        "FileBytes": 728915,
+        "ServiceMs": 360.7038,
+        "AllocationBytes": 158489184
+      },
+      {
+        "Transactions": 256,
+        "Commits": 256,
+        "NativeDetailBytes": 691130,
+        "FileBytes": 728978,
+        "ServiceMs": 368.8801,
+        "AllocationBytes": 159790232
+      },
+      {
+        "Transactions": 232,
+        "Commits": 232,
+        "NativeDetailBytes": 626241,
+        "FileBytes": 660561,
+        "ServiceMs": 305.519,
+        "AllocationBytes": 148295200
+      }
+    ],
+    "RetirementCycles": [
+      {
+        "Pages": 128,
+        "Bytes": 493153,
+        "PrepareMs": 7557.1774,
+        "SaveAndCleanupMs": 7480.3299
+      },
+      {
+        "Pages": 128,
+        "Bytes": 642833,
+        "PrepareMs": 7998.1433,
+        "SaveAndCleanupMs": 8088.727
+      },
+      {
+        "Pages": 128,
+        "Bytes": 345544,
+        "PrepareMs": 7998.099,
+        "SaveAndCleanupMs": 8345.497
+      },
+      {
+        "Pages": 128,
+        "Bytes": 399028,
+        "PrepareMs": 9551.2705,
+        "SaveAndCleanupMs": 9117.2436
+      },
+      {
+        "Pages": 128,
+        "Bytes": 528673,
+        "PrepareMs": 7233.7107,
+        "SaveAndCleanupMs": 7476.2962
+      },
+      {
+        "Pages": 128,
+        "Bytes": 734957,
+        "PrepareMs": 8298.2807,
+        "SaveAndCleanupMs": 8446.657
+      },
+      {
+        "Pages": 128,
+        "Bytes": 630741,
+        "PrepareMs": 7357.693,
+        "SaveAndCleanupMs": 7686.5622
+      },
+      {
+        "Pages": 128,
+        "Bytes": 485301,
+        "PrepareMs": 8278.9458,
+        "SaveAndCleanupMs": 8539.8164
+      },
+      {
+        "Pages": 3,
+        "Bytes": 8085,
+        "PrepareMs": 220.7922,
+        "SaveAndCleanupMs": 385.0092
+      }
+    ],
+    "BalancesAndOperationalStateUnchanged": true,
+    "IncludesForcedTermination": false
+  },
+  "GroupedBeforeLocaleCorrection": {
+    "MeasuredUtc": "2026-11-22T19:18:23.5451233-07:00",
+    "Scope": "1000 actual alternating transfers; two synthetic accounts, one currency, native saves and real flushed JSON archives. Not a full gameplay/stress comparison.",
+    "Transfers": 1000,
+    "ArchivedCommits": 1000,
+    "NativePagesBefore": 1025,
+    "NativePagesAfter": 30,
+    "NativeBytesBefore": 4092716,
+    "NativeBytesAfter": 1522302,
+    "ArchiveFileBytes": 2847426,
+    "InitialSaveMs": 255.9383,
+    "PublishArchiveSaveMs": 243.4274,
+    "Batches": [
+      {
+        "Transactions": 256,
+        "Commits": 256,
+        "NativeDetailBytes": 689914,
+        "FileBytes": 727778,
+        "ServiceMs": 304.0814,
+        "AllocationBytes": 154787512
+      },
+      {
+        "Transactions": 256,
+        "Commits": 256,
+        "NativeDetailBytes": 690519,
+        "FileBytes": 728383,
+        "ServiceMs": 294.1187,
+        "AllocationBytes": 155943424
+      },
+      {
+        "Transactions": 256,
+        "Commits": 256,
+        "NativeDetailBytes": 691968,
+        "FileBytes": 729832,
+        "ServiceMs": 296.3018,
+        "AllocationBytes": 157264888
+      },
+      {
+        "Transactions": 232,
+        "Commits": 232,
+        "NativeDetailBytes": 627097,
+        "FileBytes": 661433,
+        "ServiceMs": 256.5698,
+        "AllocationBytes": 145957072
+      }
+    ],
+    "RetirementCycles": [
+      {
+        "Pages": 128,
+        "Bytes": 496515,
+        "PrepareMs": 445.3403,
+        "SaveAndCleanupMs": 687.8067
+      },
+      {
+        "Pages": 128,
+        "Bytes": 387020,
+        "PrepareMs": 398.9762,
+        "SaveAndCleanupMs": 644.3905
+      },
+      {
+        "Pages": 128,
+        "Bytes": 387335,
+        "PrepareMs": 429.6924,
+        "SaveAndCleanupMs": 1230.0285
+      },
+      {
+        "Pages": 128,
+        "Bytes": 428439,
+        "PrepareMs": 434.3176,
+        "SaveAndCleanupMs": 640.7971
+      },
+      {
+        "Pages": 128,
+        "Bytes": 421000,
+        "PrepareMs": 457.0916,
+        "SaveAndCleanupMs": 647.587
+      },
+      {
+        "Pages": 128,
+        "Bytes": 681223,
+        "PrepareMs": 423.0852,
+        "SaveAndCleanupMs": 821.9257
+      },
+      {
+        "Pages": 128,
+        "Bytes": 384809,
+        "PrepareMs": 573.3142,
+        "SaveAndCleanupMs": 680.0417
+      },
+      {
+        "Pages": 119,
+        "Bytes": 362711,
+        "PrepareMs": 423.9463,
+        "SaveAndCleanupMs": 603.0565
+      }
+    ],
+    "BalancesAndOperationalStateUnchanged": true,
+    "IncludesForcedTermination": false
+  },
+  "NativeByteReductionPercent": 62.80460212729151,
+  "Caveats": [
+    "Operating summaries and request IDs remain native indefinitely",
+    "Complete audit detail is retained in external files, not discarded",
+    "Grouping reduces repeated verification and intermediate index churn; physical deletion counts differ",
+    "Cumulative allocation is not retained heap",
+    "Native-byte reduction is not whole-world file-size reduction",
+    "No forced termination or power-loss test",
+    "Full active-mod gameplay suite was compiled but not rerun"
+  ],
+  "Verification": {
+    "Total": 155,
+    "Passed": 155,
+    "Failed": 0,
+    "Skipped": 0,
+    "NewArchiveCases": 25,
+    "ArchiveUnitCases": 16,
+    "ArchiveNativeCases": 8,
+    "ArchiveProfiles": 1,
+    "EarlierJournalCases": 130,
+    "NewArchiveRestarts": 2,
+    "Start": "2026-11-22T19:29:23.6610549-07:00",
+    "Finish": "2026-11-22T19:35:47.1442339-07:00"
+  }
+}

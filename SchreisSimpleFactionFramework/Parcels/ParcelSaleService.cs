@@ -27,24 +27,30 @@ public sealed class ParcelSaleService : IDisposable
         try{return p.Length>0&&parcels.Find(caller, p[0]).SaleOffer!=null;}catch{return false;}
     }
     public string Describe(ParcelRecord parcel)
+        => Describe(parcel, currency.FormatAmount);
+
+    internal static string Describe(ParcelRecord parcel, System.Func<string, long, string> formatAmount)
     {
         var listing=parcel.SaleOffer;if(listing==null)return "No sale listing.";
-        string amount;try{amount=currency.FormatAmount(listing.Price.CurrencyId,listing.Price.BaseUnits);}catch{amount=$"{listing.Price.BaseUnits} {listing.Price.CurrencyId} base units";}
+        string amount;try{amount=formatAmount(listing.Price.CurrencyId,listing.Price.BaseUnits);}catch{amount=$"{listing.Price.BaseUnits} {listing.Price.CurrencyId} base units";}
         return $"For sale: '{parcel.Name}' (ID={parcel.Id}) | Price: {amount} | Seller: {listing.SellerKind}:{listing.SellerUid} | Listing ID: {listing.Id}\nSeller receives proceeds in the owning player or faction ledger, including while offline. Ownership and access reset on confirmed purchase.";
     }
     public FactionOperationResult List(Caller caller,string[] p)
+        => List(parcels, ParcelCurrencyAccess.From(currency), caller, p);
+
+    internal static FactionOperationResult List(ParcelService parcels, ParcelCurrencyAccess currency, Caller caller, string[] p)
     {
         try
         {
-            if(p.Length==0||p.Length==1&&p[0]=="list")return FactionOperationResult.Success(string.Join("\n",parcels.Snapshot().Parcels.Where(x=>x.SaleOffer!=null).Select(Describe)) is string text&&text.Length>0?text:"No player parcels listed for sale.");
-            if(p.Length==2&&p[1]=="info")return FactionOperationResult.Success(Describe(parcels.Find(caller, p[0])));
+            if(p.Length==0||p.Length==1&&p[0]=="list")return FactionOperationResult.Success(string.Join("\n",parcels.Snapshot().Parcels.Where(x=>x.SaleOffer!=null).Select(x=>Describe(x,currency.FormatAmount))) is string text&&text.Length>0?text:"No player parcels listed for sale.");
+            if(p.Length==2&&p[1]=="info")return FactionOperationResult.Success(Describe(parcels.Find(caller, p[0]),currency.FormatAmount));
             if(p.Length==2&&p[1]=="cancel")return parcels.SetSale(caller,p[0],null);
             if(p.Length!=3||!long.TryParse(p[2],NumberStyles.None,CultureInfo.InvariantCulture,out long price)||price<1||price>CurrencyMath.MaxValue)
                 throw new InvalidOperationException("Use /parcel sale <parcel> <currencyTag> <positiveBaseUnits>; <parcel> info|cancel; or list.");
-            currency.Resolve(p[1]);var owner=caller.Player??throw new InvalidOperationException("Listing requires the player owner.");
+            currency.RequireEnabled(p[1]);var owner=caller.Player??throw new InvalidOperationException("Listing requires the player owner.");
             var offered=parcels.Find(caller,p[0]);
             var result=parcels.SetSale(caller,p[0],new(){Id=Guid.NewGuid().ToString("N"),SellerUid=offered.OwnerId!,SellerKind=offered.OwnerKind,Price=new(){CurrencyId=p[1],BaseUnits=price}});
-            return result.Succeeded?FactionOperationResult.Success(result.Message+"\n"+Describe(parcels.Find(caller, p[0]))):result;
+            return result.Succeeded?FactionOperationResult.Success(result.Message+"\n"+Describe(parcels.Find(caller, p[0]),currency.FormatAmount)):result;
         }
         catch(Exception ex){return FactionOperationResult.Error("Parcel sale rejected: "+ex.Message);}
     }

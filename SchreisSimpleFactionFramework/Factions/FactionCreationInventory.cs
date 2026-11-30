@@ -1,4 +1,5 @@
 using System;
+using FactionFramework.EconomyJournal;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 
@@ -9,14 +10,15 @@ namespace FactionFramework
         internal CurrencyInventoryPlan Plan { get; private set; } = null!;
         public static bool TryPrepare(IPlayer player, FactionTypeDefinition type, ItemStack charter,
             CurrencyService currency, string typeId, IWorldAccessor world,
-            out FactionCreationInventory plan, out string error)
+            out FactionCreationInventory plan, out string error, JournalGameplayFees? fees = null)
         {
             plan = new FactionCreationInventory { Plan = new CurrencyInventoryPlan(world) };
             error = "";
             try
             {
-                if (!currency.IsLoaded) throw new InvalidOperationException("Currency configuration is unavailable. Ask an administrator to run /currency reload.");
-                currency.Journal.EnsureReady(player);
+                if (fees == null && !currency.IsLoaded) throw new InvalidOperationException("Currency configuration is unavailable. Ask an administrator to run /currency reload.");
+                if (fees == null) currency.Journal.EnsureReady(player);
+                else fees.RequireInventory(player);
                 plan.Plan.Include(player);
                 foreach (var requirement in type.Requirements)
                 {
@@ -26,8 +28,12 @@ namespace FactionFramework
                     if (requirement.Consume) plan.Plan.Deduct(player, Matches, requirement.Quantity);
                     else plan.Plan.Reserve(player, Matches, requirement.Quantity);
                 }
-                var cost = currency.FoundingCost(typeId);
-                if (cost != null) currency.Prepare(plan.Plan, player, cost);
+                var cost = fees == null ? currency.FoundingCost(typeId) : fees.FoundingCost(typeId);
+                if (cost != null)
+                {
+                    if (fees == null) currency.Prepare(plan.Plan, player, cost);
+                    else fees.PrepareWallet(plan.Plan, player, cost);
+                }
                 plan.Plan.Insert(player, charter, 1, hotbarOnly: true);
                 return true;
             }

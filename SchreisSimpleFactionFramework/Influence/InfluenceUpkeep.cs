@@ -36,7 +36,7 @@ public sealed class InfluenceUpkeepData
 
     internal void Close(int index, string reason, double day) => Cycles[index] = Cycles[index] with { Closure = reason, ClosedDay = day };
 
-    internal void ObserveRecords(InfluenceWorldData world, EconomyWorldData economy, double day)
+    internal void ObserveRecords(InfluenceWorldData world, EconomyWorldData economy, double day, System.Func<string, bool>? journalFunded = null)
     {
         if (Cycles.Count == 0) return;
         var records = world.Records.ToDictionary(r => r.Id);
@@ -44,7 +44,7 @@ public sealed class InfluenceUpkeepData
         for (int i = 0; i < Cycles.Count; i++)
         {
             var c = Cycles[i];
-            if (c.Closure != null || funded.Contains(c.Id)) continue;
+            if (c.Closure != null || (journalFunded?.Invoke(c.Id) ?? funded.Contains(c.Id))) continue;
             if (!records.TryGetValue(c.InfluenceId, out var record))
                 Close(i, c.Issued ? "Waived on SoI deletion" : "SoI deleted", day);
             else if (Open(c) && !record.Active) Close(i, "SoI disabled", day);
@@ -182,7 +182,7 @@ public sealed partial class FactionService
     internal InfluenceUpkeepCycle[] OutstandingUpkeep(string? faction = null)
     {
         var funded = factionData.Economy.TaxPayments.Where(p => p.Upkeep).Select(p => p.CycleId).ToHashSet();
-        return factionData.Influence.Upkeep.Cycles.Where(c => c.Issued && c.Closure == null && !funded.Contains(c.Id)
+        return factionData.Influence.Upkeep.Cycles.Where(c => c.Issued && c.Closure == null && !(JournalBillFunded?.Invoke(c.Id) ?? funded.Contains(c.Id))
             && (faction == null || c.FactionId == faction)).OrderBy(c => c.DueDay).ThenBy(c => c.FoundedSequence).ToArray();
     }
 
@@ -252,32 +252,6 @@ public sealed partial class EconomyService
         => parcels.TaxIssuanceCount == 0 ? [] : parcels.PayableTaxes(day,
             Data().TaxPayments.Where(p => p.IsParcelCharge).ToArray(), includePendingCreditors: true)
             .Where(b => b.PayerKind == "faction" && (faction == null || b.PayerId == faction)).ToArray();
-
-    internal void ProcessInfluenceFinance(ParcelService parcels, long day, bool collectUpkeep, double? effectiveDay = null)
-    {
-        var taxes = OutstandingFactionTaxes(parcels, day);
-        var blocked = taxes.Select(t => t.PayerId).ToHashSet();
-        if (collectUpkeep || factions.OutstandingUpkeep().Any(f => !blocked.Contains(f.FactionId) && factions.WasTaxSuspended(f.FactionId)))
-        {
-            var attempts = new List<(string Cycle, string Creditor, TaxRetryOutcome Outcome)>();
-            foreach (var fee in factions.OutstandingUpkeep().Where(b => b.DueDay <= day))
-            {
-                if (blocked.Contains(fee.FactionId) || factions.ParcelOwnerRecord(fee.FactionId) is not { RemovalPending: false }) continue;
-                if (TryFundTax(UpkeepBill(fee)) is TaxRetryOutcome outcome)
-                {
-                    blocked.Add(fee.FactionId);
-                    attempts.Add((fee.Id, "server", outcome));
-                }
-            }
-            if (attempts.Count > 0)
-            {
-                var candidate = Data();
-                candidate.RecordTaxRetries(attempts, day);
-                Require(Commit(candidate, "upkeep-collection-checked", "server", [], $"In-game day {day}."));
-            }
-        }
-        factions.ApplyInfluenceFinancialState(taxes, effectiveDay ?? api.World.Calendar.TotalDays);
-    }
 
     internal static ParcelTaxCollectionBill UpkeepBill(InfluenceUpkeepCycle fee)
         => new(fee.Id, fee.FoundedSequence, "faction", fee.FactionId, "server", fee.Currency, fee.Amount, Upkeep: true);

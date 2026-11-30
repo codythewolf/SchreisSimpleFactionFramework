@@ -34,6 +34,12 @@ public sealed partial class InfluenceScenarios
         Good(eco.ArchiveHistory(Admin,at:DateTimeOffset.UtcNow.AddDays(31)));
         var archived=eco.InspectRegister(Admin);
         Assert.Contains(archived.ArchivedTransactions,r=>r.Summary.Id==held.FundingId);
+        using (new EconomyScenarios.ChargeReadProbe())
+        {
+            eco.SynchronizeTaxCharges(parcels, (long)Math.Floor(cal.TotalDays));
+            Assert.Equal(0, EconomyScenarios.ChargeReadProbe.Snapshots);
+            Assert.Equal(0, EconomyScenarios.ChargeReadProbe.WorldReads);
+        }
         archived.Validate();Assert.Equal(7,TaxTestBalance("player",payer.Player.PlayerUID,"coins"));
         Assert.Equal(3,TaxTestBalance("faction",creditor,"coins"));
         Mod.Factions!.Load();CurrencyJournalReload();eco.Initialize();

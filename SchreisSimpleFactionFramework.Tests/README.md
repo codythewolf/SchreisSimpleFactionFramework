@@ -502,3 +502,36 @@ The payment-stage profiler now instruments cold `EconomyArchiveReceipt.Checksum`
 ```
 
 Current payment-stage captures retain both publications and all five validation passes. They expect two world UTF-8 encodings, two private restoration-byte copies and four counted economy UTF-8 size passes. Cold deserialization/initialization is measured separately after each scale's payments, with zero native writes, unchanged bytes/revision and three samples after an excluded warmup. It is an in-process reload with cold proof witnesses, not a new engine process or cold OS cache.
+
+## Sustained economy and native queue stability
+
+The opt-in `StressProfilingScenarios.Sustained01_MixedWorkloadAndSave` and `Sustained02_RestartRetainsFundsCoffersAndExactlyOncePayments` must run together. They reuse the largest fixture with 64 known/24 online players, 43 factions, 326 parcels, 103 SoIs and three currencies. The full workload seeds 35,690 balanced historical transfers and executes 120 real payments, Coffer inventory round trips, two complete monthly cutoffs and native saves, then performs a real restart and verifies funds, issuance, all 24 Coffers and cross-currency duplicate-payment protection.
+
+```powershell
+.\Run-StressProfiling.ps1 -Suite Stability -OutputPath C:\path\to\results
+.\Profiling\Summarize-Stability.ps1 -InputPath C:\path\to\results -OutputPath C:\path\to\summary.json
+```
+
+For a setup/instrumentation pilot only, set `SSFF_STABILITY_PILOT=1` in the invoking process and clear it before the full run. The pilot uses 1,000 history records and two windows of three payments per phase. It still executes both full billing cutoffs and the restart. Its output files have a `sustained-pilot-` prefix; the full-result exporter rejects pilot-only reports.
+
+Work executes through the native server task queue, with a following probe and Atlas busy-pass measurements. Individual payment timing, complete monthly-batch timing and native save completion are reported separately. Periodic diagnostic full GC occurs outside operation timing; retained memory is interpreted alongside legitimate record growth. Atlas's controlled ticks/headless clients do not establish rendered-client responsiveness, real network latency, overnight leak freedom or an acceptable maximum server pause. There are 39 opt-in cases after adding these two; ordinary discovery remains separate.
+
+The profiling class uses the existing ordinal stage orderer and a private restart seed fixture. Its other scenarios still use fresh worlds; their initial seed configuration is the normal test fixture. No production test dependency or game command is added.
+
+## Batched billing trial (2026-11-22)
+
+The production trial uses `BillingBatchAttempts=32` and `BillingBatchIntervalMilliseconds=1000`. The ordinary fixture explicitly sets a zero interval for deterministic calendar-jump cases. Individual bounded-work and pacing scenarios override that setting; the sustained workload uses the real one-second interval.
+
+- `BillingProgressTests` covers limits, detached continuation data, invalid cursors and retry fairness: an incoming credit revisits a failed group only when its earliest bill can now be paid.
+- `InfluenceScenarios.BatchedBillingBoundsAttemptsRetainsCommittedBatchesAndResumesSavedCursor` issues 35 bills, checks the 32-attempt boundary, status/authority, deposits, blocked spending, unrelated currencies, oldest-debt priority and exact native-byte restoration after an accepted write throws. It reloads the saved cursor and delivers held credits without charging twice.
+- `EconomyScenarios.CofferRemainsReadableAndAcceptsDepositsButCannotSpendAnAffectedCurrencyDuringBilling` exercises actual Coffer packets and inventory movement while a cohort is paused, then verifies withdrawal after completion.
+- The ordered `ParcelTaxRestartScenarios` pair now saves a real paused cursor with already-credited, held and unpaid bills, restarts the server and finishes exactly once.
+- `CatchUpSuspendsAtTheEarlierCutoffBeforeBillingLaterTerritory` retains the earlier-cutoff suspension assertions, uses the new batch-publication fault point, tests pause/resume before a cursor exists and drains separate chronological callbacks.
+
+The sustained profiling pair records every batch, the initial callback, total cutoff time, per-payer/currency lock windows and locked/unrelated payment probes. Older unpaced service profiles drain fixture callbacks synchronously and do not establish pacing responsiveness. See [the billing review](../SchreisSimpleFactionFramework/Documentation/BILLING_BATCHING_REVIEW_2026-11-22.md) and [operator controls](../SchreisSimpleFactionFramework/Documentation/BATCHED_BILLING.md).
+Final billing-trial verification: 723 distinct ordinary cases have passing latest outcomes, with no gaps. Four isolated batches initially passed 721/723; the restart fixture's obsolete extra advancement and its dependent stage were corrected and passed the three-case focused rerun (which also strengthens after-write rollback). The full-size sustained/restart pair passed 2/2 separately. Normal discovery excludes the 39 opt-in profiling cases. The normal and profiling builds are clean, and the restored production DLL matches the full-regression/rerun hash. See the review's structured coverage record for the initial and replacement outcomes.
+## Scoped billing preparation reads (2026-11-22)
+
+`ChargePreparationAvoidsHistoryCopiesForUnchangedTermsAndPreservesRevisionsAndBalances` checks zero economy/whole-world snapshots for no-op synchronization, one economy candidate for changed terms, preserved duplicate-request history, conflict rejection and unchanged balances. `ChargeAndCutoffMetadataRestoreNativeBytesWhenAcceptedWriteThrows` verifies accepted-write rollback for both kinds of metadata. Archived-payment coverage also forbids archive detail resolution during charge synchronization. The targeted run passed 32/32; normal discovery is 725, with the full suite not repeated in this iteration.
+
+For a matched preparation comparison, set `SSFF_BILLING_PREPARATION_ONLY=1` and run the sustained pair. It retains the full 35,690-history fixture but uses two one-payment windows per history state. Reports use `sustained-preparation-*` and are not accepted as full 120-payment stability evidence. Baseline/refined pairs passed 2/2 each. Remove that environment variable to return to the full workload. See [the scoped preparation review](../SchreisSimpleFactionFramework/Documentation/BILLING_PREPARATION_READS_2026-11-22.md).

@@ -137,7 +137,7 @@ public sealed partial class StressProfilingScenarios
         Assert.Contains(funded.Transactions,t=>t.Operation=="tax-charge"&&t.State==TransactionState.Pending);
         phases.Add(new{MixedFixture=true,Held=funded.TaxPayments.Count(p=>p.Held),Unpaid=funded.Transactions.Count(t=>t.Operation=="tax-charge"&&t.State==TransactionState.Pending),Review=16,PendingMarkers=16});
     }
-    private void RegistryCross(long boundary)
+    private void RegistryCross(long boundary, bool requireSettled = true)
     {
         var calendar=Assert.IsType<Vintagestory.Common.GameCalendar>(World.Api.World.Calendar);
         calendar.Add((float)((boundary-0.02-calendar.TotalDays)*calendar.HoursPerDay));
@@ -147,7 +147,7 @@ public sealed partial class StressProfilingScenarios
         calendar.SetTimeSpeedModifier("registry-profiling",speed);
         try{calendar.Start();var timer=Stopwatch.StartNew();while(timer.ElapsedMilliseconds<20)Thread.SpinWait(100);calendar.Tick();Assert.True(calendar.TotalDays>=boundary);}
         finally{calendar.RemoveTimeSpeedModifier("registry-profiling");}
-        Assert.True(Mod.Parcels!.TaxScheduler!.Synchronize());
+        if (requireSettled) DrainUnpacedBilling();
     }
     private void ArchiveAll(string label)
     {
