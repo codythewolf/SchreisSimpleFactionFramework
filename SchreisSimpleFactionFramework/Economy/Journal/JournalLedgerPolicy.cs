@@ -283,6 +283,8 @@ internal sealed class JournalLedgerPolicy(ICoreServerAPI api, System.Func<string
         if (JournalBillingInventory.Handles(state, approved)) { InventoryProvider.VerifyEvidence(evidence); return; }
         if (JournalGameplayFees.Handles(state, approved)) { GameplayFees!.Verify(evidence); return; }
         if (approved.Action.StartsWith("parcel.", StringComparison.Ordinal)) { Parcels!.Verify(evidence); return; }
+        if (approved.Action == JournalInventoryPayments.WalletCompletionAction)
+        { InventoryProvider.VerifyWalletCompletionEvidence(approved.Id, evidence); return; }
         if (InventoryProvider != null && approved.Action.StartsWith("inventory.", StringComparison.Ordinal) && evidence.Kind is EvidenceKind.InventoryFunding or EvidenceKind.InventoryDelivery)
         { InventoryProvider.VerifyEvidence(evidence); return; }
         throw new UnauthorizedAccessException("No external evidence provider is registered for this action.");

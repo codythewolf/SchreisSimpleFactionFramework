@@ -570,7 +570,7 @@ internal sealed class JournalRuntime : IDisposable
                 long required = Math.Max(Math.Max(cutoff ?? 0, Dissolution?.PendingPublication ?? 0),
                     Math.Max(fileBasedCatalogueSequence ?? 0, cataloguePublication ?? 0));
                 nativeSave.Poll(required != 0 || options.RecoverUnpublishedInventory && nativeSave.LastWrite == null ? required : null);
-                nativeSave.PollInventoryRecovery(inventoryProvider?.WalletRefundNeedsSave == true);
+                nativeSave.PollInventoryRecovery(inventoryProvider?.WalletRollbackNeedsSave == true);
                 Dissolution?.ObservePublication();
                 if (fileBasedCatalogueSequence is { } loaded && nativeSave.Published(loaded)) fileBasedCatalogueSequence = null;
                 if (cataloguePublication is { } sequence && nativeSave.Published(sequence))

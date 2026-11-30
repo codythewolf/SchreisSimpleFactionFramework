@@ -13,7 +13,7 @@ internal enum EconomyBackend { Legacy, Journal }
 internal static class EconomyStartupSelection
 {
     internal const string JournalOwnerKey = JournalPersistence.Prefix + "owner";
-    private const EconomyBackend FreshWorldDefault = EconomyBackend.Legacy;
+    private const EconomyBackend FreshWorldDefault = EconomyBackend.Journal;
 
     internal static EconomyBackend Read(ICoreServerAPI api, string? setting)
     {

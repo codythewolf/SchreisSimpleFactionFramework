@@ -58,15 +58,17 @@ internal sealed partial class JournalInventoryProvider
     {
         var affected = records.Values.Where(record => record.UnpublishedRollback && record.Operation.Input.Player == player.PlayerUID)
             .Select(record => (Record: record, Sequence: record.Operation.CrashFence!.AcceptedSequence));
-        if (walletRefunds.TryGetValue(player.PlayerUID, out var ids))
-            affected = affected.Concat(ids.Select(id => (records[wallets[id].Intent.Funding.Id], wallets[id].Intent.OpeningSequence)));
+        if (walletRollbacks.TryGetValue(player.PlayerUID, out var ids))
+            affected = affected.Concat(ids.Select(id => (WalletRollbackRecord(id), wallets[id].Intent.OpeningSequence)));
         var pending = affected.Where(item => Receipt(player, item.Record) != Marker(item.Record, false))
             .OrderByDescending(item => item.Sequence).Select(item => item.Record).ToArray();
         int count = pending.Length == 0 ? 0 : Run(() => RollbackUnpublished(player, pending));
         if (ids != null)
             foreach (string id in ids)
-                if (walletCancellations.Contains(id) && Receipt(player, records[wallets[id].Intent.Funding.Id]) == Marker(records[wallets[id].Intent.Funding.Id], false))
-                    walletRefundsToSave.Add(id);
+            {
+                var record = WalletRollbackRecord(id);
+                if (Receipt(player, record) == Marker(record, false)) walletRollbacksToSave.Add(id);
+            }
         return count;
     }
 
@@ -79,7 +81,8 @@ internal sealed partial class JournalInventoryProvider
         {
             string? receipt = Receipt(player, record);
             bool applied = receipt == Marker(record, true);
-            Require(applied || receipt == null, $"Unexpected player receipt for {record.Operation.Request.Id}.");
+            Require(applied || receipt == null && record.UnpublishedRollback,
+                $"Unexpected player receipt for {record.Operation.Request.Id}.");
             foreach (var row in record.Operation.Slots)
             {
                 var key = (row.Inventory, row.Index);

@@ -116,7 +116,7 @@ public partial class FactionFrameworkModSystem
             if (save.GetData(EconomyStartupSelection.JournalOwnerKey) == null)
                 save.StoreData(EconomyStartupSelection.JournalOwnerKey, new byte[] { 1 });
             StartupJournal = runtime;
-            api.Logger.Notification("[FactionFramework] Started the opt-in economy journal as the world's sole economy writer.");
+            api.Logger.Notification("[FactionFramework] Started the economy journal as the world's sole economy writer.");
         }
         catch (Exception error)
         {

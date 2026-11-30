@@ -22,15 +22,17 @@ Explicit faction-type, secession-policy, land-fee and currency-catalogue edits u
 
 ## Economy backend for development worlds
 
-An existing world selects its saved economy on startup. Worlds with a journal root reopen with the journal; worlds with legacy records keep the legacy economy. A world with journal evidence and a missing or damaged root requires restoration from a matching backup.
+Fresh worlds start with the economy journal. On startup, a valid journal root selects the journal and existing legacy records select the legacy economy. Journal evidence alongside a missing or damaged root requires restoration from a matching backup.
 
-A fresh development world starts on legacy by default. To start one with the journal, set `SSFF_ECONOMY_BACKEND=journal` before the first launch. You can unset it after the first save. The optional `legacy` and `journal` settings are checked against saved ownership. Neither setting migrates a world. [Rehearsal procedure](../Prototypes/EconomyJournal/README.md#packaged-journal-rehearsal)
+Set `SSFF_ECONOMY_BACKEND=legacy` before the first launch to create a fresh world using the legacy economy. The optional `legacy` and `journal` settings must agree with saved ownership once a world has mod data. These settings select a backend only. [Rehearsal procedure](../Prototypes/EconomyJournal/README.md#packaged-journal-rehearsal)
 
 ### Unexpected server stops
 
 The journal requests an initial native save so inventory transactions have an on-disk recovery point. If a forced stop leaves an inventory-only deposit or withdrawal ahead of the last saved journal, the mod can roll it back on the player's next login. This includes Coffer movements that use those same operations. It verifies the original saved journal, the player receipts and exact slot images, then reverses the unpublished movements in order. The ledger keeps its last saved balance. The rollback adds no new ledger debit or credit.
 
-Before a confirmed `/currency pay` changes either inventory, it saves a paired intent for the payer and recipient. If the world journal is still at its preceding save, the payer debit reached disk, and the recipient row still matches its pre-payment save, the payer gets the original items back in their original slots on login. The recipient can stay offline. The journal cancels the original payment ID after the restored inventory and its refund receipt are saved. Replaying a cancelled confirmation reports the recorded result.
+Before a confirmed `/currency pay` changes either inventory, it saves a paired intent for the payer and recipient. If the journal still matches the preceding save and only one inventory change reached disk, recovery checks that the other player's saved row is unchanged. On login, the affected player gets their exact pre-payment slot contents back. This restores a saved debit to the payer or removes a saved credit from the recipient. The other player can stay offline. The journal cancels the original payment ID after the restored inventory and its rollback receipt are saved. Replaying a cancelled confirmation reports the recorded result.
+
+If both inventory changes reached disk ahead of the journal, the paired intent and both applied receipts can prove the completed payment. Recovery records that payment under its original ID while the players are offline. The recovery writes the journal entry only, and confirmation replay reports completion.
 
 If the player moved the affected items and the slot images no longer match, the mod preserves their inventory and blocks that login for administrator review. When the saved journal and provider files cannot establish a safe outcome, including unsupported operations, startup reports the receipt and requires a matching backup. Keep the world, affected player data, configurations, and journal recovery files together. [Offline backups](#optional-backup-during-a-dedicated-server-restart)
 
@@ -47,7 +49,16 @@ pwsh -NoProfile -File ./Tools/Backup-StoppedServer.ps1 `
 
 The data directory is the server's `--dataPath`, with the active world save inside it. Pass `-LogPath` if the server writes `server-main.log` elsewhere. The script checks the latest server session for a clean final save, then copies the data directory to a new UTC-stamped snapshot. This includes the world, player and group data, `ModConfig`, journal inventory evidence, catalogue recovery files, and archive files. It skips the top-level `Cache`, `Backups` and `BackupSaves` directories. Use physical paths and include any separately managed mod files with your deployment.
 
-A successful run prints the completed snapshot path. A failed run reports an error and may leave a `.partial` directory for inspection. Keep completed snapshots together when restoring. To test a restore, copy a completed snapshot to an isolated data directory and update `WorldConfig.SaveFileLocation` in that copy if it points to the original world. Use the same economy backend and verify the balances and journal history before relying on the backup. [Storage and backup trials](ECONOMY_BILLING_SAVE_2026-11-24.md#repeated-storage-and-native-backup-trials-november-27-2026)
+A successful run prints the completed snapshot path. A failed run reports an error and may leave a `.partial` directory for inspection. Use a completed snapshot for restoration. [Storage and backup trials](ECONOMY_BILLING_SAVE_2026-11-24.md#repeated-storage-and-native-backup-trials-november-27-2026)
+
+### Verify a restore in a separate server directory
+
+1. Copy the complete snapshot into an empty, isolated data directory. Use the game and mod versions that produced the snapshot. Keep the world save, player and group data, `ModConfig`, journal evidence, and archives together.
+2. In the copied `serverconfig.json`, set `WorldConfig.SaveFileLocation` to the restored database under that directory's `Saves` folder. Update any absolute `ModPaths` entries that point to the original server directory. Use the restored directory for the server's `--dataPath`.
+3. Start the copy with `SSFF_ECONOMY_BACKEND` unset so the world selects its saved backend. Check `server-main.log` for the restored save path and the journal startup message. A recovery error calls for review of the matching snapshot files.
+4. Compare known balances with `/ledger info <ledger>`, open a known Coffer and check its assignment with `/coffer info`, and look up a known archived payment with `/ledger transaction <id>`. In a rehearsal with a payout held by a frozen ledger, unfreeze the destination on the copy, then restart and verify one credit in the balance and transaction history.
+
+The Windows rehearsal on Vintage Story 1.22.7 used the standalone server's clean shutdown and the backup script above. The standalone server reopened the relocated snapshot. Atlas verified 24 player ledger balances, a working bound Coffer, an archived payment, and one delivery of a held three-gear payout after a further restart. [Rehearsal runner](../Prototypes/EconomyJournal/README.md#backup-and-restore-rehearsal)
 
 ## Bundled JSON files
 

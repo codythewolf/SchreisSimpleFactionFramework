@@ -6,7 +6,7 @@ namespace EconomyJournalPrototype;
 public sealed class EconomyStartupSelectionTests
 {
     [Theory]
-    [InlineData(null, false, false, false, false)]
+    [InlineData(null, false, false, false, true)]
     [InlineData("legacy", false, false, false, false)]
     [InlineData("journal", false, false, false, true)]
     [InlineData(null, false, false, true, false)]

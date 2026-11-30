@@ -21,6 +21,7 @@ internal sealed record JournalInventoryPaymentResult(string Id, JournalInventory
 
 internal static class JournalInventoryPayments
 {
+    internal const string WalletCompletionAction = "inventory.complete-wallet";
     internal static string IdFor(string id, string purpose) => JournalPersistence.Hash(new { id, purpose })[..32].ToLowerInvariant();
     internal static JournalInventoryOrder Order(JournalReadView read, string id)
     {
@@ -28,12 +29,18 @@ internal static class JournalInventoryPayments
         Require(transaction.Terms.Origin == new FeatureReference("inventory", id) && transaction.Terms.ContextJson != null, "Not an inventory payment root.");
         var order = JsonSerializer.Deserialize<JournalInventoryOrder>(transaction.Terms.ContextJson, JournalLedgerAdapter.InputOptions) ?? throw new InvalidOperationException("Missing inventory business input.");
         var receipt = read.Request(id) ?? throw new InvalidOperationException("Missing inventory business receipt.");
-        JournalRequests.Match(receipt.Actor == "server" && transaction.Cancelled ? WalletRollbackRequest(id, order) : RootRequest(id, order), receipt);
+        var request = receipt.Actor != "server" ? RootRequest(id, order)
+            : transaction.Cancelled ? WalletRollbackRequest(id, order) : WalletCompletionRequest(id, order);
+        JournalRequests.Match(request, receipt);
         return order;
     }
     internal static JournalRequest RootRequest(string id, JournalInventoryOrder order) => new(id, id, order.Player, "inventory.open", JournalLedgerAdapter.Json(order));
-    internal const string WalletRollbackReason = "Payment cancelled. The recipient credit was never saved. The payer inventory was verified.";
     internal static JournalRequest WalletRollbackRequest(string id, JournalInventoryOrder order) => new(id, id, "server", "inventory.rollback-wallet", JournalLedgerAdapter.Json(order));
+    internal static JournalRequest WalletCompletionRequest(string id, JournalInventoryOrder order)
+        => new(id, id, "server", WalletCompletionAction, JournalLedgerAdapter.Json(order));
+    internal static MoneyMovement WalletCompletionMovement(JournalReadView read, JournalInventoryOrder order, ImmutableArray<OperationEvidence> evidence)
+        => new([new(new(EndpointKind.Inventory, order.Player), order.Currency, -order.Amount),
+            new(new(EndpointKind.Inventory, order.Target), order.Currency, order.Amount)], [], evidence, [], read.CatalogueHash);
     internal static JournalRequest Intent(string id, string root, string actor, IPlayer player, string currency, long amount, EvidenceKind kind, CurrencyInventoryPlan plan)
     {
         var slots = plan.Records().Select(r => new JournalInventorySlot(r.Inventory, r.Index, r.Before, r.After)).ToImmutableArray();
@@ -79,6 +86,13 @@ internal sealed class JournalInventoryPaymentPolicy(ICoreServerAPI api, JournalC
     }
     internal void Authorize(Caller actual, JournalReadView state, JournalRequest request)
     {
+        if (request.Action == JournalInventoryPayments.WalletCompletionAction)
+        {
+            Require(actual.Type == EnumCallerType.Console && actual.HasPrivilege(Privilege.controlserver)
+                && request.Id == request.TransactionId && state.Transaction(request.Id) == null && provider().CanCompleteWallet(request),
+                "Wallet completion requires saved proof for both sides of the original payment.");
+            return;
+        }
         if (request.Action == "inventory.rollback-wallet")
         {
             Require(actual.Type == EnumCallerType.Console && actual.HasPrivilege(Privilege.controlserver)
@@ -139,12 +153,21 @@ internal sealed class JournalInventoryPaymentPolicy(ICoreServerAPI api, JournalC
     internal void Commit(Caller actual, JournalReadView state, JournalCommit commit)
     {
         Authorize(actual, state, commit.Request); var request = commit.Request; var events = commit.Events;
+        if (request.Action == JournalInventoryPayments.WalletCompletionAction)
+        {
+            var order = JournalLedgerAdapter.Input<JournalInventoryOrder>(request);
+            Require(events.Length == 2 && events[0].Payload is TransactionOpened recovered
+                && JournalPersistence.Hash(recovered.Terms) == JournalPersistence.Hash(Terms(state, request.Id, order))
+                && events[1].Payload is FundingCommitted { HoldCredit: false, ReservationId: null },
+                "Invalid recovered wallet payment events.");
+            return;
+        }
         if (request.Action == "inventory.rollback-wallet")
         {
             var order = JournalLedgerAdapter.Input<JournalInventoryOrder>(request);
             Require(events.Length == 2 && events[0].Payload is TransactionOpened restored
                 && JournalPersistence.Hash(restored.Terms) == JournalPersistence.Hash(Terms(state, request.Id, order))
-                && events[1].Payload == new TransactionCancelled(JournalInventoryPayments.WalletRollbackReason),
+                && events[1].Payload == new TransactionCancelled(provider().WalletCancellationReason(request.Id)),
                 "Invalid carried-payment rollback events.");
             return;
         }
@@ -179,7 +202,10 @@ internal sealed class JournalInventoryPaymentPolicy(ICoreServerAPI api, JournalC
     internal void Movement(JournalReadView state, JournalRequest request, MoneyMovement movement)
     {
         MoneyMovement expected;
-        if (request.Action == "inventory.open")
+        if (request.Action == JournalInventoryPayments.WalletCompletionAction)
+            expected = JournalInventoryPayments.WalletCompletionMovement(state, JournalLedgerAdapter.Input<JournalInventoryOrder>(request),
+                provider().WalletCompletionProofs(request.Id));
+        else if (request.Action == "inventory.open")
         { var order = JournalLedgerAdapter.Input<JournalInventoryOrder>(request); expected = planner.WithdrawToHeld(state, order.Target, request.TransactionId, order.Currency, order.Coin!); }
         else if (request.Action == "inventory.refund")
         { string root = JournalLedgerAdapter.Input<JournalInventoryStep>(request).Operation; expected = planner.RefundWithdrawal(state, root, JournalInventoryPayments.Order(state, root)); }

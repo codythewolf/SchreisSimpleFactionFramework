@@ -4,13 +4,23 @@ This is the central scope index for the current development milestone. Detailed 
 
 ## Forced-stop inventory recovery, 2026-11-30
 
-The opt-in journal can roll back unpublished deposits and withdrawals against an exact saved world and player inventory. A packaged Vintage Story 1.22.7 test terminated its test host after SQLite saved player receipts and before it wrote the new journal root. Reopening restored the saved balance and carried items. A repeat login preserved a later inventory edit, and a separate conflicting-slot case preserved the inventory and blocked that login. Both recovery cases and 11 existing startup and inventory-evidence regressions passed. Unmatched and unsupported receipts still require a matching backup. [Recovery behavior](CONFIGURATION.md#unexpected-server-stops) · [Test procedure](../Prototypes/EconomyJournal/README.md#forced-stop-inventory-recovery)
+The journal can roll back unpublished deposits and withdrawals against an exact saved world and player inventory. A packaged Vintage Story 1.22.7 test terminated its test host after SQLite saved player receipts and before it wrote the new journal root. Reopening restored the saved balance and carried items. A repeat login preserved a later inventory edit, and a separate conflicting-slot case preserved the inventory and blocked that login. Both recovery cases and 11 existing startup and inventory-evidence regressions passed. Unmatched and unsupported receipts still require a matching backup. [Recovery behavior](CONFIGURATION.md#unexpected-server-stops) · [Test procedure](../Prototypes/EconomyJournal/README.md#forced-stop-inventory-recovery)
 
-Carried payments save a paired intent before applying either inventory change. Recovery can restore the payer's original inventory when only the debit reached disk, then cancel the original payment after the restoration is saved. The Atlas split-save test checks write order, recovery with the recipient offline, and replay after another restart.
+Carried payments save a paired intent before applying either inventory change. Recovery can restore the affected player's exact original slots when only the payer debit or recipient credit reached disk, then cancel the original payment after the restoration is saved. The Atlas split-save tests cover both directions with the other participant offline, replay after another restart, and preservation of the inventory when the credited slot no longer matches.
+
+Both Atlas double-stop cases for split saves passed. The second stop left the inventory rollback receipt in SQLite and the cancellation absent from the saved journal. On the next startup, the journal cancelled the original payment while both players were offline. Both inventories retained their restored counts and replaying the confirmation moved no funds.
+
+When both inventory changes are already durable, the journal records a completed transfer from the paired intent and two applied receipts. Atlas verified offline recovery, a further stop before the recovered journal entry reached disk, and replay after a clean restart. A separate missing-receipt restart required administrator review and preserved both inventories.
 
 ## Saved economy backend selection, 2026-11-30
 
-Startup selects the saved backend before registering economy services. Existing journal worlds reopen without an environment override, and existing legacy worlds stay on legacy. Conflicting overrides, journal evidence without a root, and malformed journal roots block mod startup. The journal records its ownership in subsequent native saves. Fresh worlds default to legacy pending forced-stop recovery verification. [Current startup rules](CONFIGURATION.md#economy-backend-for-development-worlds)
+Fresh worlds default to the journal. Startup selects the saved backend before registering economy services. Existing journal worlds reopen without an environment override, and existing legacy worlds stay on legacy. Conflicting overrides, journal evidence without a root, and malformed journal roots block mod startup. The journal records its ownership in subsequent native saves. [Current startup rules](CONFIGURATION.md#economy-backend-for-development-worlds)
+
+All 13 backend-selection checks passed. The 24-player packaged Atlas rehearsal started a fresh journal world and reopened it with the backend override unset. Four legacy Atlas checks also passed, covering command registration, single-writer protection, and an actual legacy restart. The sibling Atlas fixtures explicitly select legacy when no override is supplied.
+
+## Dedicated-server backup and restore rehearsal, 2026-11-30
+
+The production backup script accepted a clean standalone shutdown on Vintage Story 1.22.7. A standalone server then booted and stopped cleanly from a relocated copy of the snapshot. Atlas verified 24 saved player balances, a usable Coffer, a checksum-verified archived ledger payment, and a pending three-gear tax payout. Unfreezing its creditor credited the ledger once, and the balance and single delivery event survived a further restart. The seed and both restore stages passed. [Operator procedure](CONFIGURATION.md#verify-a-restore-in-a-separate-server-directory)
 
 ## Packaged journal storage and backup trials, 2026-11-27
 
@@ -20,7 +30,7 @@ Six 24-player Atlas workloads and native restarts passed on the local Windows ma
 
 Three six-window workloads on Vintage Story 1.22.7 ran with 24 online Atlas players, 35,690 retained transfers, three currencies, and 355 bills. The affected account's observed spending restriction was 24.9, 25.1, and 41.4 seconds, compared with 24.6 seconds in the earlier journal-host run. Billing reached the financial-state phase in 22.1–22.3 seconds. The SQLite write took about 2.0 seconds in two runs and 18.4 seconds in the slower run. The longest measured busy server pass was about 1.15 seconds. A payment and a Coffer withdrawal and redeposit in an unrelated currency succeeded during the restriction. Opening and closing balances and final SoI states matched the earlier workload. [Benchmark procedure](../Prototypes/EconomyJournal/README.md#packaged-full-history-benchmark) · [Earlier billing measurements](ECONOMY_BILLING_SAVE_2026-11-24.md)
 
-The final native restart verified the saved parcel sale, all 24 Coffers, unchanged balances and SoI states, and nine duplicate payment requests without additional debits. Startup recorded 17 rejected billing retries before players rejoined. Those retries moved no funds. Unfreezing the creditor delivered all 16 held payments once. The benchmark exercises server behavior with headless clients. The journal remains opt-in.
+The final native restart verified the saved parcel sale, all 24 Coffers, unchanged balances and SoI states, and nine duplicate payment requests without additional debits. Startup recorded 17 rejected billing retries before players rejoined. Those retries moved no funds. Unfreezing the creditor delivered all 16 held payments once. The benchmark used headless clients and explicitly selected the journal.
 
 ## Packaged journal startup, 2026-11-27
 

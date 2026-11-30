@@ -17,18 +17,13 @@ namespace EconomyJournalPrototype;
 public sealed class PackagedJournalSeed : IDisposable
 {
     internal static string DirectoryPath => Path.Combine(Path.GetDirectoryName(typeof(PackagedJournalSeed).Assembly.Location)!, "PackagedJournalSeeds");
-    private readonly string? backendOverride = Environment.GetEnvironmentVariable(FactionFrameworkModSystem.BackendVariable);
     internal string World = "", Creditor = "", Bill = "", Sale = "", Parcel = "", Buyer = "", Coffer = "", Leader = "", WalletConfirmation = "";
     internal BlockPos Position = null!;
     internal double CutoffMs;
     internal int LeaderCoins;
     internal IReadOnlyDictionary<string, long> Balances = null!;
     public PackagedJournalSeed() => Clear();
-    public void Dispose()
-    {
-        Environment.SetEnvironmentVariable(FactionFrameworkModSystem.BackendVariable, backendOverride);
-        Clear();
-    }
+    public void Dispose() => Clear();
     private static void Clear()
     {
         string root = Path.GetFullPath(DirectoryPath) + Path.DirectorySeparatorChar;
@@ -67,7 +62,7 @@ public sealed class PackagedJournalStartupScenarios(PackagedJournalSeed seed) : 
     [AtlasScenario(FreshWorld = true, TimeoutMs = 300000)]
     public async Task S01_PackagedJournalRunsOneWriterWith24ConcurrentPlayers()
     {
-        Assert.Equal("journal", Environment.GetEnvironmentVariable(FactionFrameworkModSystem.BackendVariable));
+        Assert.Null(Environment.GetEnvironmentVariable(FactionFrameworkModSystem.BackendVariable));
         var host = Ready();
         seed.World = host.Read().WorldId;
         Assert.Single(host.CurrencySnapshot().Currencies);
@@ -171,6 +166,8 @@ public sealed class PackagedJournalStartupScenarios(PackagedJournalSeed seed) : 
             Online, PaymentCommands = payments.Count, CommandRoundTripMs = payments, MedianMs = ordered[ordered.Length / 2], MaxMs = ordered[^1], seed.CutoffMs,
             Currency, Coffers = Online, ParcelSales = 1, Bills = 1, BillingDatabaseRequests = host.BillingNativeSave.Requests
         }, new JsonSerializerOptions { WriteIndented = true }));
+        string? backupHandoff = Environment.GetEnvironmentVariable("SSFF_BACKUP_REHEARSAL_HANDOFF");
+        (string Id, JournalArchiveLocation Location)? archived = backupHandoff == null ? null : await ArchivePaymentForBackup(host, leader);
         await SavePlayers(players);
 
         // The last inventory change must survive the engine's shutdown save.
@@ -189,7 +186,28 @@ public sealed class PackagedJournalStartupScenarios(PackagedJournalSeed seed) : 
         returningLeader.Player.Disconnect();
         await World.Until(() => !returningLeader.IsConnected);
         CopyRestartData();
-        Environment.SetEnvironmentVariable(FactionFrameworkModSystem.BackendVariable, null);
+        if (backupHandoff != null && archived != null)
+        {
+            var savePath = ((ServerMain)Api.World).Config.WorldConfig.SaveFileLocation;
+            string data = Path.GetDirectoryName(Api.GetOrCreateDataPath("ModConfig"))!;
+            var backup = new PackagedBackupRehearsalSeed(data, savePath, seed.World, seed.Creditor, seed.Bill, seed.Coffer,
+                seed.Position.X, seed.Position.Y, seed.Position.Z, seed.Leader, seed.LeaderCoins, seed.Balances, archived.Value.Id, archived.Value.Location);
+            File.WriteAllText(backupHandoff, JsonSerializer.Serialize(backup));
+        }
+    }
+
+    private async Task<(string Id, JournalArchiveLocation Location)> ArchivePaymentForBackup(JournalRuntime host, ITestPlayer leader)
+    {
+        string payment = host.ReadAudit(history => history.First(commit => commit.Request.Action == "ledger.payment-attempt"
+            && commit.Events.Any(entry => entry.Payload is FundingCommitted)).Request.TransactionId);
+        host.PrepareCheckpoint();
+        await World.Until(() => !host.IsCheckpointing, timeoutTicks: 3000);
+        // Advance the archive retention cutoff for the fixture without changing the server clock.
+        var archive = host.Archive(RuntimeFixture.As(leader), DateTimeOffset.UtcNow.AddDays(host.ArchiveLimits.RetentionDays + 1), preview: false).Result;
+        var location = Assert.IsType<JournalArchiveLocation>(archive.File);
+        var document = new JournalArchives(seed.World, JournalArchiveFiles.ForWorld(Api)).Read(location);
+        Assert.Contains(document.Commits, row => row.Commit.Request.TransactionId == payment);
+        return (payment, location);
     }
 
     [AtlasScenario(RestartWorld = true, TimeoutMs = 180000)]

@@ -12,15 +12,17 @@ using Xunit;
 
 namespace EconomyJournalPrototype;
 
-internal sealed record WalletCrashEvidence(string World, long SavedSequence, string TransactionId, Dictionary<string, string> SidecarHashes,
-    string IntentHash)
+internal enum WalletCrashSave { PayerOnly, RecipientOnly, Both }
+
+internal sealed record WalletCrashEvidence(string World, long SavedSequence, string TransactionId, WalletCrashSave Saved,
+    Dictionary<string, string> SidecarHashes, string IntentHash)
 {
     internal const string Filename = "wallet-crash-evidence.json";
 }
 
 public sealed class PackagedJournalForcedStopWriter : AtlasScenarioBase
 {
-    private sealed record CrashBoundary(IGameDbConnection Connection, string Handoff, string Data, string World,
+    internal sealed record CrashBoundary(IGameDbConnection Connection, string Handoff, string Data, string World,
         Action<SqliteConnection> Verify, string? SkipPlayerUid);
     private static CrashBoundary? boundary;
     private static Action<string>? beforeWalletApply;
@@ -60,16 +62,19 @@ public sealed class PackagedJournalForcedStopWriter : AtlasScenarioBase
             .Where(record => record.Operation.CrashFence!.AcceptedSequence > saved).Select(record => record.Operation.Request.Id).ToArray();
         Assert.Equal(2, ids.Length);
         await CrashDuringSave(new(host.BillingNativeSave.Connection, handoff, path, world,
-            db => Assert.All(ids, id => Assert.True(HasReceipt(ReadPlayer(db, player.Player.PlayerUID), id))), null));
+            db => Assert.All(ids, id => Assert.True(HasReceipt(ReadPlayer(db, player.Player.PlayerUID), id))), null), async () => await World.SaveNow());
     }
 
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
-    public Task LeaveOnlyTheWalletPayerSavedAndExitWithoutShutdown() => CrashWithWalletSplitSave(savePayer: true);
+    public Task LeaveOnlyTheWalletPayerSavedAndExitWithoutShutdown() => CrashWithWalletSave(WalletCrashSave.PayerOnly);
 
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
-    public Task LeaveOnlyTheWalletRecipientSavedAndExitWithoutShutdown() => CrashWithWalletSplitSave(savePayer: false);
+    public Task LeaveOnlyTheWalletRecipientSavedAndExitWithoutShutdown() => CrashWithWalletSave(WalletCrashSave.RecipientOnly);
 
-    private async Task CrashWithWalletSplitSave(bool savePayer)
+    [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
+    public Task LeaveBothWalletPlayersSavedAndExitWithoutShutdown() => CrashWithWalletSave(WalletCrashSave.Both);
+
+    private async Task CrashWithWalletSave(WalletCrashSave savedPlayers)
     {
         string handoff = Environment.GetEnvironmentVariable("SSFF_FORCED_STOP_HANDOFF")
             ?? throw new InvalidOperationException("Use the isolated forced-stop test runner.");
@@ -145,25 +150,36 @@ public sealed class PackagedJournalForcedStopWriter : AtlasScenarioBase
         var sidecars = records.Select(record => record.Operation.Request.Id)
             .ToDictionary(id => id, id => JournalPersistence.HashBytes(File.ReadAllBytes(Path.Combine(directory, id + ".json"))));
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(handoff)!, WalletCrashEvidence.Filename),
-            JsonSerializer.Serialize(new WalletCrashEvidence(world, saved, transaction, sidecars,
+            JsonSerializer.Serialize(new WalletCrashEvidence(world, saved, transaction, savedPlayers, sidecars,
                 JournalPersistence.HashBytes(File.ReadAllBytes(walletPath)))));
 
-        // Keep one previous native row to recreate a stop between the
-        // two writes regardless of the engine's player iteration order.
-        var (written, skipped, previousRow) = savePayer ? (payerReceipt, recipientReceipt, recipientBefore)
-            : (recipientReceipt, payerReceipt, payerBefore);
+        // Suppress one player write only for split saves. Both-player saves use the engine's normal order.
+        string? skipped = savedPlayers switch
+        {
+            WalletCrashSave.PayerOnly => recipientUid,
+            WalletCrashSave.RecipientOnly => payerUid,
+            _ => null
+        };
+        void VerifyPlayer(SqliteConnection db, JournalInventoryRecord receipt, byte[] previousRow)
+        {
+            byte[] row = ReadPlayer(db, receipt.Operation.Input.Player);
+            if (receipt.Operation.Input.Player == skipped)
+            {
+                Assert.Equal(previousRow, row);
+                Assert.False(HasReceipt(row, receipt.Operation.Request.Id));
+            }
+            else Assert.True(HasReceipt(row, receipt, applied: true), $"The applied receipt is missing for {receipt.Operation.Request.Id}.");
+        }
         await CrashDuringSave(new(native.Connection, handoff, source, worldFile, db =>
         {
-            Assert.True(HasReceipt(ReadPlayer(db, written.Operation.Input.Player), written.Operation.Request.Id));
-            byte[] skippedRow = ReadPlayer(db, skipped.Operation.Input.Player);
-            Assert.Equal(previousRow, skippedRow);
-            Assert.False(HasReceipt(skippedRow, skipped.Operation.Request.Id));
-        }, skipped.Operation.Input.Player));
+            VerifyPlayer(db, payerReceipt, payerBefore);
+            VerifyPlayer(db, recipientReceipt, recipientBefore);
+        }, skipped), async () => await World.SaveNow());
     }
 
     private static void VerifyWalletIntentBeforeApply(string id) => beforeWalletApply?.Invoke(id);
 
-    private async Task CrashDuringSave(CrashBoundary crash)
+    internal static async Task CrashDuringSave(CrashBoundary crash, System.Func<Task> save)
     {
         var hook = new Harmony("ssff.tests.forced-stop");
         boundary = crash;
@@ -175,7 +191,7 @@ public sealed class PackagedJournalForcedStopWriter : AtlasScenarioBase
                     prefix: new(typeof(PackagedJournalForcedStopWriter), nameof(KeepPreviousPlayerRow)));
             hook.Patch(AccessTools.Method(type, nameof(IGameDbConnection.StoreGameData)),
                 prefix: new(typeof(PackagedJournalForcedStopWriter), nameof(StopBeforeWorldWrite)));
-            await World.SaveNow();
+            await save();
             Assert.Fail("The native world save returned without reaching the crash boundary.");
         }
         finally { boundary = null; hook.UnpatchAll(hook.Id); }
@@ -191,7 +207,7 @@ public sealed class PackagedJournalForcedStopWriter : AtlasScenarioBase
         return db;
     }
 
-    private static byte[] ReadPlayer(SqliteConnection db, string uid)
+    internal static byte[] ReadPlayer(SqliteConnection db, string uid)
     {
         using var cmd = db.CreateCommand();
         cmd.CommandText = "select data from playerdata where playeruid = $uid";
@@ -201,6 +217,29 @@ public sealed class PackagedJournalForcedStopWriter : AtlasScenarioBase
 
     private static bool HasReceipt(byte[] bytes, string id)
         => bytes.AsSpan().IndexOf(System.Text.Encoding.UTF8.GetBytes(JournalInventoryProvider.ReceiptPrefix + id)) >= 0;
+
+    private static bool HasReceipt(byte[] row, JournalInventoryRecord record, bool applied)
+    {
+        using var image = new MemoryStream();
+        using var writer = new BinaryWriter(image);
+        writer.Write(JournalInventoryProvider.ReceiptPrefix + record.Operation.Request.Id);
+        writer.Write(JournalPersistence.Hash(new { record.Hash, applied }));
+        return row.AsSpan().IndexOf(image.ToArray()) >= 0;
+    }
+
+    internal static void AssertSavedRollbackReceipt(SqliteConnection db, JournalInventoryRecord record)
+    {
+        byte[] row = ReadPlayer(db, record.Operation.Input.Player);
+        Assert.True(HasReceipt(row, record, applied: false), "The native player row has no rollback receipt.");
+        Assert.False(HasReceipt(row, record, applied: true), "The native player row still has the applied receipt.");
+    }
+
+    internal static void AssertSavedAppliedReceipt(SqliteConnection db, JournalInventoryRecord record)
+    {
+        byte[] row = ReadPlayer(db, record.Operation.Input.Player);
+        Assert.True(HasReceipt(row, record, applied: true), "The native player row has no applied receipt.");
+        Assert.False(HasReceipt(row, record, applied: false), "The native player row has a rollback receipt.");
+    }
 
     private static void StopBeforeWorldWrite(IGameDbConnection __instance)
     {
@@ -221,6 +260,55 @@ public sealed class PackagedJournalForcedStopWriter : AtlasScenarioBase
 [AtlasDataFiles("PackagedForcedStopSeed/data")]
 public sealed class PackagedJournalForcedStopConflict : AtlasScenarioBase
 {
+    [AtlasScenario(TimeoutMs = 120000)]
+    public async Task ChangedWalletRecipientSlotPreventsRollbackAndPreservesTheCredit()
+    {
+        var api = World.Api;
+        var host = PackagedJournalForcedStopReader.Host(api);
+        var expected = PackagedJournalForcedStopReader.ReadWalletEvidence(api);
+        string? uid = null;
+        (int Original, int Moved)? preserved = null;
+        ItemSlot? moved = null;
+        void MoveCoin(IServerPlayer player)
+        {
+            if (player.PlayerName != PackagedJournalForcedStopReader.WalletRecipientName) return;
+            uid = player.PlayerUID;
+            var slot = player.InventoryManager.ActiveHotbarSlot;
+            Assert.Equal(5, slot.StackSize);
+            moved = InventoryPaymentFixture.Slots(player).First(candidate => candidate.Empty);
+            var coin = slot.Itemstack!.Clone();
+            coin.StackSize = 1;
+            slot.Itemstack.StackSize--;
+            moved.Itemstack = coin;
+            slot.MarkDirty();
+            moved.MarkDirty();
+        }
+        void InspectDisconnect(IServerPlayer player)
+        {
+            if (player.PlayerUID == uid) preserved = (player.InventoryManager.ActiveHotbarSlot.StackSize, moved!.StackSize);
+        }
+        api.Event.PlayerJoin += MoveCoin;
+        api.Event.PlayerDisconnect += InspectDisconnect;
+        try
+        {
+            var joining = World.JoinPlayer(PackagedJournalForcedStopReader.WalletRecipientName);
+            await World.Until(() => preserved.HasValue, timeoutTicks: 450);
+            try { await joining; }
+            catch (Exception) when (preserved.HasValue) { /* The expected disconnect can end the join. */ }
+            Assert.Equal((4, 1), preserved);
+            var payer = await World.JoinPlayer(PackagedJournalForcedStopReader.WalletPayerName);
+            Assert.Equal(10, PackagedJournalForcedStopReader.Carried(payer));
+            await World.SaveNow();
+            Assert.Null(host.Read().Transaction(expected.TransactionId));
+            PackagedJournalForcedStopReader.AssertWalletReceipts(api, expected);
+        }
+        finally
+        {
+            api.Event.PlayerJoin -= MoveCoin;
+            api.Event.PlayerDisconnect -= InspectDisconnect;
+        }
+    }
+
     [AtlasScenario(TimeoutMs = 120000)]
     public async Task ChangedSlotPreventsLoginAndPreservesTheInventoryAndLedger()
     {
@@ -280,16 +368,195 @@ public sealed class PackagedJournalForcedStopReader : AtlasScenarioBase
         .Where(slot => slot.Itemstack?.Collectible.Code.ToString() == "game:gear-rusty").Sum(slot => slot.StackSize);
 
     [AtlasScenario(TimeoutMs = 120000)]
+    public async Task StopAfterSavingTheWalletRollbackBeforeTheJournalWrite()
+    {
+        string handoff = Environment.GetEnvironmentVariable("SSFF_FORCED_STOP_RECOVERY_HANDOFF")
+            ?? throw new InvalidOperationException("Use the isolated forced-stop test runner.");
+        Assert.False(File.Exists(handoff));
+        var api = World.Api;
+        var expected = ReadWalletEvidence(api);
+        AssertPriorWalletRoot(api, expected);
+        var host = Host(api);
+        Assert.Null(host.Read().Transaction(expected.TransactionId));
+        string sidecars = WalletSidecars(api, expected);
+        Assert.NotEqual(WalletCrashSave.Both, expected.Saved);
+        bool payerSaved = expected.Saved == WalletCrashSave.PayerOnly;
+        string id = JournalInventoryPayments.IdFor(expected.TransactionId, payerSaved ? "funding" : "delivery");
+        var otherId = JournalInventoryPayments.IdFor(expected.TransactionId, payerSaved ? "delivery" : "funding");
+        var rollback = JournalInventoryCodec.Decode(File.ReadAllBytes(Path.Combine(sidecars, id + ".json")));
+        var other = JournalInventoryCodec.Decode(File.ReadAllBytes(Path.Combine(sidecars, otherId + ".json")));
+        var wallet = JsonSerializer.Deserialize<JournalWalletRecovery>(
+            File.ReadAllBytes(Path.Combine(sidecars, "wallets", expected.TransactionId + ".json")), JournalInventoryCodec.Options)!;
+        Assert.Equal(payerSaved ? JournalWalletRecoveryStatus.RefundPending : JournalWalletRecoveryStatus.CreditRollbackPending, wallet.Status);
+        string? otherRowHash = payerSaved ? wallet.Intent.RecipientRow : wallet.Intent.PayerRow;
+        string data = Path.GetDirectoryName(api.GetOrCreateDataPath("ModConfig"))!;
+        string worldFile = Directory.GetFiles(api.GetOrCreateDataPath("Saves"), "*.vcdbs").Single();
+        var native = host.BillingNativeSave!;
+        await PackagedJournalForcedStopWriter.CrashDuringSave(new(native.Connection, handoff, data, worldFile, db =>
+        {
+            PackagedJournalForcedStopWriter.AssertSavedRollbackReceipt(db, rollback);
+            Assert.Equal(otherRowHash, JournalPersistence.HashBytes(PackagedJournalForcedStopWriter.ReadPlayer(db, other.Operation.Input.Player)));
+        }, null), async () =>
+        {
+            var player = await World.JoinPlayer(payerSaved ? WalletPayerName : WalletRecipientName);
+            Assert.Equal(rollback.Operation.Input.Player, player.Player.PlayerUID);
+            Assert.Equal(payerSaved ? 10 : 2, Carried(player));
+            await World.SaveNow();
+        });
+    }
+
+    [AtlasScenario(TimeoutMs = 120000)]
+    public async Task ResumeWalletCancellationAfterTheSecondForcedStop()
+    {
+        var api = World.Api;
+        var expected = ReadWalletEvidence(api);
+        AssertPriorWalletRoot(api, expected);
+        var host = Host(api);
+        // Neither participant has joined. Only the saved rollback receipt can authorize cancellation.
+        await World.Until(() => host.Read().Transaction(expected.TransactionId)?.Cancelled == true, timeoutTicks: 450);
+        var payer = await World.JoinPlayer(WalletPayerName);
+        var recipient = await World.JoinPlayer(WalletRecipientName);
+        string reason = expected.Saved == WalletCrashSave.PayerOnly ? "The saved payer debit was refunded." : "The saved recipient credit was rolled back.";
+        await AssertWalletCancellation(host, expected, payer, recipient, expectedPayerCoins: 10, reason: reason);
+        AssertWalletReceipts(api, expected);
+        long cancelledAt = host.Read().Transaction(expected.TransactionId)!.LastSequence;
+        await World.SaveNow();
+        Assert.True(host.BillingNativeSave!.Published(cancelledAt));
+        Console.WriteLine($"Wallet {expected.TransactionId}: cancellation resumed before either participant joined. Payer retained 10 gears, recipient retained 2.");
+    }
+
+    [AtlasScenario(TimeoutMs = 120000)]
+    public async Task BothSavedWalletRequiresReviewWithoutPairedEvidence()
+    {
+        var api = World.Api;
+        var expected = ReadWalletEvidence(api);
+        Assert.Equal(WalletCrashSave.Both, expected.Saved);
+        AssertPriorWalletRoot(api, expected);
+        var save = api.WorldManager.SaveGame;
+        byte[] root = save.GetData(JournalPersistence.RootKey);
+        var mod = api.ModLoader.GetModSystem<FactionFrameworkModSystem>();
+        Assert.Null(mod.StartupJournal);
+        Assert.Null(mod.Economy);
+        Assert.Contains($"Carried payment {expected.TransactionId} has a saved recipient credit without conclusive payer evidence. Administrator review required.",
+            mod.JournalStartupError);
+
+        var payer = await World.JoinPlayer(WalletPayerName);
+        var recipient = await World.JoinPlayer(WalletRecipientName);
+        await World.SaveNow();
+        Assert.Equal(7, Carried(payer));
+        Assert.Equal(5, Carried(recipient));
+        Assert.Equal(root, save.GetData(JournalPersistence.RootKey));
+        string sidecars = WalletSidecars(api, expected);
+        string funding = JournalInventoryPayments.IdFor(expected.TransactionId, "funding");
+        string delivery = JournalInventoryPayments.IdFor(expected.TransactionId, "delivery");
+        Assert.False(File.Exists(Path.Combine(sidecars, funding + ".json")));
+        Assert.Equal(expected.SidecarHashes[delivery], JournalPersistence.HashBytes(File.ReadAllBytes(Path.Combine(sidecars, delivery + ".json"))));
+        string walletPath = Path.Combine(WalletSidecars(api, expected), "wallets", expected.TransactionId + ".json");
+        byte[] intent = File.ReadAllBytes(walletPath);
+        Assert.Equal(expected.IntentHash, JournalPersistence.HashBytes(intent));
+        var wallet = JsonSerializer.Deserialize<JournalWalletRecovery>(intent, JournalInventoryCodec.Options)!;
+        Assert.Equal(wallet.Intent.Base.Hash, JournalPersistence.HashBytes(root));
+        Console.WriteLine($"Wallet {expected.TransactionId}: the missing funding receipt required administrator review. Payer retained 7 gears and recipient retained 5.");
+    }
+
+    [AtlasScenario(TimeoutMs = 120000)]
+    public async Task StopAfterRecoveringBothWalletChangesBeforeJournalWrite()
+    {
+        string handoff = Environment.GetEnvironmentVariable("SSFF_FORCED_STOP_RECOVERY_HANDOFF")
+            ?? throw new InvalidOperationException("Use the isolated forced-stop test runner.");
+        Assert.False(File.Exists(handoff));
+        var api = World.Api;
+        var expected = ReadWalletEvidence(api);
+        Assert.Equal(WalletCrashSave.Both, expected.Saved);
+        AssertPriorWalletRoot(api, expected);
+        var host = Host(api);
+        await World.Until(() => host.Read().Transaction(expected.TransactionId)?.FinalizedUtc != null, timeoutTicks: 450);
+        Assert.Empty(api.World.AllOnlinePlayers);
+        AssertCompletedWallet(host, expected);
+        Assert.Equal(expected.SavedSequence, host.BillingNativeSave!.SavedRoot()!.Sequence);
+        string sidecars = WalletSidecars(api, expected);
+        var records = expected.SidecarHashes.Keys.Select(id => JournalInventoryCodec.Decode(File.ReadAllBytes(Path.Combine(sidecars, id + ".json")))).ToArray();
+        string data = Path.GetDirectoryName(api.GetOrCreateDataPath("ModConfig"))!;
+        string worldFile = Directory.GetFiles(api.GetOrCreateDataPath("Saves"), "*.vcdbs").Single();
+        await PackagedJournalForcedStopWriter.CrashDuringSave(new(host.BillingNativeSave.Connection, handoff, data, worldFile,
+            db => Assert.All(records, record => PackagedJournalForcedStopWriter.AssertSavedAppliedReceipt(db, record)), null),
+            async () => await World.SaveNow());
+    }
+
+    [AtlasScenario(TimeoutMs = 120000)]
+    public async Task S01_RecoveredWalletCompletionPostsOnceWhileBothPlayersAreOffline()
+    {
+        var api = World.Api;
+        var expected = ReadWalletEvidence(api);
+        Assert.Equal(WalletCrashSave.Both, expected.Saved);
+        AssertPriorWalletRoot(api, expected);
+        var host = Host(api);
+        await World.Until(() => host.Read().Transaction(expected.TransactionId)?.FinalizedUtc != null, timeoutTicks: 450);
+        Assert.Empty(api.World.AllOnlinePlayers);
+        AssertCompletedWallet(host, expected);
+        await VerifyRecoveredWalletReplay(host, expected);
+        await World.SaveNow();
+        Assert.True(host.BillingNativeSave!.Published(host.Read().Transaction(expected.TransactionId)!.LastSequence));
+        CopyWalletIntentToRestartSeed(expected);
+    }
+
+    [AtlasScenario(RestartWorld = true, TimeoutMs = 120000)]
+    public async Task S02_RecoveredWalletCompletionReopensAndReplaysItsOriginalReceipt()
+    {
+        var expected = ReadWalletEvidence(World.Api);
+        var host = Host(World.Api);
+        AssertCompletedWallet(host, expected);
+        Assert.True(host.BillingNativeSave!.Published(host.Read().Transaction(expected.TransactionId)!.LastSequence));
+        await VerifyRecoveredWalletReplay(host, expected, confirmNewPayment: true);
+    }
+
+    private static void AssertCompletedWallet(JournalRuntime host, WalletCrashEvidence expected)
+    {
+        var view = host.Read();
+        var recovered = view.Transaction(expected.TransactionId)!;
+        Assert.False(recovered.Cancelled);
+        Assert.False(recovered.NeedsReview);
+        Assert.NotNull(recovered.FinalizedUtc);
+        Assert.Equal(3, recovered.Currencies["gears"].Collected);
+        Assert.Equal(3, recovered.Currencies["gears"].Delivered);
+        Assert.Equal(0, recovered.Currencies["gears"].AvailableHeld);
+        Assert.Equal(expected.SidecarHashes.Keys.Order(), recovered.Evidence.Select(proof => proof.Id).Order());
+        Assert.All(recovered.Evidence, proof => Assert.Equal(OperationOutcome.Completed, proof.Outcome));
+        var commit = host.ReadAudit(history => Assert.Single(history), expected.TransactionId);
+        Assert.Equal(JournalInventoryPayments.WalletCompletionAction, commit.Request.Action);
+        Assert.Equal("server", commit.Request.Actor);
+    }
+
+    private async Task VerifyRecoveredWalletReplay(JournalRuntime host, WalletCrashEvidence expected, bool confirmNewPayment = false)
+    {
+        var payer = await World.JoinPlayer(WalletPayerName);
+        var recipient = await World.JoinPlayer(WalletRecipientName);
+        long sequence = host.Read().Sequence;
+        await JournalEconomyCommandScenarios.Say(payer, "/currency confirm " + expected.TransactionId, "Payment already completed");
+        Assert.Equal(sequence, host.Read().Sequence);
+        Assert.Equal(7, Carried(payer));
+        Assert.Equal(5, Carried(recipient));
+        AssertWalletReceipts(World.Api, expected);
+        if (confirmNewPayment)
+        {
+            string quote = await JournalEconomyCommandScenarios.Say(payer, $"/currency pay {WalletRecipientName} gears 1", "/currency confirm");
+            string confirmation = Assert.Single(quote.Split('\n'), line => line.StartsWith("/currency confirm ", StringComparison.Ordinal)).Trim();
+            await JournalEconomyCommandScenarios.Say(payer, confirmation, "Paid 1");
+            Assert.Equal(6, Carried(payer));
+            Assert.Equal(6, Carried(recipient));
+            AssertCompletedWallet(host, expected);
+        }
+        payer.Player.Disconnect();
+        recipient.Player.Disconnect();
+        await World.Until(() => !payer.IsConnected && !recipient.IsConnected);
+    }
+
+    [AtlasScenario(TimeoutMs = 120000)]
     public async Task S01_WalletSplitSaveRefundsOnlyTheSavedDebit()
     {
         var api = World.Api;
-        string data = Path.GetDirectoryName(api.GetOrCreateDataPath("ModConfig"))!;
-        var expected = JsonSerializer.Deserialize<WalletCrashEvidence>(File.ReadAllText(Path.Combine(data, WalletCrashEvidence.Filename)))!;
-        var save = api.WorldManager.SaveGame;
-        Assert.Equal(expected.World, save.SavegameIdentifier);
-        var manifest = JournalPersistence.DecodeManifest(expected.World, save.GetData(JournalPersistence.RootKey));
-        Assert.Equal(expected.SavedSequence, manifest.LastSequence);
-
+        var expected = ReadWalletEvidence(api);
+        AssertPriorWalletRoot(api, expected);
         var host = Host(api);
         var payer = await World.JoinPlayer(WalletPayerName);
         Assert.Equal(10, Carried(payer));
@@ -299,20 +566,9 @@ public sealed class PackagedJournalForcedStopReader : AtlasScenarioBase
         var recipient = await World.JoinPlayer(WalletRecipientName);
         Assert.Equal(2, Carried(recipient));
         await AssertWalletCancellation(host, expected, payer, recipient, expectedPayerCoins: 10);
-        string sidecars = api.GetOrCreateDataPath("FactionFrameworkJournalInventory/" + JournalPersistence.Hash(expected.World));
-        foreach (var (id, hash) in expected.SidecarHashes)
-            Assert.Equal(hash, JournalPersistence.HashBytes(File.ReadAllBytes(Path.Combine(sidecars, id + ".json"))));
+        AssertWalletReceipts(api, expected);
 
-        var slot = payer.Player.InventoryManager.ActiveHotbarSlot;
-        slot.Itemstack!.StackSize++;
-        slot.MarkDirty();
-        await World.SaveNow();
-        payer.Player.Disconnect();
-        recipient.Player.Disconnect();
-        await World.Until(() => !payer.IsConnected && !recipient.IsConnected);
-        string wallet = Path.Combine(sidecars, "wallets", expected.TransactionId + ".json");
-        string seed = Path.Combine(Path.GetDirectoryName(typeof(PackagedJournalForcedStopReader).Assembly.Location)!, "PackagedForcedStopSeed", "data");
-        File.Copy(wallet, Path.Combine(seed, Path.GetRelativePath(data, wallet)), overwrite: true);
+        await SaveWalletRestartWithAnExtraGear(expected, payer, recipient, payer);
         Console.WriteLine($"Wallet {expected.TransactionId}: payer restored to 10, recipient stayed at 2, original transaction cancelled.");
     }
 
@@ -320,15 +576,14 @@ public sealed class PackagedJournalForcedStopReader : AtlasScenarioBase
     public async Task S02_WalletSplitSavePreservesASecondRestartAndAReplay()
     {
         var host = Host(World.Api);
-        string data = Path.GetDirectoryName(World.Api.GetOrCreateDataPath("ModConfig"))!;
-        var expected = JsonSerializer.Deserialize<WalletCrashEvidence>(File.ReadAllText(Path.Combine(data, WalletCrashEvidence.Filename)))!;
+        var expected = ReadWalletEvidence(World.Api);
         var payer = await World.JoinPlayer(WalletPayerName);
         var recipient = await World.JoinPlayer(WalletRecipientName);
         await AssertWalletCancellation(host, expected, payer, recipient, expectedPayerCoins: 11);
     }
 
     private static async Task AssertWalletCancellation(JournalRuntime host, WalletCrashEvidence expected, ITestPlayer payer,
-        ITestPlayer recipient, int expectedPayerCoins)
+        ITestPlayer recipient, int expectedPayerCoins, int expectedRecipientCoins = 2, string reason = "The saved payer debit was refunded.")
     {
         var view = host.Read();
         var cancelled = view.Transaction(expected.TransactionId)!;
@@ -336,39 +591,85 @@ public sealed class PackagedJournalForcedStopReader : AtlasScenarioBase
         Assert.Equal(0, cancelled.Currencies["gears"].Delivered);
         Assert.Equal(0, cancelled.Currencies["gears"].AvailableHeld);
         Assert.Equal("server", view.Request(expected.TransactionId)!.Actor);
+        Assert.Contains(reason, cancelled.CancellationReason);
         await JournalEconomyCommandScenarios.Say(payer, "/currency confirm " + expected.TransactionId, "Payment cancelled");
         Assert.Equal(view.Sequence, host.Read().Sequence);
         Assert.Equal(expectedPayerCoins, Carried(payer));
-        Assert.Equal(2, Carried(recipient));
+        Assert.Equal(expectedRecipientCoins, Carried(recipient));
     }
 
     [AtlasScenario(TimeoutMs = 120000)]
-    public async Task RecipientOnlyWalletSaveRequiresReviewAndPreservesInventories()
+    public async Task S01_RecipientOnlyWalletSaveRollsBackTheSavedCredit()
     {
         var api = World.Api;
-        string data = Path.GetDirectoryName(api.GetOrCreateDataPath("ModConfig"))!;
-        var expected = JsonSerializer.Deserialize<WalletCrashEvidence>(File.ReadAllText(Path.Combine(data, WalletCrashEvidence.Filename)))!;
-        var save = api.WorldManager.SaveGame;
-        Assert.Equal(expected.World, save.SavegameIdentifier);
-        byte[] root = save.GetData(JournalPersistence.RootKey);
-        Assert.Equal(expected.SavedSequence, JournalPersistence.DecodeManifest(expected.World, root).LastSequence);
-        var mod = api.ModLoader.GetModSystem<FactionFrameworkModSystem>();
-        Assert.Null(mod.StartupJournal);
-        Assert.Null(mod.Economy);
-        Assert.Contains($"Carried payment {expected.TransactionId} has a saved recipient credit. Administrator review required.", mod.JournalStartupError);
+        var expected = ReadWalletEvidence(api);
+        AssertPriorWalletRoot(api, expected);
+        var host = Host(api);
 
         var recipient = await World.JoinPlayer(WalletRecipientName);
-        var payer = await World.JoinPlayer(WalletPayerName);
+        Assert.Equal(2, recipient.Player.InventoryManager.ActiveHotbarSlot.StackSize);
         await World.SaveNow();
-        Assert.Equal(10, Carried(payer));
-        Assert.Equal(5, Carried(recipient));
-        Assert.Equal(root, save.GetData(JournalPersistence.RootKey));
-        string sidecars = api.GetOrCreateDataPath("FactionFrameworkJournalInventory/" + JournalPersistence.Hash(expected.World));
+        await World.Until(() => host.Read().Transaction(expected.TransactionId)?.Cancelled == true, timeoutTicks: 3000);
+        var payer = await World.JoinPlayer(WalletPayerName);
+        await AssertWalletCancellation(host, expected, payer, recipient, expectedPayerCoins: 10,
+            reason: "The saved recipient credit was rolled back.");
+        AssertWalletReceipts(api, expected);
+        await SaveWalletRestartWithAnExtraGear(expected, payer, recipient, recipient);
+        Console.WriteLine($"Wallet {expected.TransactionId}: recipient restored to 2 while payer was offline, payer retained 10, original transaction cancelled.");
+    }
+
+    [AtlasScenario(RestartWorld = true, TimeoutMs = 120000)]
+    public async Task S02_RecipientOnlyWalletSavePreservesASecondRestartAndAReplay()
+    {
+        var host = Host(World.Api);
+        var expected = ReadWalletEvidence(World.Api);
+        var recipient = await World.JoinPlayer(WalletRecipientName);
+        var payer = await World.JoinPlayer(WalletPayerName);
+        await AssertWalletCancellation(host, expected, payer, recipient, expectedPayerCoins: 10, expectedRecipientCoins: 3,
+            reason: "The saved recipient credit was rolled back.");
+    }
+
+    internal static WalletCrashEvidence ReadWalletEvidence(ICoreServerAPI api)
+    {
+        string data = Path.GetDirectoryName(api.GetOrCreateDataPath("ModConfig"))!;
+        return JsonSerializer.Deserialize<WalletCrashEvidence>(File.ReadAllText(Path.Combine(data, WalletCrashEvidence.Filename)))!;
+    }
+
+    private static void AssertPriorWalletRoot(ICoreServerAPI api, WalletCrashEvidence expected)
+    {
+        var save = api.WorldManager.SaveGame;
+        Assert.Equal(expected.World, save.SavegameIdentifier);
+        Assert.Equal(expected.SavedSequence, JournalPersistence.DecodeManifest(expected.World, save.GetData(JournalPersistence.RootKey)).LastSequence);
+    }
+
+    private static string WalletSidecars(ICoreServerAPI api, WalletCrashEvidence expected)
+        => api.GetOrCreateDataPath("FactionFrameworkJournalInventory/" + JournalPersistence.Hash(expected.World));
+
+    internal static void AssertWalletReceipts(ICoreServerAPI api, WalletCrashEvidence expected)
+    {
+        string sidecars = WalletSidecars(api, expected);
         foreach (var (id, hash) in expected.SidecarHashes)
             Assert.Equal(hash, JournalPersistence.HashBytes(File.ReadAllBytes(Path.Combine(sidecars, id + ".json"))));
-        Assert.Equal(expected.IntentHash,
-            JournalPersistence.HashBytes(File.ReadAllBytes(Path.Combine(sidecars, "wallets", expected.TransactionId + ".json"))));
-        Console.WriteLine($"Wallet {expected.TransactionId}: journal startup required review. Payer retained 10 gears and recipient retained 5. Saved journal root, intent and both receipts were preserved.");
+    }
+
+    private async Task SaveWalletRestartWithAnExtraGear(WalletCrashEvidence expected, ITestPlayer payer, ITestPlayer recipient, ITestPlayer owner)
+    {
+        var slot = owner.Player.InventoryManager.ActiveHotbarSlot;
+        slot.Itemstack!.StackSize++;
+        slot.MarkDirty();
+        await World.SaveNow();
+        payer.Player.Disconnect();
+        recipient.Player.Disconnect();
+        await World.Until(() => !payer.IsConnected && !recipient.IsConnected);
+        CopyWalletIntentToRestartSeed(expected);
+    }
+
+    private void CopyWalletIntentToRestartSeed(WalletCrashEvidence expected)
+    {
+        string data = Path.GetDirectoryName(World.Api.GetOrCreateDataPath("ModConfig"))!;
+        string wallet = Path.Combine(WalletSidecars(World.Api, expected), "wallets", expected.TransactionId + ".json");
+        string seed = Path.Combine(Path.GetDirectoryName(typeof(PackagedJournalForcedStopReader).Assembly.Location)!, "PackagedForcedStopSeed", "data");
+        File.Copy(wallet, Path.Combine(seed, Path.GetRelativePath(data, wallet)), overwrite: true);
     }
 
     [AtlasScenario(TimeoutMs = 120000)]

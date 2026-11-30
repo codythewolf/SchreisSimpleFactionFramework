@@ -48,15 +48,21 @@ Run each complete `NativeJournalRestartScenarios`, `ProductionContractRestartSce
 
 ### Packaged journal rehearsal
 
-Use a fresh development world for the first opt-in startup and set `SSFF_ECONOMY_BACKEND=journal` in the server process. The rehearsal unsets it before reopening the same native save to verify automatic journal selection. Legacy worlds continue to select legacy, as do fresh worlds with no override. Explicit overrides that conflict with saved evidence are rejected. Existing development data stays with the backend that created it.
+The rehearsal boots a fresh world and reopens the same native save with `SSFF_ECONOMY_BACKEND` unset. It verifies automatic journal selection on both boots. Existing development data opens under its saved backend, and explicit overrides that conflict with saved evidence are rejected.
 
 ```powershell
-$env:SSFF_ECONOMY_BACKEND = 'journal'
+$env:SSFF_ECONOMY_BACKEND = $null
 $env:VSTEST_TESTHOST_SHUTDOWN_TIMEOUT = '30000'
 dotnet test Prototypes/EconomyJournal/EconomyJournal.Prototype.Tests.csproj -c Release --no-restore -p:PackagedJournalCheck=true --filter 'Category=PackagedJournalStartup'
 ```
 
 Run the complete scenario class together so its restart stage reopens the same save. The rehearsal uses 24 concurrent Atlas players, one currency, 24 Coffers, 72 ledger commands, a parcel sale, and one membership tax bill. Set `SSFF_PACKAGED_JOURNAL_REPORT` to an absolute file path to capture payment round-trip timings. This workload measures packaged startup, command wiring and restart behavior. The matched benchmark further below uses its own retained history, layout and billing load.
+
+### Backup and restore rehearsal
+
+Run `./Prototypes/EconomyJournal/Test-BackupRestore.ps1` from the mod project with PowerShell 7.2 or later. The runner seeds an archive and a held payout, cleanly stops a standalone server on local loopback, and invokes the production backup script with the exited server PID. It rebases and boots a copy of the snapshot in a separate data directory. Atlas then checks the copied state, unfreezes the held payout, and checks the delivery count after a restart.
+
+The run keeps the snapshot, standalone logs, and `backup-seed.trx` and `backup-restore.trx` under its isolated `bin/backup-restore-*` output. [Operator procedure](../../Documentation/CONFIGURATION.md#verify-a-restore-in-a-separate-server-directory)
 
 ### Forced-stop inventory recovery
 
@@ -65,6 +71,12 @@ Run `./Prototypes/EconomyJournal/Test-ForcedStopRecovery.ps1` from the mod proje
 Pass `-WalletPayment` to test `/currency pay` with only the payer's newer player row saved. The writer verifies that the paired intent is already on disk before either inventory write. It verifies the recipient's old row byte for byte and stops before the SQLite world-metadata write.
 
 The reader starts from a saved 3-gear debit, with 7 gears in the payer inventory and 2 in the recipient inventory. It checks that recovery restores the payer to 10 gears before the recipient joins, leaves the recipient at 2, and cancels the original transaction without changing either of its original receipt files. A second restart checks that a later inventory change survives and that repeating confirmation has no financial effect.
+
+Pass `-WalletRecipientOnly` to save the recipient's credit while keeping the payer's previous row and journal root. The reader checks that the recipient returns from 5 gears to 2 while the payer is offline and that the payer still has 10. It checks cancellation under the original payment ID and verifies that a later inventory change survives a second restart and a confirmation replay. A separate test moves one credited coin to another slot before recovery and verifies that both stacks are preserved and the payment stays unresolved for administrator review.
+
+Add `-StopDuringRecovery` to either split-save run to force a second stop. The intermediate host verifies that SQLite has the rollback receipt and the other player's unchanged row, then stops before the journal write. A third host checks that the saved journal still predates the cancellation and that recovery cancels the original payment while both players are offline. It then verifies the two inventories, confirmation replay, and publication of the cancellation.
+
+Pass `-WalletBothSaved` to let the engine save both players normally and stop before the journal write. The writer verifies both applied receipts in SQLite. Recovery records the original payment while both players are offline. Add `-StopDuringRecovery` to force another stop after recovery has built the journal entry and before SQLite writes it. The final test verifies one completed payment, the saved inventories, and confirmation replay after a clean restart. The runner also withholds one receipt in a separate restart to verify administrator review.
 
 ### Packaged full-history benchmark
 

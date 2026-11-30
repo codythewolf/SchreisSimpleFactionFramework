@@ -76,7 +76,7 @@ internal sealed class JournalInventoryAdapter(JournalCoordinator bank, JournalLe
             && transaction.Terms.ContextJson != null
             && JournalInventoryPayments.Order(read, id).Kind == JournalInventoryOrderKind.Wallet
                 ? Result(id, transaction.CancellationReason)
-                : provider.HasWalletRecovery(id, uid) ? new(id, JournalInventoryPaymentStatus.Review, "Waiting for the verified cancellation of the interrupted payment.") : null;
+                : provider.HasWalletRecovery(id, uid) ? new(id, JournalInventoryPaymentStatus.Review, "Waiting for recovery of the interrupted payment.") : null;
     }
 
     internal void ValidateDeposit(Caller caller, string id, string currency, long? quantity)
@@ -260,11 +260,21 @@ internal sealed class JournalInventoryAdapter(JournalCoordinator bank, JournalLe
     }
     internal void Pulse(DateTimeOffset utc)
     {
+        provider.SettleWalletCompletions((id, order) => Run(Server, () =>
+        {
+            capacity(1);
+            var state = bank.Read();
+            var movement = JournalInventoryPayments.WalletCompletionMovement(state, order, provider.WalletCompletionProofs(id));
+            bank.Submit(JournalInventoryPayments.WalletCompletionRequest(id, order), 0,
+                [new TransactionOpened(rules.Terms(state, id, order)), new FundingCommitted(movement, false, null)], utc);
+            Track(id);
+            return true;
+        }));
         provider.SettleWalletRecoveries((id, order) => Run(Server, () =>
         {
             capacity(1);
             bank.Submit(JournalInventoryPayments.WalletRollbackRequest(id, order), 0,
-                [new TransactionOpened(rules.Terms(bank.Read(), id, order)), new TransactionCancelled(JournalInventoryPayments.WalletRollbackReason)], utc);
+                [new TransactionOpened(rules.Terms(bank.Read(), id, order)), new TransactionCancelled(provider.WalletCancellationReason(id))], utc);
             Track(id);
             return true;
         }));

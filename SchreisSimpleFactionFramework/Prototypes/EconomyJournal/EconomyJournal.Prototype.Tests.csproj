@@ -21,6 +21,7 @@
     <Compile Remove="PackagedEconomyBenchmarkScenarios.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
     <Compile Remove="PackagedSaveTimingProbe.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
     <Compile Remove="PackagedBackupProbe.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
+    <Compile Remove="PackagedBackupRestoreScenarios.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
     <Compile Remove="PackagedJournalForcedStopScenarios.cs" Condition="'$(PackagedJournalCheck)' != 'true' Or '$(ForcedStopCheck)' != 'true'" />
   </ItemGroup>
   <ItemGroup>
@@ -41,7 +42,7 @@
       <PackagedModFile Include="$(TargetDir)SchreisSimpleFactionFramework.dll;$(MSBuildProjectDirectory)/../../modinfo.json" />
       <PackagedModFile Include="$(TargetDir)SchreisSimpleFactionFramework.pdb" Condition="Exists('$(TargetDir)SchreisSimpleFactionFramework.pdb')" />
     </ItemGroup>
-    <MakeDir Directories="$(TargetDir)PackagedJournalSeeds;$(TargetDir)PackagedBenchmarkSeeds/serverdata;$(TargetDir)PackagedBenchmarkSeeds/restartdata" />
+    <MakeDir Directories="$(TargetDir)PackagedJournalSeeds;$(TargetDir)PackagedBenchmarkSeeds/serverdata;$(TargetDir)PackagedBenchmarkSeeds/restartdata;$(TargetDir)PackagedBackupRestoreSeed/data" />
     <Copy SourceFiles="@(PackagedModFile)" DestinationFolder="$(PackagedModDir)" />
     <Copy SourceFiles="@(PackagedModAsset)" DestinationFiles="@(PackagedModAsset->'$(PackagedModDir)/assets/%(RecursiveDir)%(Filename)%(Extension)')" />
     <WriteLinesToFile File="$(TargetDir)atlas-mods.generated.txt" Lines="$(PackagedModDir)" Overwrite="true" />

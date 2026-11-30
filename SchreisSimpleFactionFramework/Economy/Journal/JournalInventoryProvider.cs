@@ -190,7 +190,9 @@ internal sealed partial class JournalInventoryProvider : IDisposable
     private JournalInventoryDecision Decision(JournalInventoryRecord record)
     {
         var op = record.Operation; var transaction = read().Transaction(op.Request.TransactionId);
-        if (transaction == null || read().Request(op.Request.Id) == null) return JournalInventoryDecision.Unresolved;
+        if (transaction == null) return JournalInventoryDecision.Unresolved;
+        if (read().Request(op.Request.Id) == null)
+            return HasRecordedWalletCompletion(record, transaction) ? JournalInventoryDecision.Completed : JournalInventoryDecision.Unresolved;
         Accepted(record, false);
         var proof = transaction.Evidence.SingleOrDefault(e => e.Id == op.Request.Id);
         if (transaction.InventoryPlans?.GetValueOrDefault(op.Request.Id)?.Cancelled == true)
@@ -325,7 +327,15 @@ internal sealed partial class JournalInventoryProvider : IDisposable
         });
     internal void VerifyEvidence(OperationEvidence evidence)
     {
-        Ready(); Require(!busy, "Inventory evidence cannot be consumed during a native mutation."); var record = Record(evidence.Id); Accepted(record, false); ValidateCurrency(record);
+        Ready(); Require(!busy, "Inventory evidence cannot be consumed during a native mutation.");
+        var record = Record(evidence.Id);
+        if (evidence.RequestId == evidence.TransactionId && evidence == WalletCompletionProof(record)
+            && read().Transaction(evidence.TransactionId) is { } recovered && HasRecordedWalletCompletion(record, recovered))
+        {
+            ValidateCurrency(record);
+            return;
+        }
+        Accepted(record, false); ValidateCurrency(record);
         Require(evidence == Proof(record), "Inventory proof differs from the provider's verified outcome.");
         if (evidence.Outcome is OperationOutcome.Completed or OperationOutcome.NotCompleted)
         {
@@ -344,10 +354,12 @@ internal sealed partial class JournalInventoryProvider : IDisposable
     {
         Ready();
         if (savedRoot != null) Require(savedRoot() != null, "The first journal world save is pending. Retry after it finishes.");
-        Require(!walletRefunds.TryGetValue(player.PlayerUID, out var refunds) || !refunds.Any(walletCancellations.Contains),
-            "An interrupted carried payment is waiting for its saved refund.");
+        Require(!walletRollbacks.ContainsKey(player.PlayerUID) && !walletCompletions.Any(id =>
+                wallets[id].Order is { } order && (order.Player == player.PlayerUID || order.Target == player.PlayerUID)),
+            "An interrupted carried payment is waiting for recovery.");
         foreach (var old in records.Values.Where(r => r.Operation.Input.Player == player.PlayerUID))
-            Require(IsWalletRecoveryReceipt(old) || (old.UnpublishedRollback ? Receipt(player, old) == Marker(old, false)
+            Require(IsWalletRecoveryReceipt(old) && wallets[old.Operation.Request.TransactionId].Status != JournalWalletRecoveryStatus.CompleteFromReceipts
+                || (old.UnpublishedRollback ? Receipt(player, old) == Marker(old, false)
                 : old.Stage == JournalInventoryStage.Restored || old.Stage == JournalInventoryStage.Applied && Decision(old) == JournalInventoryDecision.Completed
                     && Receipt(player, old) == Marker(old, true)), "An earlier inventory operation must be reconciled first.");
     }
