@@ -155,14 +155,36 @@ public sealed partial class InfluenceScenarios
         TickPastTaxBoundary(calendar, cycle.DueDay);
 
         Good(economy.Freeze(Admin, ledger, true, "Test held dues"));
-        var commands = new ParcelTaxPaymentCommands(World.Api, parcels, factions, economy, Mod.Currencies!);
+        var utc = DateTimeOffset.UtcNow;
+        var commands = new ParcelTaxPaymentCommands(World.Api, parcels, factions, economy, Mod.Currencies!, () => utc);
         Assert.False(commands.Pay(As(other), [cycle.Id], membership: true).Succeeded);
+        string billAlias = BillReference.Alias(cycle.Id);
+        string unpaidAlias = BillReference.Alias(unpaid.Id);
+        static string Code(FactionOperationResult preview, string billAlias)
+        {
+            Good(preview);
+            string prefix = $"/faction membertaxpay confirm {billAlias} ";
+            return Assert.Single(preview.Message.Split('\n'), line => line.Contains(prefix, StringComparison.Ordinal)).Split(' ')[^1];
+        }
+
         Hold(payer, "game:gear-rusty", 4);
-        string payment = Confirmation(commands.Pay(As(payer), [cycle.Id], membership: true), "/faction membertaxpay confirm ");
-        Good(commands.Pay(As(payer), ["confirm", payment], membership: true));
+        var expired = commands.Pay(As(payer), [cycle.Id], membership: true);
+        string expiredCode = Code(expired, billAlias);
+        string expiredToken = Confirmation(expired, "/faction membertaxpay confirm ");
+        utc += TimeSpan.FromSeconds(60);
+        Assert.Contains("expired", commands.Pay(As(payer), ["confirm", billAlias, expiredCode], membership: true).Message);
+        var current = commands.Pay(As(payer), [billAlias], membership: true);
+        string currentCode = Code(current, billAlias);
+        Assert.NotEqual(expiredCode, currentCode);
+        Assert.False(commands.Pay(As(payer), ["confirm", expiredToken], membership: true).Succeeded);
+        Assert.False(commands.Pay(As(payer), ["confirm", unpaidAlias, currentCode], membership: true).Succeeded);
+        Assert.Equal(4, payer.Player.InventoryManager.ActiveHotbarSlot.StackSize);
+        Good(commands.Pay(As(payer), ["confirm", billAlias, currentCode], membership: true));
         Assert.True(Assert.Single(economy.InspectRegister(Admin).TaxPayments).Held);
         Assert.False(economy.PreviewDissolution(As(leader), ledger).Succeeded);
         Good(economy.Freeze(Admin, ledger, false, "Restore creditor"));
+        Hold(other, "game:gear-rusty", 4);
+        string waivedCode = Code(commands.Pay(As(other), [unpaidAlias], membership: true), unpaidAlias);
 
         int start = leader.Client.ChatLines().Count();
         await leader.Say($"/ledger dissolve {ledger}");
@@ -172,6 +194,8 @@ public sealed partial class InfluenceScenarios
         await World.Until(() => Find(name) == null, timeoutTicks: 2400);
         var retained = factions.MembershipTaxSnapshot();
         Assert.Equal("Faction dissolved", retained.Cycles.Single(c => c.Id == unpaid.Id).Clearance?.Reason);
+        Assert.False(commands.Pay(As(other), ["confirm", unpaidAlias, waivedCode], membership: true).Succeeded);
+        Assert.Equal(4, other.Player.InventoryManager.ActiveHotbarSlot.StackSize);
         Assert.Null(retained.Cycles.Single(c => c.Id == cycle.Id).Clearance);
         Assert.DoesNotContain(retained.Cycles, c => MembershipTaxData.Open(c));
         Assert.Empty(retained.Active);

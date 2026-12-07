@@ -55,7 +55,7 @@ public sealed class RegistryReadEncodingTests
     {
         foreach (string text in new[] { "", "plain text", "£ Élan 雪 🪙", "quote \" slash \\ newline\n tab\t", "<tag>&'", "\uD800" })
         {
-            var world = new FactionWorldData { SchemaVersion = 9 };
+            var world = new FactionWorldData { SchemaVersion = 1 };
             world.Factions.Add(new() { Id = "faction", Name = text });
             world.Economy.Transactions.Add(new() { Actor = text, Reason = text });
             world.Territory.Events.Add(new() { Actor = text, GameDays = 40.502 });

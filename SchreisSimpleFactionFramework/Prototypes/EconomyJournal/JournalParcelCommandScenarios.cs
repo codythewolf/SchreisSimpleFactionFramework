@@ -80,6 +80,88 @@ public sealed class JournalParcelCommandScenarios : AtlasScenarioBase
     }
 
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
+    public async Task NamedBuyConfirmsOneQuoteAcrossListingsAndOffersWithoutChangingPaymentTerms()
+    {
+        var buyer = await Join("NamedBuyBuyer");
+        var seller = await Join("NamedBuySeller");
+        var parcels = ParcelPaymentFixture.Parcels(World.Api);
+        using var host = ParcelPaymentFixture.Host(World.Api, parcels);
+        host.RegisterParcelCommands(_ => null);
+        var listing = ParcelPaymentFixture.List(parcels, seller);
+        string lot = RuntimeFixture.Id();
+        ParcelPaymentFixture.Good(parcels.Register(lot, "Vacant Lot", 0, [ParcelSubplot.Between(110, 100, 111, 101)], "server"));
+        ParcelPaymentFixture.Good(parcels.EditPurchaseOffer(lot, offer =>
+        {
+            offer.Enabled = offer.PriceConfigured = true;
+            offer.Cost = new() { CurrencyId = "coins", BaseUnits = 9 };
+            offer.Requirements = [new() { ItemCode = "game:stick", Quantity = 1, Consume = true }];
+        }));
+        string ledger = RuntimeFixture.Register(host, ParcelPaymentFixture.Personal(buyer));
+        RuntimeFixture.Issue(host, ledger, "2", 2);
+        InventoryPaymentFixture.Hold(World.Api, buyer.Player, 1);
+        var stick = InventoryPaymentFixture.Slots(buyer.Player).First(s => s.Empty);
+        stick.Itemstack = new(World.Api.World.GetItem(new AssetLocation("game:stick")), 1);
+        stick.MarkDirty();
+
+        string Full(string text) => Assert.Single(text.Split('\n'), line => line.StartsWith("/parcel buy confirm ", StringComparison.Ordinal));
+        string Code(string text) => ParcelBuyConfirmation.Code(Full(text).Split(' ')[^1]);
+        string Named(string name, string text) => $"/parcel buy confirm \"{name}\" {Code(text)}";
+
+        var caller = RuntimeFixture.As(buyer);
+        var utc = DateTimeOffset.UtcNow;
+        var expired = host.Parcels!.Preview(caller, listing.Id, ParcelPaymentFixture.Personal(buyer), null, utc);
+        Assert.Throws<InvalidOperationException>(() => host.Parcels.ConfirmBuy(caller, listing.Name,
+            ParcelBuyConfirmation.Code(expired.Id), utc.AddSeconds(60)));
+        Assert.Null(host.Read().Transaction(expired.Id));
+        var before = host.Read().Sequence;
+
+        string sale = await Say(buyer, "/parcel buy \"Journal sale\"", "Deduct value");
+        string offer = await Say(buyer, "/parcel buy \"Vacant Lot\" ledger me", "Ledger owner: NamedBuyBuyer (personal)");
+        Assert.Contains(Named("Vacant Lot", offer), offer);
+        Assert.Contains("Carried item requirements: 1 x game:stick (consumed)", offer);
+        await Say(buyer, Full(sale), "preview is missing");
+        await Say(buyer, Named("Journal sale", sale), "must match");
+        await Say(seller, Named("Vacant Lot", offer), "preview missing");
+        await Say(buyer, Named("Journal sale", offer), "must match");
+        sale = await Say(buyer, "/parcel buy \"Journal sale\" inventory", "Deduct value");
+        await Say(buyer, Full(offer), "preview is missing");
+        Assert.Equal(before, host.Read().Sequence);
+        Assert.Equal(16, host.Read().Balance(ledger, "coins"));
+
+        var hotbar = buyer.Player.InventoryManager.ActiveHotbarSlot;
+        hotbar.Itemstack = new(World.Api.World.GetItem(new AssetLocation("game:gear-rusty")), 13);
+        hotbar.MarkDirty();
+        await Say(buyer, Named("Journal sale", sale), "deduction or change differs");
+        Assert.Equal(before, host.Read().Sequence);
+        Assert.Equal(13, InventoryPaymentFixture.Value(buyer.Player));
+        Assert.Equal(seller.Player.PlayerUID, parcels.Find(listing.Id).OwnerId);
+
+        offer = await Say(buyer, "/parcel buy \"Vacant Lot\" ledger me", "Purchase preview");
+        ParcelPaymentFixture.Good(parcels.EditPurchaseOffer(lot, current => current.Cost!.BaseUnits = 10));
+        await Say(buyer, Named("Vacant Lot", offer), "changed after preview");
+        Assert.Equal(before, host.Read().Sequence);
+        Assert.Equal(16, host.Read().Balance(ledger, "coins"));
+        Assert.False(stick.Empty);
+        offer = await Say(buyer, "/parcel buy \"Vacant Lot\" ledger me", "Purchase preview");
+        await Say(buyer, Named("Vacant Lot", offer), "transaction completed");
+        Assert.Equal(buyer.Player.PlayerUID, parcels.Find(lot).OwnerId);
+        Assert.Equal(6, host.Read().Balance(ledger, "coins"));
+        Assert.True(stick.Empty);
+        Assert.Equal(13, InventoryPaymentFixture.Value(buyer.Player));
+        long committed = host.Read().Sequence;
+        await Say(buyer, Full(offer), "transaction completed");
+        Assert.Equal(committed, host.Read().Sequence);
+
+        sale = await Say(buyer, "/parcel buy \"Journal sale\" inventory", "Deduct value");
+        await Say(buyer, Named("Journal sale", sale), "transaction completed");
+        Assert.Equal(buyer.Player.PlayerUID, parcels.Find(listing.Id).OwnerId);
+        string proceeds = host.Read().Ledger(ParcelPaymentFixture.Personal(seller))!.Id;
+        Assert.Equal(13, host.Read().Balance(proceeds, "coins"));
+        Assert.Equal(6, host.Read().Balance(ledger, "coins"));
+        Assert.Equal(0, InventoryPaymentFixture.Value(buyer.Player));
+    }
+
+    [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
     public async Task WildernessAndExpansionChatUseSeparatePoliciesAndFenceStaleAndWrongRouteTokens()
     {
         var buyer = await Join("JLandBuyer");

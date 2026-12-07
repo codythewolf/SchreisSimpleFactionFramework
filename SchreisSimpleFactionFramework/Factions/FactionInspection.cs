@@ -54,11 +54,7 @@ namespace FactionFramework
             return FactionOperationResult.Success("Inspection arguments accepted.");
         }
 
-        private string InspectionPlayerName(string uid)
-        {
-            string? name = api.PlayerData.GetPlayerDataByUid(uid)?.LastKnownPlayername;
-            return string.IsNullOrWhiteSpace(name) ? $"Unknown player (UID: {uid})" : name;
-        }
+        private string InspectionPlayerName(string uid) => PlayerDisplayName.Resolve(api, uid);
 
         public FactionOperationResult ListMembers(IPlayer player, string? requestedName = null)
             => ListMembers(player, requestedName, 1);
@@ -74,9 +70,10 @@ namespace FactionFramework
             var effective = model.Effective(faction.Id);
             var beneficiaries = model.Beneficiaries(faction.Id);
             var lines = new List<string>();
-            foreach (var member in effective.Values.OrderBy(m => m.PlayerUid == faction.LeaderUid ? 0 : 1)
-                .ThenBy(m => InspectionPlayerName(m.PlayerUid), StringComparer.OrdinalIgnoreCase)
-                .ThenBy(m => m.PlayerUid, StringComparer.Ordinal))
+            foreach (var (member, name) in effective.Values.Select(m => (Member: m, Name: InspectionPlayerName(m.PlayerUid)))
+                .OrderBy(m => m.Member.PlayerUid == faction.LeaderUid ? 0 : 1)
+                .ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(m => m.Member.PlayerUid, StringComparer.Ordinal))
             {
                 var sources = member.SourceFactionIds.Where(id => id != faction.Id)
                     .Select(id => records[id].Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
@@ -86,7 +83,7 @@ namespace FactionFramework
                 string role = member.IsDirect ? FactionRanks.Rank(faction, member.PlayerUid).Name
                     : FactionRanks.Required(faction, FactionRankKind.Member).Name;
                 bool eligible = beneficiaries.ContainsKey(member.PlayerUid);
-                lines.Add($"{InspectionPlayerName(member.PlayerUid)} — {role}; {origin}; chat: {(eligible ? "yes" : "no")}");
+                lines.Add($"{name} — {role}; {origin}; chat: {(eligible ? "yes" : "no")}");
             }
             return InspectionPage($"Effective members of '{faction.Name}' ({faction.MemberUids.Count} direct; {effective.Count} effective)",
                 lines, page, "members", faction.Name);

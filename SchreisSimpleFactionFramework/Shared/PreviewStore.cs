@@ -13,6 +13,15 @@ internal static class PreviewConfirmation
 
     internal static bool Matches(string expected, string supplied, DateTimeOffset expires, DateTimeOffset now)
         => string.Equals(expected, supplied, StringComparison.Ordinal) && !IsExpired(expires, now);
+
+    internal static string Code(string token) => RecordAlias.Format(RecordAlias.Confirmation, token);
+
+    internal static bool MatchesCode(string token, string code)
+        => string.Equals(Code(token), code, StringComparison.OrdinalIgnoreCase);
+
+    internal static string Prompt(string command, string token, string? namedArguments = null, string lifetime = "60 seconds")
+        => $"\nConfirm within {lifetime} by typing: {command}{(namedArguments == null ? "" : namedArguments + " ")}{Code(token)}"
+            + $"\nFull-token confirmation:\n{command}{token}";
 }
 
 // Each operation owns a store and decides when a matched preview is consumed.
@@ -25,6 +34,7 @@ internal sealed class PreviewStore<T>(Func<T, DateTimeOffset> expires, Func<T, s
     internal T this[string key] { get => entries[key]; set => entries[key] = value; }
 
     internal bool TryGetValue(string key, [NotNullWhen(true)] out T? preview) => entries.TryGetValue(key, out preview);
+    internal T? Find(Func<T, bool> match) => entries.Values.FirstOrDefault(match);
 
     internal bool TryMatch(string key, string confirmation, string actor, DateTimeOffset now,
         [NotNullWhen(true)] out T? preview)
@@ -50,4 +60,24 @@ internal sealed class PreviewStore<T>(Func<T, DateTimeOffset> expires, Func<T, s
 
     internal bool Remove(string key) => entries.Remove(key);
     internal void Clear() => entries.Clear();
+
+    internal string? ResolveCode(string code, DateTimeOffset now, Func<T, bool> allowed)
+    {
+        if (!RecordAlias.IsAlias(RecordAlias.Confirmation, code)) return null;
+        string id = RecordAlias.Resolve(RecordAlias.Confirmation, code, entries
+            .Where(pair => !PreviewConfirmation.IsExpired(expires(pair.Value), now) && allowed(pair.Value))
+            .Select(pair => token?.Invoke(pair.Value) ?? pair.Key));
+        return id == code ? null : id;
+    }
+
+    internal bool TryMatchShort(string key, string confirmation, string actor, DateTimeOffset now,
+        [NotNullWhen(true)] out T? preview)
+    {
+        if (entries.TryGetValue(key, out var entry))
+        {
+            string id = token?.Invoke(entry) ?? key;
+            if (PreviewConfirmation.MatchesCode(id, confirmation)) confirmation = id;
+        }
+        return TryMatch(key, confirmation, actor, now, out preview);
+    }
 }

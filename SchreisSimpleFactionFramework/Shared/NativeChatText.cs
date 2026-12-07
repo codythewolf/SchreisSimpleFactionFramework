@@ -1,11 +1,17 @@
-using System.Security;
+using System.Text.RegularExpressions;
 
 namespace FactionFramework;
 
 public static class NativeChatText
 {
-    // Plain VTML text needs markup escaping, but the client displays XML quote entities literally.
-    // Quotes are safe here because this helper never places text inside a tag or attribute.
-    public static string Escape(string text) => (SecurityElement.Escape(text) ?? "")
-        .Replace("&apos;", "'").Replace("&quot;", "\"");
+    private static readonly Regex VtmlText = new("[<>]|&(?:lt|gt|nbsp);", RegexOptions.CultureInvariant);
+
+    public static string Escape(string text) => VtmlText.Replace(text ?? "", match => match.Value switch
+    {
+        "<" => "&lt;",
+        ">" => "&gt;",
+        // Vintage Story decodes these three entities inside a text token. A zero-width font tag
+        // keeps an entity typed literally in two tokens. Plain ampersands and quotes need no escaping.
+        _ => "&<font></font>" + match.Value[1..]
+    });
 }

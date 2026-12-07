@@ -2,6 +2,20 @@
 
 The shared initializer creates missing configuration after save-game data becomes available, before the owning services load their configuration. The target runtime is Vintage Story 1.22.7.
 
+## Release and schema versions
+
+The first public beta is **v0.1.0**. The mod manifest stores the numeric version as `0.1.0`. Releases use `a.b.c`.
+
+| Component | Meaning |
+| --- | --- |
+| `a` | Major revision for significant changes to the mod's core function. A major revision may land in a single update or consolidate changes made across several minor releases. Major version `0` denotes the beta stage. |
+| `b` | Minor revision for feature additions or changes that preserve the mod's overall core function. |
+| `c` | Patch or hotfix for existing features. |
+
+Save and configuration schema numbers are independent of the release number. Versioned mod data starts at schema `1`. The faction and parcel registers, economy journal manifest, faction-type configuration and currency catalogue carry the public format marker `"Format": "ssff-release"`.
+
+Start v0.1.0 with a fresh world and its own Vintage Story data directory if that installation was used for closed development. The public mod rejects those development formats and preserves the original save and configuration files. Keep the corresponding development build and backups to reopen those worlds.
+
 ## Initialization and preservation
 
 | Condition | Behavior |
@@ -16,15 +30,17 @@ Stored register and economy journal root bytes count as evidence even when corru
 
 Each new file is written completely to a temporary sibling and moved into place without replacement. An operator file created concurrently wins. Unrelated files, existing definitions and saved world records are not rewritten. A failed faction-type reload now retains the active in-memory definitions without writing over the edited or missing file.
 
-For missing settings on an existing server, restore the matching configuration backup, then use the feature's reload/reconciliation command or restart. In particular, replacing a missing currency catalogue with the example could change the meaning of saved funds, so it is never automatic. Successful schema/identity migrations and explicit administrator configuration edits retain their own established behavior.
+For missing settings on an existing server, restore the matching configuration backup, then use the feature's reload/reconciliation command or restart. In particular, replacing a missing currency catalogue with the example could change the meaning of saved funds, so it is never automatic. Explicit administrator edits and currency identity changes follow their normal validation and save rules.
 
-Explicit faction-type, secession-policy, land-fee and currency-catalogue edits use the same shared file writer: serialize first, flush a temporary sibling, then replace the target file. Rejected serialization or replacement retains the existing file and active settings. Currency edits still coordinate that publication with their durable catalogue intent and holdings reconciliation. This is file-level publication, not a guarantee of atomicity across independent world, player and filesystem backups.
+Explicit faction-type, secession-policy, land-fee and currency-catalogue edits serialize first, flush a temporary sibling, then replace the target file. Ledger JSON audit exports and client map preferences use the same file-publication helper. Currency edits still coordinate publication with their durable catalogue intent and holdings reconciliation. Restore world, player and mod files together.
 
 ## Economy backend for development worlds
 
 Fresh worlds start with the economy journal. On startup, a valid journal root selects the journal and existing legacy records select the legacy economy. Journal evidence alongside a missing or damaged root requires restoration from a matching backup.
 
 Set `SSFF_ECONOMY_BACKEND=legacy` before the first launch to create a fresh world using the legacy economy. The optional `legacy` and `journal` settings must agree with saved ownership once a world has mod data. These settings select a backend only. [Rehearsal procedure](../Prototypes/EconomyJournal/README.md#packaged-journal-rehearsal)
+
+If startup fails after the journal has registered commands, the framework removes its commands and save listeners and restores the native command handlers it changed. The log reports `Journal startup refused` with the cause. Correct the reported failure and restart the world. Atlas verified that a fresh world rejected after command registration can still initialize the journal on its next boot.
 
 ### Unexpected server stops
 
@@ -47,7 +63,7 @@ pwsh -NoProfile -File ./Tools/Backup-StoppedServer.ps1 `
     -StoppedServerPid $serverProcessId
 ```
 
-The data directory is the server's `--dataPath`, with the active world save inside it. Pass `-LogPath` if the server writes `server-main.log` elsewhere. The script checks the latest server session for a clean final save, then copies the data directory to a new UTC-stamped snapshot. This includes the world, player and group data, `ModConfig`, journal inventory evidence, catalogue recovery files, and archive files. It skips the top-level `Cache`, `Backups` and `BackupSaves` directories. Use physical paths and include any separately managed mod files with your deployment.
+The data directory is the server's `--dataPath`, with the active world save inside it. Pass `-LogPath` if the server writes `server-main.log` elsewhere. The script checks the latest server session for a clean final save and recognized framework storage faults, including journal-save errors earlier in the same session. It then copies the data directory to a new UTC-stamped snapshot. This includes the world, player and group data, `ModConfig`, journal inventory evidence, catalogue recovery files, and archive files. It skips the top-level `Cache`, `Backups` and `BackupSaves` directories. Use physical paths and include any separately managed mod files with your deployment.
 
 A successful run prints the completed snapshot path. A failed run reports an error and may leave a `.partial` directory for inspection. Use a completed snapshot for restoration. [Storage and backup trials](ECONOMY_BILLING_SAVE_2026-11-24.md#repeated-storage-and-native-backup-trials-november-27-2026)
 
@@ -103,6 +119,18 @@ For optional Coinage support, add this selection inside the catalogue's `Capture
 ```
 
 Create a separate currency, hold each actual minted coin, and use `/currency capture <currencyTag>`. Review the captured entry, set its name/value and enable it through the existing commands. Coinage designs/attribute values are not fabricated in the default files, and this preset does not install a Coinage dependency. See [the currency guide](CURRENCY.md).
+
+## Developer diagnostics
+
+Source builds include the diagnostic commands and fault switches only when built with `EnableDeveloperDiagnostics=true`. Use a disposable test world with this build. A build exposes `/factiongroupdebug`, `/fgd`, and `/fgdebug` only when diagnostics are enabled.
+
+```powershell
+dotnet build SchreisSimpleFactionFramework.csproj -c Debug -p:EnableDeveloperDiagnostics=true
+```
+
+Use `bin/Debug/DeveloperDiagnostics/Mods` as the game’s mod path for that build. The normal Visual Studio launch profiles load the ordinary mod folder. The package runner builds with diagnostics disabled and checks the DLL before creating the archive. Direct publishing with the diagnostic option enabled is rejected.
+
+Genuine administrator membership recovery uses `/faction recovermembership <groupId>`. Use the account that started the removal.
 
 ## Implementation and tests
 

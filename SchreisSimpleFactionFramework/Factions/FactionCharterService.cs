@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Security;
 using System.Text.RegularExpressions;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
@@ -47,7 +46,7 @@ namespace FactionFramework
                         return match.Value;
                     }
 
-                    return SecurityElement.Escape(value) ?? "";
+                    return NativeChatText.Escape(value);
                 });
 
             if (unknownTag != null)

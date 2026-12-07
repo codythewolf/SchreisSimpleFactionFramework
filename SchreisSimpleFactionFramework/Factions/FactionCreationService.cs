@@ -8,6 +8,9 @@ using Vintagestory.API.Server;
 
 namespace FactionFramework
 {
+    internal sealed record CharterFoundingQuote(string Configuration, long Paid, long Change);
+    internal sealed record CharterFoundingConfirmation(ItemSlot Slot, CharterFoundingQuote Quote);
+
     public sealed class FactionCreationService
     {
         private readonly ICoreServerAPI api;
@@ -56,6 +59,48 @@ namespace FactionFramework
             string requestedName,
             System.Action<FactionOperationResult> onComplete,
             string? requestedParentName = null)
+            => Create(request, typeId, requestedName, onComplete, requestedParentName, null);
+
+        internal void CreateFromCharter(IServerPlayer player, string typeId, string name,
+            CharterFoundingConfirmation confirmation, Action<FactionOperationResult> onComplete)
+            => Create(new TextCommandCallingArgs { Caller = new Caller { Type = EnumCallerType.Player, Player = player } },
+                typeId, name, onComplete, null, confirmation);
+
+        internal BlankCharterType? CharterType(string typeId)
+            => types.IsLoaded && factions.IsLoaded && types.TryGetType(typeId, out var type) && type.Enabled
+                ? new() { Id = typeId, Name = type.DisplayName }
+                : null;
+
+        internal FactionOperationResult ReviewCharter(IPlayer player, string typeId, string name,
+            ItemSlot blankSlot, out CharterFoundingQuote? quote)
+        {
+            quote = null;
+            var result = PrepareCreation(player, typeId, name, out var record, out var inventory, blankCharterSlot: blankSlot);
+            if (!result.Succeeded) return result;
+            if (!types.TryGetType(typeId, out var type)) return FactionOperationResult.Error("This faction type is unavailable.");
+
+            quote = CaptureQuote(inventory);
+            var lines = new List<string> { $"Found {record.Name} as an independent {type.DisplayName}.", "", "1 Blank Charter becomes a signed charter." };
+            foreach (var requirement in type.Requirements)
+            {
+                var item = api.World.GetItem(new AssetLocation(requirement.ItemCode));
+                string nameOfItem = item == null ? requirement.ItemCode : new ItemStack(item).GetName();
+                lines.Add($"{requirement.Quantity} × {nameOfItem} ({(requirement.Consume ? "consumed" : "kept")})");
+            }
+            if (FoundingCost(typeId) is { } cost && inventory.Payment is { } payment)
+            {
+                string Format(long amount) => GameplayFees == null
+                    ? currency.FormatAmount(cost.CurrencyId, amount) : GameplayFees.FormatAmount(cost.CurrencyId, amount);
+                lines.Add($"Fee: {Format(cost.BaseUnits)}. Deduct: {Format(payment.Paid)}. Change: {Format(payment.Change)}.");
+            }
+            return FactionOperationResult.Success(string.Join("\n", lines));
+        }
+
+        private CharterFoundingQuote CaptureQuote(FactionCreationInventory inventory)
+            => new(CaptureConfiguration(), inventory.Payment?.Paid ?? 0, inventory.Payment?.Change ?? 0);
+
+        private void Create(TextCommandCallingArgs request, string typeId, string requestedName,
+            Action<FactionOperationResult> onComplete, string? requestedParentName, CharterFoundingConfirmation? confirmation)
         {
             if (request.Caller.Player is not IServerPlayer player)
             {
@@ -122,7 +167,7 @@ namespace FactionFramework
                     typeId,
                     requestedName,
                     out FactionRecord initialRecord,
-                    out _, requestedParentName: requestedParentName);
+                    out var initialInventory, requestedParentName: requestedParentName, blankCharterSlot: confirmation?.Slot);
 
                 if (!preparation.Succeeded)
                 {
@@ -131,6 +176,11 @@ namespace FactionFramework
                 }
 
                 string configuration = CaptureConfiguration();
+                if (!QuoteMatches(confirmation, initialInventory, configuration))
+                {
+                    Finish(FactionOperationResult.Error("Founding costs or payment changed. Review the charter again."));
+                    return;
+                }
 
                 string groupName =
                     "FF_" + initialRecord.Id.Substring(0, 16);
@@ -193,7 +243,7 @@ namespace FactionFramework
                                 requestedName,
                                 out FactionRecord record,
                                 out FactionCreationInventory inventory,
-                                initialRecord.Id, requestedParentName, initialRecord.ParentResidenceId);
+                                initialRecord.Id, requestedParentName, initialRecord.ParentResidenceId, confirmation?.Slot);
 
                             if (!refreshed.Succeeded)
                             {
@@ -201,6 +251,12 @@ namespace FactionFramework
                                     refreshed.Message,
                                     groupId.Value,
                                     groupName);
+                                return;
+                            }
+
+                            if (!QuoteMatches(confirmation, inventory, configuration))
+                            {
+                                FailAndCleanUp("Founding payment changed. Review the charter again.", groupId.Value, groupName);
                                 return;
                             }
 
@@ -222,7 +278,7 @@ namespace FactionFramework
                             }
 
                             FactionOperationResult committed =
-                                CommitCreation(request.Caller, record, inventory);
+                                CommitCreation(request.Caller, record, inventory, confirmation != null);
 
                             if (!committed.Succeeded)
                             {
@@ -263,6 +319,11 @@ namespace FactionFramework
             }
         }
 
+        private static bool QuoteMatches(CharterFoundingConfirmation? confirmation, FactionCreationInventory inventory,
+            string configuration)
+            => confirmation == null || confirmation.Quote == new CharterFoundingQuote(configuration,
+                inventory.Payment?.Paid ?? 0, inventory.Payment?.Change ?? 0);
+
         private FactionOperationResult PrepareCreation(
             IPlayer player,
             string typeId,
@@ -270,7 +331,7 @@ namespace FactionFramework
             out FactionRecord record,
             out FactionCreationInventory inventory,
             string? factionId = null, string? requestedParentName = null,
-            string? expectedParentId = null)
+            string? expectedParentId = null, ItemSlot? blankCharterSlot = null)
         {
             record = null!;
             inventory = null!;
@@ -292,6 +353,12 @@ namespace FactionFramework
                 return FactionOperationResult.Error(
                     $"Faction type '{typeId}' is disabled.");
             }
+
+            if (blankCharterSlot != null && !ReferenceEquals(blankCharterSlot, ItemBlankFactionCharter.HeldSlot(player)))
+                return FactionOperationResult.Error("Keep the Blank Charter in the selected hotbar slot and review it again.");
+
+            if (blankCharterSlot != null && ItemBlankFactionCharter.ReadType(blankCharterSlot.Itemstack) != typeId)
+                return FactionOperationResult.Error("The Blank Charter's faction type changed. Reopen it and review again.");
 
             string name = Regex.Replace(
                 (requestedName ?? "").Trim(),
@@ -379,7 +446,7 @@ namespace FactionFramework
                 charter,
                 currency, typeId, api.World,
                 out inventory,
-                out string inventoryError, GameplayFees))
+                out string inventoryError, GameplayFees, blankCharterSlot))
             {
                 return FactionOperationResult.Error(inventoryError);
             }
@@ -445,22 +512,25 @@ namespace FactionFramework
         private FactionOperationResult CommitCreation(
             Caller caller,
             FactionRecord record,
-            FactionCreationInventory inventory)
+            FactionCreationInventory inventory, bool fromCharter)
         {
             var player = api.World.PlayerByUid(record.LeaderUid);
             if (player == null) return FactionOperationResult.Error("Founding player is unavailable.");
             var cost = FoundingCost(record.TypeId);
+            FactionOperationResult Store() => fromCharter
+                ? factions.WithAuditActor(player, "faction found with blank charter", () => factions.AddFaction(record))
+                : factions.AddFaction(record);
             FactionOperationResult storageResult;
             if (GameplayFees is { } fees)
                 storageResult = fees.Execute(caller, record.Id, GameplayFeeKind.FoundFaction, record.Id, null, null,
-                    cost == null ? [] : [cost], inventory.Plan, () => factions.AddFaction(record), DateTimeOffset.UtcNow);
+                    cost == null ? [] : [cost], inventory.Plan, Store, DateTimeOffset.UtcNow);
             else
             {
                 var economy = currency.TransactionEconomy;
                 if (economy == null) return FactionOperationResult.RecoveryRequired("Founding transaction service unavailable.");
                 var fee = new ConditionalFee("founding", record.Id, cost == null ? [] : [cost], null);
                 storageResult = economy.ExecuteFee(player, record.Id, fee, $"Found faction {record.Id} of type {record.TypeId}.",
-                    inventory.Plan, () => factions.AddFaction(record));
+                    inventory.Plan, Store);
             }
             if (!storageResult.Succeeded) return storageResult;
 

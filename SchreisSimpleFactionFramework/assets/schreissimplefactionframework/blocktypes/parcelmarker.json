@@ -1,0 +1,41 @@
+{
+  "code": "parcelmarker",
+  "class": "ParcelMarker",
+  "variantgroups": [
+    { "code": "type", "states": ["empty", "n", "e", "s", "w", "ne", "ns", "nw", "es", "ew", "sw", "nes", "new", "nsw", "esw", "nesw"] },
+    { "code": "cover", "states": ["free"] }
+  ],
+  "creativeinventory": { "general": ["parcelmarker-ew-free"], "decorative": ["parcelmarker-ew-free"] },
+  "drawtype": "json",
+  "shapebytype": {
+    "*-empty-*": { "base": "game:block/wood/fence/empty" },
+    "*-n-*": { "base": "game:block/wood/fence/w", "rotateY": 270 },
+    "*-e-*": { "base": "game:block/wood/fence/w", "rotateY": 180 },
+    "*-s-*": { "base": "game:block/wood/fence/w", "rotateY": 90 },
+    "*-w-*": { "base": "game:block/wood/fence/w" },
+    "*-ne-*": { "base": "game:block/wood/fence/sw", "rotateY": 180 },
+    "*-ns-*": { "base": "game:block/wood/fence/ew", "rotateY": 90 },
+    "*-nw-*": { "base": "game:block/wood/fence/sw", "rotateY": 270 },
+    "*-es-*": { "base": "game:block/wood/fence/sw", "rotateY": 90 },
+    "*-ew-*": { "base": "game:block/wood/fence/ew" },
+    "*-sw-*": { "base": "game:block/wood/fence/sw" },
+    "*-nes-*": { "base": "game:block/wood/fence/nsw", "rotateY": 180 },
+    "*-new-*": { "base": "game:block/wood/fence/nsw", "rotateY": 270 },
+    "*-nsw-*": { "base": "game:block/wood/fence/nsw" },
+    "*-esw-*": { "base": "game:block/wood/fence/nsw", "rotateY": 90 },
+    "*-nesw-*": { "base": "game:block/wood/fence/nesw" }
+  },
+  "textures": {
+    "horizontal": { "base": "game:block/wood/debarked/oak", "overlays": ["game:block/slightlydarker"] },
+    "vertical": { "base": "game:block/wood/debarked/oak", "rotation": 90 }
+  },
+  "behaviors": [{ "name": "CanAttach", "properties": { "sides": ["up", "down"] } }],
+  "attributes": { "canStep": false, "isFence": true, "particleCollBoxHeight": 1, "supportsUnstableRock": true },
+  "blockmaterial": "Wood",
+  "sidesolid": { "all": false },
+  "sideopaque": { "all": false },
+  "lightAbsorption": 0,
+  "resistance": 3,
+  "sounds": { "place": "game:block/planks", "hit": "game:block/planks", "break": "game:block/planks", "walk": "game:walk/wood" },
+  "materialDensity": 600
+}

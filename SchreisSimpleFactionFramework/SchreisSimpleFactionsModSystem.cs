@@ -1,6 +1,11 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
+using FactionFramework.EconomyJournal;
+using FactionFramework.Api;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
+using Vintagestory.GameContent;
 
 namespace FactionFramework
 {
@@ -8,6 +13,11 @@ namespace FactionFramework
     public partial class FactionFrameworkModSystem : ModSystem
     {
         private ICoreServerAPI? serverApi;
+        private FactionFrameworkServerApi? integrationApi;
+        private FactionCustomDataApi? factionDataApi;
+        /// <summary>The server integration API. Check its readiness before making queries.</summary>
+        public IFactionFrameworkServerApi? ServerApi => integrationApi;
+        public IFactionCustomDataApi? FactionDataApi => factionDataApi;
         private FactionService? factions;
         public FactionService? Factions => factions;
         private FactionSynchronizationService? synchronization;
@@ -41,19 +51,37 @@ namespace FactionFramework
         private long parcelRetryListener;
         public ParcelService? Parcels => parcels;
         internal TaxNotebookReader? TaxNotebookReader { get; private set; }
+        internal ParcelMarkerInspectionClient? ParcelMarkerClient { get; private set; }
+        private ParcelMarkerInspectionServer? parcelMarkerServer;
+        internal TerritoryMapClient? TerritoryMap { get; private set; }
+        internal BlankCharterClient? BlankCharterClient { get; private set; }
+        internal BlankCharterServer? BlankCharterServer { get; private set; }
+        private FactionCreationService? factionCreation;
+        private TerritoryMapService? territoryMapService;
+        internal TerritoryMapService? MapService => territoryMapService;
 
         public override void Start(ICoreAPI api)
         {
             base.Start(api);
             api.RegisterBlockClass("EconomyCoffer", typeof(BlockEconomyCoffer));
+            api.RegisterBlockClass("ParcelMarker", typeof(BlockParcelMarker));
             api.RegisterBlockEntityClass("EconomyCoffer", typeof(BlockEntityEconomyCoffer));
             api.RegisterItemClass("ParcelTaxNotebook", typeof(ItemTaxNotebook));
+            api.RegisterItemClass("BlankFactionCharter", typeof(ItemBlankFactionCharter));
         }
 
         public override void StartClientSide(Vintagestory.API.Client.ICoreClientAPI api)
         {
             base.StartClientSide(api);
             TaxNotebookReader = new TaxNotebookReader(api);
+            ParcelMarkerClient = new(api);
+            TerritoryMap = new(api);
+            BlankCharterClient = new(api);
+            if (api.ModLoader.GetModSystem<WorldMapManager>() is { } maps)
+            {
+                maps.RegisterMapLayer<InfluenceMapLayer>(InfluenceMapLayer.Code, 1.1);
+                maps.RegisterMapLayer<ParcelMapLayer>(ParcelMapLayer.Code, 1.2);
+            }
         }
 
         public override void StartServerSide(ICoreServerAPI api)
@@ -62,7 +90,13 @@ namespace FactionFramework
             base.StartServerSide(api);
 
             serverApi = api;
+            parcelMarkerServer = new(api, () => parcels);
+            territoryMapService = new(api, this);
+            BlankCharterServer = new(api, () => factionCreation);
+            integrationApi = new(this);
+            factionDataApi = new(api, integrationApi, () => factions);
             api.Event.SaveGameLoaded += SelectEconomyBackend;
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, integrationApi.Close);
         }
 
         private void SelectEconomyBackend()
@@ -79,7 +113,6 @@ namespace FactionFramework
             if (backend == EconomyBackend.Journal)
             {
                 api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, StartJournalWorld);
-                api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, SaveJournalWorld);
                 return;
             }
             StartLegacyWorld(api);
@@ -232,6 +265,8 @@ namespace FactionFramework
             api.Event.PlayerNowPlaying += currency.Journal.OnPlayerNowPlaying;
             Economy.Initialize();
             synchronization.Initialize();
+            factionCreation = creation;
+            api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, () => integrationApi?.Open());
         }
 
         private void LoadConfiguration()
@@ -271,66 +306,91 @@ namespace FactionFramework
 
         public override void Dispose()
         {
+            StopWorld(StartupJournal);
+            integrationApi = null;
+            factionDataApi = null;
             TaxNotebookReader?.Dispose();
             TaxNotebookReader = null;
-            if (serverApi != null) serverApi.Event.SaveGameLoaded -= SelectEconomyBackend;
-            if (serverApi != null && factions != null)
-            {
-                serverApi.Event.GameWorldSave -= SaveWithReconciliation;
-            }
-
-            if (serverApi != null && invitations != null)
-            {
-                serverApi.Event.PlayerNowPlaying -=
-                    invitations.OnPlayerNowPlaying;
-            }
-
-            if (serverApi != null && currency != null)
-            {
-                serverApi.Event.PlayerNowPlaying -= currency.Journal.OnPlayerNowPlaying;
-            }
-            commandHandlers?.Dispose(); commandHandlers = null;
-            if (serverApi != null && Economy != null) serverApi.Event.PlayerNowPlaying -= Economy.ReconcileTransactionReceipts;
-            if (factions != null && Economy != null) factions.Changed -= Economy.Notify;
-            Authority?.Dispose(); Authority = null;
-            InfluenceMaintenance?.Dispose(); InfluenceMaintenance = null;
-            Influence?.Dispose(); Influence = null;
-            if (StartupJournal != null)
-            {
-                StartupJournal.Dispose(); StartupJournal = null;
-                boundaries = null; wilderness = null; // Their command sessions belong to this host.
-            }
-            Economy?.Dispose(); Economy = null;
-            ledger = null;
-            sales?.Dispose(); sales = null;
-            gifts?.Dispose();
-            gifts = null;
-            boundaries?.Dispose();
-            boundaries = null;
-            wilderness?.Dispose();
-            wilderness = null;
-            parcelClaimGuard?.Dispose();
-            parcelClaimGuard = null;
-            parcelTaxScheduler?.Dispose();
-            parcelTaxScheduler = null;
-            parcelTaxClock?.Dispose();
-            parcelTaxClock = null;
-            if (serverApi != null && parcels != null)
-            {
-                if (parcelRetryListener != 0) serverApi.Event.UnregisterGameTickListener(parcelRetryListener);
-                serverApi.Event.OnTestBlockAccessClaim -= parcels.CheckOwnerAccess;
-                if (factions != null) { factions.Changed -= parcels.ReconcileAtStartup; factions.CheckExternalRemoval = null; factions.CheckExternalChanges = null; }
-                serverApi.Event.GameWorldSave -= parcels.Save;
-                serverApi.Event.PlayerNowPlaying -= parcels.DeliverTaxTransferNotices;
-                serverApi.Event.PlayerNowPlaying -= parcels.DeliverTaxRemindersOnLogin;
-            }
-            synchronization?.Dispose();
-            promotionListener?.Dispose();
-            promotionListener = null;
-            synchronization = null;
-            nativeGroupCommandGuard?.Dispose();
-            nativeGroupCommandGuard = null;
+            parcelMarkerServer?.Dispose(); parcelMarkerServer = null;
+            ParcelMarkerClient?.Dispose(); ParcelMarkerClient = null;
+            territoryMapService?.Dispose(); territoryMapService = null;
+            TerritoryMap?.Dispose(); TerritoryMap = null;
+            BlankCharterClient?.Dispose(); BlankCharterClient = null;
+            BlankCharterServer?.Dispose(); BlankCharterServer = null;
             base.Dispose();
+        }
+
+        private void StopWorld(JournalRuntime? journal)
+        {
+            integrationApi?.Close();
+            factionDataApi?.Close();
+            StartupJournal = null;
+            factionCreation = null;
+            if (serverApi is { } api)
+            {
+                api.Event.SaveGameLoaded -= SelectEconomyBackend;
+                api.Event.GameWorldSave -= SaveWithReconciliation;
+                if (parcelRetryListener != 0) api.Event.UnregisterGameTickListener(parcelRetryListener);
+                if (invitations != null) api.Event.PlayerNowPlaying -= invitations.OnPlayerNowPlaying;
+                if (currency != null) api.Event.PlayerNowPlaying -= currency.Journal.OnPlayerNowPlaying;
+                if (Economy != null) api.Event.PlayerNowPlaying -= Economy.ReconcileTransactionReceipts;
+                if (parcels != null)
+                {
+                    api.Event.GameWorldSave -= parcels.Save;
+                    api.Event.OnTestBlockAccessClaim -= parcels.CheckOwnerAccess;
+                    api.Event.PlayerNowPlaying -= parcels.DeliverTaxTransferNotices;
+                    api.Event.PlayerNowPlaying -= parcels.DeliverTaxRemindersOnLogin;
+                }
+            }
+            if (factions != null)
+            {
+                if (Economy != null) factions.Changed -= Economy.Notify;
+                if (parcels != null) factions.Changed -= parcels.ReconcileAtStartup;
+                factions.CheckExternalRemoval = null;
+                factions.CheckExternalChanges = null;
+            }
+
+            List<Exception>? errors = null;
+            Stop(journalCommands); journalCommands = null;
+            Stop(journal);
+            Stop(commandHandlers); commandHandlers = null;
+            Stop(Authority); Authority = null;
+            Stop(InfluenceMaintenance); InfluenceMaintenance = null;
+            Stop(Influence); Influence = null;
+            Stop(Economy); Economy = null;
+            Stop(sales); sales = null;
+            Stop(gifts); gifts = null;
+            if (journal == null)
+            {
+                Stop(boundaries);
+                Stop(wilderness);
+            }
+            Stop(parcelClaimGuard); parcelClaimGuard = null;
+            Stop(parcelTaxScheduler); parcelTaxScheduler = null;
+            Stop(parcelTaxClock); parcelTaxClock = null;
+            Stop(synchronization); synchronization = null;
+            Stop(promotionListener); promotionListener = null;
+            Stop(nativeGroupCommandGuard); nativeGroupCommandGuard = null;
+            ledger = null;
+            ParcelPayments = null;
+            Documents = null;
+            boundaries = null;
+            wilderness = null;
+            parcelRetryListener = 0;
+            invitations = null;
+            FactionTypes = null;
+            currency = null;
+            parcels = null;
+            factions = null;
+
+            if (errors != null)
+                serverApi?.Logger.Error("[FactionFramework] World cleanup requires review: " + new AggregateException(errors));
+
+            void Stop(IDisposable? service)
+            {
+                try { service?.Dispose(); }
+                catch (Exception error) { (errors ??= new()).Add(error); }
+            }
         }
     }
 }

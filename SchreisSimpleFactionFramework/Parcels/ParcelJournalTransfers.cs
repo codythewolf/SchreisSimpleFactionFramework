@@ -10,6 +10,12 @@ namespace FactionFramework;
 internal sealed record ParcelJournalReceipt(string Id, string World, string OrderHash, OperationOutcome Outcome, string? Reason);
 public sealed partial class ParcelService
 {
+    internal IReadOnlyList<ParcelJournalReceipt> ReadJournalReceipts()
+    {
+        EnsurePurchaseReady();
+        return data.JournalTransfers?.ToArray() ?? [];
+    }
+
     internal ParcelJournalReceipt? JournalReceipt(string id)
     { EnsurePurchaseReady(); return data.JournalTransfers?.SingleOrDefault(r => r.Id == id); }
     internal ParcelJournalReceipt PrepareJournalTransfer(string id, string world, string hash)

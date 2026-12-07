@@ -10,7 +10,7 @@ namespace EconomyJournalPrototype;
 internal static class ContractFixture
 {
     internal const string World = "contract-test-world";
-    internal const string Catalogue = "{\"SchemaVersion\":2,\"Currencies\":{}}";
+    internal const string Catalogue = "{\"Format\":\"ssff-release\",\"SchemaVersion\":1,\"Currencies\":{}}";
     internal static string CatalogueHash => JournalPersistence.CatalogueHash(Catalogue);
     internal static string Id(int n) => n.ToString("x32");
     internal static ImmutableSortedDictionary<string, T> Map<T>(T value) => ImmutableSortedDictionary<string, T>.Empty.WithComparers(StringComparer.Ordinal).Add("coins", value);
@@ -102,7 +102,7 @@ public sealed class ProductionContractTests
     public void CatalogueChangesWithNoStoredCoinsStillRetainTheirDefinitionsAndReason()
     {
         var request = ContractFixture.Request() with { Action = "catalogue", PayloadJson = "{\"edit\":true}" };
-        const string after = "{\"SchemaVersion\":2,\"Currencies\":{},\"Name\":\"edited\"}";
+        const string after = "{\"Format\":\"ssff-release\",\"SchemaVersion\":1,\"Currencies\":{},\"Name\":\"edited\"}";
         var movement = new MoneyMovement([], [], [], [], ContractFixture.CatalogueHash);
         var payload = new CatalogueCommitted(ContractFixture.CatalogueHash, JournalPersistence.CatalogueHash(after),
             ContractFixture.Catalogue, after, movement, "configuration with no holdings");
@@ -140,7 +140,7 @@ public sealed class ProductionContractTests
     [Fact]
     public void CatalogueEventsRetainVerifiedDefinitionsWithoutRequiringAValueChange()
     {
-        const string afterJson = "{\"SchemaVersion\":2,\"Currencies\":{},\"Description\":\"edited\"}";
+        const string afterJson = "{\"Format\":\"ssff-release\",\"SchemaVersion\":1,\"Currencies\":{},\"Description\":\"edited\"}";
         var request = ContractFixture.Request() with { Action = "catalogue", PayloadJson = "{\"edit\":true}" };
         var before = ContractFixture.Coin(3, 93); var after = before with { Template = "{\"new-identity\":true}" };
         var movement = new MoneyMovement([], [new(ContractFixture.Id(1), "coins", before.Id, before, after)], [],

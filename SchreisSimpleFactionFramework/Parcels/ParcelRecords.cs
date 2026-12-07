@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json.Serialization;
 
@@ -12,6 +13,8 @@ public sealed class ParcelSubplot
     [JsonRequired] public int MinZ { get; set; }
     [JsonRequired] public int MaxX { get; set; }
     [JsonRequired] public int MaxZ { get; set; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] internal ParcelMarkerCorner? StartMarker { get; set; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] internal ParcelMarkerCorner? EndMarker { get; set; }
     [JsonIgnore] public long Area => checked(((long)MaxX - MinX + 1) * ((long)MaxZ - MinZ + 1));
     public static ParcelSubplot Between(int x1, int z1, int x2, int z2) => new()
     {
@@ -19,6 +22,8 @@ public sealed class ParcelSubplot
         MaxX = Math.Max(x1, x2), MaxZ = Math.Max(z1, z2)
     };
     public bool Contains(int x, int z) => x >= MinX && x <= MaxX && z >= MinZ && z <= MaxZ;
+    internal ParcelSubplot CopySelection() => (ParcelSubplot)MemberwiseClone();
+    internal bool IsCorner(int x, int z) => (x == MinX || x == MaxX) && (z == MinZ || z == MaxZ);
     public bool Overlaps(ParcelSubplot other) => MinX <= other.MaxX && MaxX >= other.MinX
         && MinZ <= other.MaxZ && MaxZ >= other.MinZ;
     public bool SharesEdge(ParcelSubplot other) =>
@@ -53,17 +58,70 @@ public sealed class ParcelRecord
     public Dictionary<string, ParcelInteractionScope> NativeInteractionAccess { get; set; } = new();
     public bool NativeProtectionLinked { get; set; }
     [JsonRequired] public List<ParcelSubplot> Subplots { get; set; } = new();
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal ParcelSubplotAliases? SubplotAliases { get; set; }
     public List<ParcelBoundaryEvent> BoundaryHistory { get; set; } = new();
     public List<ParcelSubdivisionEvent> SubdivisionHistory { get; set; } = new();
     public List<ParcelAssemblyEvent> AssemblyHistory { get; set; } = new();
     [JsonRequired] public List<ParcelOwnershipEvent> OwnershipHistory { get; set; } = new();
     [JsonIgnore] public bool IsDraft => Subplots.Count == 0;
     [JsonIgnore] public long Area => Subplots.Aggregate(0L, (sum, subplot) => checked(sum + subplot.Area));
+
+    internal bool InitializeSubplotAliases()
+    {
+        if (SubplotAliases != null) return false;
+        var aliases = new ParcelSubplotAliases();
+        foreach (var plot in Subplots) aliases.Assign(plot.Id);
+        SubplotAliases = aliases;
+        return true;
+    }
+
+    internal void AddSubplot(ParcelSubplot plot)
+    {
+        InitializeSubplotAliases();
+        SubplotAliases!.Assign(plot.Id);
+        Subplots.Add(plot);
+    }
+
+    internal void RemoveSubplot(ParcelSubplot plot)
+    {
+        SubplotAliases!.Retire(plot.Id);
+        Subplots.Remove(plot);
+    }
+
+    internal int SubplotNumber(string id) => SubplotAliases?.Active.GetValueOrDefault(id) ?? 0;
+
+    internal string SubplotLabel(ParcelSubplot plot)
+    {
+        int number = SubplotNumber(plot.Id);
+        return number > 0 ? $"{ParcelSubplotAliases.Format(number)} (ID={plot.Id})" : plot.Id;
+    }
+
+    internal ParcelSubplot ResolveSubplot(string reference, bool allowBareNumber = false)
+    {
+        var exact = Subplots.Find(plot => plot.Id == reference);
+        if (exact != null) return exact;
+
+        if (Guid.TryParseExact(reference, "N", out _))
+        {
+            var matches = Subplots.Where(plot => plot.Id.Equals(reference, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+            if (matches.Count == 1) return matches[0];
+        }
+        else
+        {
+            var numberText = reference.Length > 1 && reference[0] is 's' or 'S' ? reference.AsSpan(1)
+                : allowBareNumber ? reference.AsSpan() : ReadOnlySpan<char>.Empty;
+            if (int.TryParse(numberText, NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number > 0
+                && Subplots.Find(plot => SubplotNumber(plot.Id) == number) is { } match) return match;
+        }
+        throw new InvalidOperationException("Unknown subplot alias or ID for this parcel. Use /parcel info.");
+    }
 }
 
 public sealed class ParcelWorldData
 {
-    [JsonRequired] public int SchemaVersion { get; set; } = 3;
+    [JsonRequired] public string Format { get; init; } = ReleaseDataFormat.Identifier;
+    [JsonRequired] public int SchemaVersion { get; set; } = ReleaseDataFormat.InitialSchemaVersion;
     [JsonRequired] public ParcelAuthorityWorldData Authority { get; set; } = new();
     [JsonRequired] public ParcelTaxData Taxes { get; set; } = new();
     [JsonRequired] public List<ParcelRecord> Parcels { get; set; } = new();
@@ -90,6 +148,15 @@ public sealed class ParcelWorldData
             if (s == null || !Guid.TryParseExact(s.Id, "N", out _) || !ids.Add(s.Id)
                 || s.MinX < 0 || s.MinZ < 0 || s.MaxX < s.MinX || s.MaxZ < s.MinZ || s.MaxX >= mapSizeX || s.MaxZ >= mapSizeZ)
                 throw new InvalidOperationException("Invalid subplot ID or bounds; corners must be inside the world.");
+            if ((s.StartMarker is { } first && (first.Y < 0 || !s.IsCorner(first.X, first.Z)))
+                || (s.EndMarker is { } last && (last.Y < 0 || !s.IsCorner(last.X, last.Z)))
+                || (s.StartMarker is { } start && s.EndMarker is { } end &&
+                    (start.X + (long)end.X != s.MinX + (long)s.MaxX || start.Z + (long)end.Z != s.MinZ + (long)s.MaxZ)))
+                throw new InvalidOperationException("Parcel markers must match the selected subplot corners.");
+            if ((s.StartMarker?.RelocationId is { } startMove && !Guid.TryParseExact(startMove, "N", out _))
+                || (s.EndMarker?.RelocationId is { } endMove && !Guid.TryParseExact(endMove, "N", out _))
+                || (s.StartMarker is { } a && s.EndMarker is { } b && (a.X, a.Y, a.Z) == (b.X, b.Y, b.Z)))
+                throw new InvalidOperationException("Invalid or overlapping Parcel Marker links.");
             area = checked(area + s.Area);
         }
         for (int i = 0; i < subplots.Count; i++)
@@ -114,7 +181,7 @@ public sealed class ParcelWorldData
     }
     public void Validate(int mapSizeX, int mapSizeZ, bool validateAuthority = true)
     {
-        if (SchemaVersion != 3 || Parcels == null || Authority == null || Taxes == null)
+        if (Format != ReleaseDataFormat.Identifier || SchemaVersion != ReleaseDataFormat.InitialSchemaVersion || Parcels == null || Authority == null || Taxes == null)
             throw new InvalidOperationException("Unsupported or invalid parcel register schema.");
         Taxes.Validate();
         if (CompletedPurchaseTransactionIds == null || CompletedPurchaseTransactionIds.Any(id => !Guid.TryParseExact(id, "N", out _))
@@ -185,6 +252,7 @@ public sealed class ParcelWorldData
             if (parcel.Subplots == null) throw new InvalidOperationException("Missing parcel subplot list.");
             if (parcel.Subplots.Count == 0 && (parcel.NativeProtectionLinked || parcel.OwnerKind != "unowned")) throw new InvalidOperationException("A draft parcel cannot have native protection.");
             if (parcel.Subplots.Count > 0) ValidateGeometry(parcel.Subplots, mapSizeX, mapSizeZ);
+            parcel.SubplotAliases?.Validate(parcel.Subplots);
             foreach (var other in earlier)
                 if (other.DimensionId == parcel.DimensionId && parcel.Subplots.Any(s => other.Subplots.Any(s.Overlaps)))
                     throw new InvalidOperationException($"Parcel overlaps registered parcel '{other.Name}' ({other.Id}).");

@@ -20,7 +20,7 @@ internal sealed class JournalEconomyCommands(ICoreServerAPI api, System.Func<str
         JournalRuntime.RequireAdministrator(caller);
         var lines = runtime.Read().RecentCurrencyTransactions.Select(t =>
             $"{t.Id} | {t.Terms.Origin.Service} | {(t.Cancelled ? "cancelled" : t.FinalizedUtc != null ? "settled" : "pending")} | "
-            + string.Join(", ", t.Terms.Amounts.Select(p => $"{p.Value} {p.Key}")));
+            + string.Join(", ", t.Terms.Amounts.Select(p => $"{p.Value} {p.Key}")) + RecordAlias.TransactionHint(t.Id));
         var text = string.Join("\n", lines);
         return FactionOperationResult.Success(text.Length == 0 ? "No currency records." : text);
     }
@@ -41,7 +41,7 @@ internal sealed class JournalEconomyCommands(ICoreServerAPI api, System.Func<str
             [] => (TaxReceivableDisposition?)null,
             ["forgive"] => TaxReceivableDisposition.Forgive,
             ["treasury"] => TaxReceivableDisposition.Treasury,
-            _ => throw new InvalidOperationException("Use /ledger dissolve <faction-ledger> [forgive|treasury] or /ledger dissolve <faction-ledger> confirm <token>.")
+            _ => throw new InvalidOperationException("Use /ledger dissolve <faction-ledger> [forgive|treasury] or /ledger dissolve <faction-ledger> confirm <quoteCodeOrToken>.")
         };
         var read = runtime.Read();
         var owner = read.Ledger(reference)?.Owner ?? JournalLedgerReference.Owner(api, caller, findFaction, reference);
@@ -57,7 +57,7 @@ internal sealed class JournalEconomyCommands(ICoreServerAPI api, System.Func<str
         return dissolution.PreviewCommand(caller, runtime.Read().Ledger(ledger.Id)!, disposition, utc);
     }
 
-    internal string ConfirmDissolution(Caller caller, string reference, string token, DateTimeOffset utc)
+    internal (string Faction, string Token) ConfirmDissolution(Caller caller, string reference, string token, DateTimeOffset utc)
     {
         var dissolution = runtime.Dissolution ?? throw new InvalidOperationException("Faction dissolution is unavailable.");
         Require(!StartsFactionRemoval || caller.Player is IServerPlayer, "Use this command from a player account to remove the faction.");
@@ -65,6 +65,7 @@ internal sealed class JournalEconomyCommands(ICoreServerAPI api, System.Func<str
         var ledger = JournalLedgerReference.Find(read, api, caller, findFaction, reference)
             ?? throw new InvalidOperationException("No matching dissolution approval. Request a preview.");
         Require(ledger.Owner.Kind == PartyKind.Faction, "Only a faction ledger can be dissolved.");
+        token = dissolution.ResolveConfirmation(caller, ledger.Id, token, utc);
         if (read.Request(token) == null)
         {
             _ = dissolution.AuthorizedFaction(caller, ledger.Owner.Id);
@@ -72,7 +73,7 @@ internal sealed class JournalEconomyCommands(ICoreServerAPI api, System.Func<str
         }
         else Require(ledger.DissolutionApproval == token, "The recorded approval was replaced or released. Request a new preview.");
         dissolution.Approve(caller, token, utc, ledger.Id);
-        return ledger.Owner.Id;
+        return (ledger.Owner.Id, token);
     }
 
     internal void StartFactionRemoval(TextCommandCallingArgs args, string faction, string token, Action<FactionOperationResult> complete)
@@ -95,7 +96,7 @@ internal sealed class JournalEconomyCommands(ICoreServerAPI api, System.Func<str
     }
 
     internal string Describe(Caller caller, string reference, int page, DateTimeOffset now)
-        => runtime.Ledgers.Describe(Resolve(caller, reference, EconomyRight.View, now), api.World, page);
+        => runtime.Ledgers.Describe(Resolve(caller, reference, EconomyRight.View, now), api, page);
 
     internal FactionOperationResult Pay(Caller caller, string source, string target, string tag, long amount, DateTimeOffset now)
     {
@@ -108,8 +109,8 @@ internal sealed class JournalEconomyCommands(ICoreServerAPI api, System.Func<str
         string id = PreviewConfirmation.NewToken();
         var result = runtime.Ledgers.Pay(caller, id, id, payer.Id, payee.Id, tag, amount, now);
         return result.Paid
-            ? FactionOperationResult.Success($"Paid {runtime.Ledgers.FormatAmount(tag, amount)} from ledger {payer.Id}. Transaction: {id}.")
-            : FactionOperationResult.Error($"Payment failed. {result.Detail ?? "No funds were transferred."} Transaction: {id}.");
+            ? FactionOperationResult.Success($"Paid {runtime.Ledgers.FormatAmount(tag, amount)} from ledger {payer.Id}.\nAlias: {RecordAlias.Format(RecordAlias.Transaction, id)}. Transaction: {id}.")
+            : FactionOperationResult.Error($"Payment failed. {result.Detail ?? "No funds were transferred."}\nAlias: {RecordAlias.Format(RecordAlias.Transaction, id)}. Transaction: {id}.");
     }
 
     internal FactionOperationResult Withdraw(Caller caller, string reference, string tag, string group, long quantity, DateTimeOffset now)
@@ -117,6 +118,7 @@ internal sealed class JournalEconomyCommands(ICoreServerAPI api, System.Func<str
         Require(caller.Player != null, "Withdrawal requires a player inventory.");
         var ledger = Resolve(caller, reference, EconomyRight.Withdraw, now);
         RequireMovable(ledger);
+        group = runtime.Ledgers.ResolveCoinGroup(ledger.Id, tag, group);
         return InventoryResult(runtime.Inventory!.Withdraw(caller, PreviewConfirmation.NewToken(), ledger.Id, tag, group, quantity, now),
             "Withdrawal completed.");
     }
@@ -134,7 +136,14 @@ internal sealed class JournalEconomyCommands(ICoreServerAPI api, System.Func<str
         quotes[id] = new(payer, target.PlayerUID, tag, amount, preview.Catalogue, now.AddSeconds(60));
         string Value(long value) => runtime.Ledgers.FormatAmount(tag, value);
         return FactionOperationResult.Success($"Pay {Value(amount)} to {target.PlayerName}. Deduct value {Value(preview.Selection.Paid)}; "
-            + $"change value {Value(preview.Selection.Change)}. Expires in 60 seconds.\n/currency confirm {id}");
+            + $"change value {Value(preview.Selection.Change)}. Expires in 60 seconds."
+            + PreviewConfirmation.Prompt("/currency confirm ", id, FactionCommandArguments.Quote(target.PlayerName)));
+    }
+
+    internal FactionOperationResult ConfirmWalletCommand(Caller caller, string[] args, DateTimeOffset now)
+    {
+        string payer = caller.Player?.PlayerUID ?? throw new InvalidOperationException("This command requires a player.");
+        return ConfirmWallet(caller, WalletConfirmation.Resolve(api, quotes, args, payer, now, q => q.Payer, q => q.Recipient), now);
     }
 
     internal FactionOperationResult ConfirmWallet(Caller caller, string id, DateTimeOffset now)
@@ -154,7 +163,7 @@ internal sealed class JournalEconomyCommands(ICoreServerAPI api, System.Func<str
 
     private static FactionOperationResult InventoryResult(JournalInventoryPaymentResult result, string completed)
     {
-        string transaction = $" Transaction: {result.Id}.";
+        string transaction = $"\nAlias: {RecordAlias.Format(RecordAlias.Transaction, result.Id)}. Transaction: {result.Id}.";
         return result.Status switch
         {
             JournalInventoryPaymentStatus.Completed => FactionOperationResult.Success(completed + transaction),

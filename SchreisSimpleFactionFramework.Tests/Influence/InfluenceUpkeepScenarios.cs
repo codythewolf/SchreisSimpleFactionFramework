@@ -54,8 +54,49 @@ public sealed partial class InfluenceScenarios
         var limited = new InfluenceSettings { Founding = [], Upkeep = new("coins", 5, new(1, 1)) };
         limited.Maintenance.Add(new() { Type = new() { Kind = InfluenceRuleKind.EffectiveMembers }, BaseValue = 2, MinimumActiveCount = 2 });
         Configure(limited);
-        string token = Token(Soi.Handle(As(leader), name, ["upkeep", "pay", second.Id]));
-        Good(Soi.Handle(As(leader), name, ["upkeep", "confirm", token]));
+        var clock = DateTimeOffset.UtcNow;
+        using var upkeep = new InfluenceService(World.Api, Mod.FactionTypes!, Mod.Factions!, Mod.Parcels!, Mod.Currencies!, economy, () => clock);
+        var caller = As(leader);
+        string alias = BillReference.Alias(second.Id);
+        string otherAlias = BillReference.Alias(running.Single(c => c.InfluenceId == records[2].Id).Id);
+        string Code(FactionOperationResult preview)
+        {
+            Good(preview);
+            return Assert.Single(preview.Message.Split('\n'), line => line.Contains($" upkeep confirm {alias} ", StringComparison.Ordinal))
+                .Split(' ')[^1];
+        }
+
+        var expired = upkeep.Handle(caller, name, ["upkeep", "pay", alias]);
+        string expiredCode = Code(expired);
+        clock += TimeSpan.FromSeconds(60);
+        Assert.Contains("expired", upkeep.Handle(caller, name, ["upkeep", "confirm", alias, expiredCode]).Message);
+
+        var quoted = upkeep.Handle(caller, name, ["upkeep", "pay", second.Id]);
+        string stale = Code(quoted);
+        Assert.Contains("must match", upkeep.Handle(caller, name, ["upkeep", "confirm", otherAlias, stale]).Message);
+        void SetIssuedAmount(long amount)
+        {
+            var snapshot = Mod.Factions!.InfluenceSnapshot();
+            int index = snapshot.Influence.Upkeep.Cycles.FindIndex(c => c.Id == second.Id);
+            snapshot.Influence.Upkeep.Cycles[index] = snapshot.Influence.Upkeep.Cycles[index] with { Amount = amount };
+            Good(Mod.Factions.CommitInfluence(snapshot));
+        }
+        SetIssuedAmount(4);
+        Assert.Contains("Upkeep terms changed", upkeep.Handle(caller, name, ["upkeep", "confirm", alias, stale]).Message);
+        Assert.Equal(5, TaxTestBalance("faction", factionId, "coins"));
+        Assert.Equal(5, TaxTestBalance("server", "server", "coins"));
+        SetIssuedAmount(second.Amount);
+
+        Hold(leader, "game:gear-rusty", 5);
+        Good(economy.Deposit(caller, "me", "coins"));
+        quoted = upkeep.Handle(caller, name, ["upkeep", "pay", alias, "ledger", "me"]);
+        string personalCode = Code(quoted);
+        Assert.Contains("player:UpkeepFounder", quoted.Message);
+        quoted = upkeep.Handle(caller, name, ["upkeep", "pay", alias]);
+        Assert.Contains("faction: Upkeep Town", quoted.Message);
+        Assert.Contains("must match", upkeep.Handle(caller, name, ["upkeep", "confirm", alias, personalCode]).Message);
+        Good(upkeep.Handle(caller, name, ["upkeep", "confirm", Token(quoted)]));
+        Assert.Equal(5, TaxTestBalance("player", leader.Player.PlayerUID, "coins"));
         Assert.True(Mod.Parcels!.TaxScheduler!.Synchronize());
         Assert.False(Data.Records.Single(r => r.Id == second.InfluenceId).Active);
         Configure(new() { Founding = [], Upkeep = limited.Upkeep });
@@ -63,7 +104,9 @@ public sealed partial class InfluenceScenarios
         Assert.True(Data.Records.Single(r => r.Id == second.InfluenceId).Active);
         Assert.False(Data.Records.Single(r => r.Id == records[2].Id).Active);
 
-        Commit(leader, name, Preview(leader, name, "delete", records[2].Id));
+        var deletion = Soi.Handle(As(leader), name, ["delete", records[2].Id]);
+        Assert.Contains("waives its unpaid upkeep bills", deletion.Message);
+        Commit(leader, name, Token(deletion));
         var waived = Data.Upkeep.Cycles.Single(c => c.Issued && c.InfluenceId == records[2].Id);
         Assert.Equal("Waived on SoI deletion", waived.Closure);
         Assert.Equal(10, TaxTestBalance("server", "server", "coins"));

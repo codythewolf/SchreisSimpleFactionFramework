@@ -181,10 +181,33 @@ public sealed partial class EconomyScenarios
         start=lead.Client.ChatLines().Count();await lead.Say("/ledger dissolve "+l.Id);confirm=lead.Client.ChatLines().Skip(start).SelectMany(s=>s.Split('\n')).Single(s=>s.StartsWith("/ledger dissolve ",StringComparison.Ordinal));await lead.Say(confirm);Assert.False(Find("Stale Province")!.RemovalPending);Assert.Null(Ledger("faction",Find("Stale Province")!.Id).Dissolution);Assert.Equal(6,Ledger("faction",Find("Stale Province")!.Id).Currencies.Single().Value);NoEngineErrors();
     }
     [AtlasScenario(FreshWorld=true,TimeoutMs=120000)]
-    public async Task VersionSixMigratesWithBackupAndVersionSevenRejectsMissingEconomy()
+    public async Task ReleaseSchemaRejectsClosedDevelopmentAndMissingEconomyWithoutReplacingData()
     {
         Coins();var p=await Ordinary("VaultSchema");Hold(p,"game:gear-rusty",4);Good(Eco.Deposit(As(p),"me","coins"));
-        var original=World.Api.WorldManager.SaveGame.GetData(FactionDataKey);var old=JsonSerializer.Deserialize<FactionWorldData>(original)!;old.SchemaVersion=6; old.Territory = new();byte[] legacy=JsonSerializer.SerializeToUtf8Bytes(old);World.Api.WorldManager.SaveGame.StoreData(FactionDataKey,legacy);Mod.Factions!.Load();Assert.True(Mod.Factions.IsLoaded);Assert.Equal(9, JsonSerializer.Deserialize<FactionWorldData>(World.Api.WorldManager.SaveGame.GetData(FactionDataKey))!.SchemaVersion);Assert.Equal(legacy,World.Api.WorldManager.SaveGame.GetData(FactionDataKey+":backup-v6"));
-        var node=System.Text.Json.Nodes.JsonNode.Parse(World.Api.WorldManager.SaveGame.GetData(FactionDataKey))!;node.AsObject().Remove("Economy");byte[] bad=Encoding.UTF8.GetBytes(node.ToJsonString());World.Api.WorldManager.SaveGame.StoreData(FactionDataKey,bad);Mod.Factions.Load();Assert.False(Mod.Factions.IsLoaded);Mod.Factions.Save();Assert.Equal(bad,World.Api.WorldManager.SaveGame.GetData(FactionDataKey));World.Api.WorldManager.SaveGame.StoreData(FactionDataKey,original);Mod.Factions.Load();Eco.Initialize();Assert.Equal(4,Value(p));
+        var save = World.Api.WorldManager.SaveGame;
+        var original = save.GetData(FactionDataKey);
+        var old = System.Text.Json.Nodes.JsonNode.Parse(original)!;
+        old.AsObject().Remove("Format");
+        old["SchemaVersion"] = 9;
+        var missing = System.Text.Json.Nodes.JsonNode.Parse(original)!;
+        missing.AsObject().Remove("Economy");
+        foreach (var invalid in new[] { old, missing })
+        {
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(invalid);
+            save.StoreData(FactionDataKey, bytes);
+            if (ReferenceEquals(invalid, old))
+            {
+                var error = Assert.Throws<RecoveryRequiredException>(() => EconomyStartupSelection.Read(World.Api, "legacy"));
+                Assert.Contains("Closed-development saves are unsupported", error.Message);
+            }
+            Mod.Factions!.Load();
+            Assert.False(Mod.Factions.IsLoaded);
+            Mod.Factions.Save();
+            Assert.Equal(bytes, save.GetData(FactionDataKey));
+        }
+        save.StoreData(FactionDataKey, original);
+        Mod.Factions!.Load();
+        Eco.Initialize();
+        Assert.Equal(4, Value(p));
     }
 }

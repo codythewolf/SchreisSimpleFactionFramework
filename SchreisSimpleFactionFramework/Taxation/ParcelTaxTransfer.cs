@@ -151,7 +151,7 @@ public sealed partial class ParcelService
             if (pending.Length == 0) return;
             foreach (var notice in pending)
                 player.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(
-                    $"Administrator {notice.Actor} assigned parcel '{notice.ParcelName}' (ID={notice.ParcelId}) to {OwnerDescription(new() { OwnerKind = notice.RecipientKind, OwnerId = notice.RecipientId })}.\n"
+                    $"Administrator {PlayerDisplayName.Actor(api, notice.Actor)} assigned parcel '{notice.ParcelName}' (ID={notice.ParcelId}) to {OwnerDescription(new() { OwnerKind = notice.RecipientKind, OwnerId = notice.RecipientId })}.\n"
                     + "Tax terms at transfer:\n" + DescribeTaxTransfer(notice.Disclosure)), EnumChatType.Notification);
 
             var delivered = pending.Select(t => t.Id).ToHashSet();

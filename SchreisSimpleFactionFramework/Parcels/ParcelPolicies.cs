@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Vintagestory.API.Common;
+using Vintagestory.API.Server;
 
 namespace FactionFramework;
 
@@ -12,7 +13,7 @@ public enum ParcelInteractionScope { None = 0, Traverse = 1, Use = 2, Build = 3 
 // Persisted values: append new conditions without renumbering existing ones.
 public enum ParcelRuleCondition { ExactRank = 0, MinimumRank = 1, DirectAncestor = 2, DirectDescendant = 3,
     IndirectAncestor = 4, IndirectDescendant = 5, Association = 6, Player = 7, Ally = 8, Enemy = 9 }
-public enum ParcelManagementPermission { ApplyPolicy = 0, EditInteraction = 1, RenameParcel = 2, ExpandParcel = 3, ReleaseLand = 4, ReleaseParcel = 5, SubdivideParcel = 6, AssembleParcel = 7, IssueDocuments = 8, ChooseAuthority = 9 }
+public enum ParcelManagementPermission { ApplyPolicy = 0, EditInteraction = 1, RenameParcel = 2, ExpandParcel = 3, ReleaseLand = 4, ReleaseParcel = 5, SubdivideParcel = 6, AssembleParcel = 7, IssueDocuments = 8, ChooseAuthority = 9, ManageParcelMarkers = 10 }
 
 public sealed class ParcelPrivilegeRule
 {
@@ -116,18 +117,24 @@ public static class ParcelPolicies
         ParcelInteractionScope.Traverse => EnumBlockAccessFlags.Traverse,
         _ => EnumBlockAccessFlags.None
     };
-    public static string Selector(ParcelPrivilegeRule rule) => rule.Condition switch
+    public static string Selector(ParcelPrivilegeRule rule) => Selector(rule, null);
+
+    internal static string Selector(ParcelPrivilegeRule rule, ICoreServerAPI? api) => rule.Condition switch
     {
         ParcelRuleCondition.ExactRank => "exactrank " + string.Join(",", rule.RankIds.Concat(rule.ExactPrecedence.HasValue ? new[] { "allranks=" + rule.ExactPrecedence } : Array.Empty<string>())),
         ParcelRuleCondition.MinimumRank => "minrank " + rule.MinimumPrecedence,
         ParcelRuleCondition.DirectAncestor => "ancestor direct", ParcelRuleCondition.IndirectAncestor => "ancestor indirect",
         ParcelRuleCondition.DirectDescendant => "descendant direct", ParcelRuleCondition.IndirectDescendant => "descendant indirect",
-        ParcelRuleCondition.Association => "association affiliated", ParcelRuleCondition.Player => "player " + rule.PlayerUid,
+        ParcelRuleCondition.Association => "association affiliated",
+        ParcelRuleCondition.Player => "player " + (api == null ? rule.PlayerUid : PlayerDisplayName.Resolve(api, rule.PlayerUid)),
         ParcelRuleCondition.Ally => "diplomacy ally", ParcelRuleCondition.Enemy => "diplomacy enemy",
         _ => "unknown"
     };
-    public static string Describe(IEnumerable<ParcelPrivilegeRule> rules) => !rules.Any() ? "No privilege rules configured." : string.Join("\n", rules.Select(r =>
-        $"{r.Id}: {Selector(r)} | Interaction: {r.Interaction?.ToString() ?? "unset"} | Management: {(r.Management.Count == 0 ? "none" : string.Join(",", r.Management))}"));
+    public static string Describe(IEnumerable<ParcelPrivilegeRule> rules) => Describe(rules, null);
+
+    internal static string Describe(IEnumerable<ParcelPrivilegeRule> rules, ICoreServerAPI? api)
+        => !rules.Any() ? "No privilege rules configured." : string.Join("\n", rules.Select(r =>
+            $"{r.Id}: {Selector(r, api)} | Interaction: {r.Interaction?.ToString() ?? "unset"} | Management: {(r.Management.Count == 0 ? "none" : string.Join(",", r.Management))}"));
     public static ParcelPrivilegeRule ParseRule(FactionRecord? faction, string[] p, System.Func<string, string>? resolvePlayer = null)
     {
         if (p.Length is < 4 or > 5) throw new InvalidOperationException("Use set <ruleTag> exactrank|minrank|ancestor|descendant|association|diplomacy|player <selector> <none|traverse|use|build|unset> [management].");

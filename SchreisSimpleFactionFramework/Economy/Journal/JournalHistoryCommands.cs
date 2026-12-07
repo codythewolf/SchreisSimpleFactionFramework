@@ -58,6 +58,8 @@ internal sealed class JournalHistoryCommands(ICoreServerAPI api, System.Func<str
 
         if (arguments is [var id] && id != "list")
         {
+            if (RecordAlias.IsAlias(RecordAlias.Transaction, id))
+                id = RecordAlias.Resolve(RecordAlias.Transaction, id, read.Transactions.Where(t => CurrencyEntry(t) && Visible(t)).Select(t => t.Id));
             var record = read.Transaction(id) ?? read.Transaction(read.Request(id)?.TransactionId ?? "");
             Require(record != null && CurrencyEntry(record) && Visible(record), "Transaction not found or not available to you.");
             return FactionOperationResult.Success(Describe(record!));
@@ -87,7 +89,7 @@ internal sealed class JournalHistoryCommands(ICoreServerAPI api, System.Func<str
         string amount = terms.Amounts.Count == 0 ? "no currency component" : string.Join(", ", terms.Amounts.Select(p => Amount(p.Key, p.Value)));
         return $"{tx.Id}: {label} | {(sale ? "Payout: " : "Status: ")}{status} | {amount} | "
             + $"{(sale ? "Parcel" : "Reference")}: {terms.Origin.RecordId}"
-            + (tx.FinalizedUtc is { } utc ? " | Finalized: " + Time(utc) : "");
+            + (tx.FinalizedUtc is { } utc ? " | Finalized: " + Time(utc) : "") + RecordAlias.TransactionHint(tx.Id);
     }
 
     private string? LedgerRow(JournalCommit commit, string ledger)
@@ -112,7 +114,7 @@ internal sealed class JournalHistoryCommands(ICoreServerAPI api, System.Func<str
         reason ??= commit.Events.Select(e => e.Payload).OfType<AdjustmentCommitted>().FirstOrDefault()?.Reason;
         if (reason?.Length > 240) reason = reason[..240] + "...";
         return $"{request.TransactionId} | {Time(commit.Events[0].Utc)} | {label}"
-            + (values.Length == 0 ? "" : " | " + values) + (reason == null ? "" : " | " + reason) + $" | Receipt ID={request.Id}";
+            + (values.Length == 0 ? "" : " | " + values) + (reason == null ? "" : " | " + reason) + $" | Receipt ID={request.Id}" + RecordAlias.TransactionHint(request.TransactionId);
     }
 
     private static bool AffectsLedger(JournalPayload action, string ledger) => action switch

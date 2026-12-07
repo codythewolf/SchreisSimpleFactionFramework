@@ -1,15 +1,18 @@
 using System;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Text.Json.Serialization;
 using Vintagestory.API.Common;
 using static FactionFramework.EconomyJournal.JournalValidation;
 
 namespace FactionFramework.EconomyJournal;
 
 internal enum JournalLandKind { Wilderness, Expansion }
-internal sealed record JournalLandPlot(string Id, int MinX, int MinZ, int MaxX, int MaxZ)
+internal sealed record JournalLandPlot(string Id, int MinX, int MinZ, int MaxX, int MaxZ,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ParcelMarkerCorner? StartMarker = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ParcelMarkerCorner? EndMarker = null)
 {
-    internal ParcelSubplot ToParcel() => new() { Id = Id, MinX = MinX, MinZ = MinZ, MaxX = MaxX, MaxZ = MaxZ };
+    internal ParcelSubplot ToParcel() => new() { Id = Id, MinX = MinX, MinZ = MinZ, MaxX = MaxX, MaxZ = MaxZ, StartMarker = StartMarker, EndMarker = EndMarker };
 }
 internal sealed record JournalLandOrder(JournalLandKind Kind, string Selection, string Name, int Dimension,
     ImmutableArray<JournalLandPlot> Plots, string? GovernorChoice, ImmutableArray<string> Candidates,
@@ -53,7 +56,7 @@ internal sealed partial class JournalParcelDomain
         }
         Require(land.Kind == JournalLandKind.Wilderness && order.Parcel == land.Selection, "Invalid wilderness selection.");
         Recipient(caller, order.Recipient, unowned: true);
-        parcels.ValidateSelection(land.Dimension, selection.Plots);
+        parcels.ValidateWildernessSelection(land.Dimension, selection.Plots);
         string name = parcels.WildernessName(land.Name);
         string kind = Kind(order.Recipient);
         return (JournalLedgerAdapter.Json(land.Plots), name, parcels.ResolveOwnerAccess(kind, order.Recipient.Id)!,
@@ -68,7 +71,7 @@ internal sealed partial class JournalParcelDomain
         var recipient = new Party(selection.OwnerKind == "player" ? PartyKind.Player : PartyKind.Faction, selection.OwnerId);
         var config = LandPolicy(kind);
         var land = new JournalLandOrder(kind, selection.Id, name, selection.Dimension,
-            selection.Plots.Select(p => new JournalLandPlot(p.Id, p.MinX, p.MinZ, p.MaxX, p.MaxZ)).ToImmutableArray(),
+            selection.Plots.Select(p => new JournalLandPlot(p.Id, p.MinX, p.MinZ, p.MaxX, p.MaxZ, p.StartMarker, p.EndMarker)).ToImmutableArray(),
             selection.Choice.GovernorId, selection.Choice.Candidates.ToImmutableArray(), JournalPersistence.Hash(config), null, null);
         var cost = config.Cost(selection.Plots.Sum(p => p.Area));
         var order = new JournalParcelOrder(caller.Player!.PlayerUID, id, id, "", recipient, "", "", JournalPersistence.Hash("land"),

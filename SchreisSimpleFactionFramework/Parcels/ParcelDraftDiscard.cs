@@ -28,7 +28,7 @@ public sealed partial class ParcelService
             candidate.Parcels.RemoveAll(p => p.Id == id);
             // Financial completion markers and credits belong to the server register and are retained.
             Store(candidate); data = candidate;
-            api.Logger.Notification($"[FactionFramework] Discarded empty unowned draft '{previous.Name}' ({id}); actor={caller.Player?.PlayerUID ?? "server"}; no refund.");
+            LogCommittedChange($"Discarded empty unowned draft '{previous.Name}' ({id}); actor={caller.Player?.PlayerUID ?? "server"}; no refund.");
             return FactionOperationResult.Success($"Discarded empty draft '{previous.Name}' (ID={id}). No archived parcel or refund was created.");
         }
         catch (Exception error) { return MutationFailure("Draft discard rejected", error); }

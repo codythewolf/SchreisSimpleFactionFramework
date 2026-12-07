@@ -5,6 +5,7 @@ using Vintagestory.API.Common;
 using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Client;
+using Vintagestory.GameContent;
 
 namespace FactionFramework;
 
@@ -56,13 +57,59 @@ public sealed class BlockEconomyCoffer : Block
 public sealed class BlockEntityEconomyCoffer : BlockEntity
 {
     public const int ActionPacket = 24051, ViewPacket = 24052;
+    private const string LidAnimation = "lidopen";
+    private const string LidOpenAttribute = "lidOpen";
     public string CofferId { get; private set; } = "";
     private GuiDialogCoffer? dialog;
+    private bool lidOpen;
+
+    internal static void SetLidOpen(IWorldAccessor world, BlockPos pos, bool open)
+    {
+        if (world.BlockAccessor.GetBlockEntity(pos) is not BlockEntityEconomyCoffer coffer || coffer.lidOpen == open) return;
+        coffer.lidOpen = open;
+        coffer.MarkDirty();
+    }
+
+    public override void Initialize(ICoreAPI api)
+    {
+        base.Initialize(api);
+        if (api.Side == EnumAppSide.Client && lidOpen) UpdateLidAnimation();
+    }
+
+    private void UpdateLidAnimation()
+    {
+        var animation = GetBehavior<BEBehaviorAnimatable>()?.animUtil;
+        if (animation == null) return;
+        if (!lidOpen)
+        {
+            animation.StopAnimation(LidAnimation);
+            return;
+        }
+
+        if (animation.animator == null) animation.InitializeAnimator(Block.Code.ToString());
+        if (!animation.activeAnimationsByAnimCode.ContainsKey(LidAnimation))
+            animation.StartAnimation(new AnimationMetaData { Animation = LidAnimation, Code = LidAnimation });
+    }
+
     internal void SetAssignment(string id) { CofferId = id; MarkDirty(true); }
     public override void OnBlockPlaced(ItemStack byItemStack)
     { base.OnBlockPlaced(byItemStack); CofferId = byItemStack?.Attributes.GetString(EconomyService.CofferAttribute, "") ?? ""; MarkDirty(true); }
-    public override void ToTreeAttributes(ITreeAttribute tree) { base.ToTreeAttributes(tree); tree.SetString("cofferId", CofferId); }
-    public override void FromTreeAttributes(ITreeAttribute tree, IWorldAccessor world) { base.FromTreeAttributes(tree, world); CofferId = tree.GetString("cofferId", ""); }
+    public override void ToTreeAttributes(ITreeAttribute tree)
+    {
+        base.ToTreeAttributes(tree);
+        tree.SetString("cofferId", CofferId);
+        tree.SetBool(LidOpenAttribute, lidOpen);
+    }
+
+    public override void FromTreeAttributes(ITreeAttribute tree, IWorldAccessor world)
+    {
+        base.FromTreeAttributes(tree, world);
+        CofferId = tree.GetString("cofferId", "");
+        // The server starts with no live session when a block entity is loaded from the save.
+        if (world.Side != EnumAppSide.Client) return;
+        lidOpen = tree.GetBool(LidOpenAttribute);
+        if (Api != null) UpdateLidAnimation();
+    }
     public override void OnBlockRemoved()
     {
         if (Api.Side == EnumAppSide.Server)
@@ -97,8 +144,21 @@ public sealed class BlockEntityEconomyCoffer : BlockEntity
             return;
         }
         if (dialog != null && dialog.Session != view.Session) { dialog.ServerClosing = true; dialog.TryClose(); dialog.Dispose(); dialog = null; }
-        dialog ??= new GuiDialogCoffer(Pos.Copy(), capi);
-        dialog.Update(view); if (!dialog.IsOpened()) dialog.TryOpen();
+        if (dialog != null)
+        {
+            // A refresh in flight must not reopen the inventory after the player closes it.
+            if (dialog.IsOpened()) dialog.Update(view);
+            return;
+        }
+
+        dialog = new GuiDialogCoffer(Pos.Copy(), capi);
+        dialog.Update(view);
+        if (!dialog.TryOpen())
+        {
+            dialog.RequestSessionClose();
+            dialog.Dispose();
+            dialog = null;
+        }
     }
     public override void GetBlockInfo(IPlayer forPlayer, StringBuilder dsc)
     { base.GetBlockInfo(forPlayer, dsc); dsc.AppendLine(string.IsNullOrEmpty(CofferId) ? "Unassigned currency Coffer" : "Assigned currency Coffer; ledger authorization required."); }

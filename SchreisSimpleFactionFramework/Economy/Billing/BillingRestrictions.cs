@@ -77,8 +77,10 @@ public sealed partial class ParcelService
         {
             var next = candidate.Parcels.SingleOrDefault(p => p.Id == old.Id);
             if (next == null || next.OwnerKind != old.OwnerKind || next.OwnerId != old.OwnerId
-                || next.DimensionId != old.DimensionId || JsonSerializer.Serialize(next.Subplots) != JsonSerializer.Serialize(old.Subplots))
+                || next.DimensionId != old.DimensionId || !next.Subplots.Select(Geometry).SequenceEqual(old.Subplots.Select(Geometry)))
                 throw new InvalidOperationException(TransactionService.BillingMessage(run));
         }
+
+        static (string, int, int, int, int) Geometry(ParcelSubplot plot) => (plot.Id, plot.MinX, plot.MinZ, plot.MaxX, plot.MaxZ);
     }
 }

@@ -179,11 +179,23 @@ public sealed partial class FactionService
             .Concat(data.Cycles.Where(c => InfluenceUpkeepData.Open(c) && (factions == null || factions.ContainsKey(c.FactionId)))
                 .Select(c => (long?)c.DueDay)).Min();
 
+    internal IEnumerable<string> IssuedFactionBillIds => factionData.MembershipTaxes.Cycles
+        .Where(cycle => cycle.IssuanceOrder != null).Select(cycle => cycle.Id)
+        .Concat(factionData.Influence.Upkeep.Cycles.Where(cycle => cycle.Issued).Select(cycle => cycle.Id));
+
     internal InfluenceUpkeepCycle[] OutstandingUpkeep(string? faction = null)
     {
         var funded = factionData.Economy.TaxPayments.Where(p => p.Upkeep).Select(p => p.CycleId).ToHashSet();
         return factionData.Influence.Upkeep.Cycles.Where(c => c.Issued && c.Closure == null && !(JournalBillFunded?.Invoke(c.Id) ?? funded.Contains(c.Id))
             && (faction == null || c.FactionId == faction)).OrderBy(c => c.DueDay).ThenBy(c => c.FoundedSequence).ToArray();
+    }
+
+    internal void RequireQuotedUpkeep(InfluenceUpkeepCycle quoted)
+    {
+        var current = OutstandingUpkeep(quoted.FactionId).SingleOrDefault(bill => bill.Id == quoted.Id)
+            ?? throw new InvalidOperationException("This upkeep bill is already settled or waived.");
+        if (current != quoted)
+            throw new InvalidOperationException("Upkeep terms changed. Request a new preview.");
     }
 
     internal bool UpkeepUsesCurrency(string tag) => IsLoaded && (factionData.Influence.Upkeep.Cycles.Any(c =>

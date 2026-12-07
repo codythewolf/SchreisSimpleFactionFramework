@@ -1,5 +1,7 @@
 # Economy journal parcel-sale adapter — 2026-11-23
 
+> Development milestone. This report preserves the activation state and measurements from its date. For the current default journal and operator procedures, see [backend selection](CONFIGURATION.md#economy-backend-for-development-worlds).
+
 ## Scope and activation
 
 This stage implements **listed sales of owned parcels** in the inactive replacement economy. It covers inventory-funded and ledger-funded purchases, the ownership change, seller settlement, failed-transfer refunds and recovery. It is the first parcel/domain adapter, not the completed migration of every parcel operation.

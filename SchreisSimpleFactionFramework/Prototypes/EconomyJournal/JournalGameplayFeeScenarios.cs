@@ -87,6 +87,7 @@ public sealed class JournalGameplayFeeScenarios : AtlasScenarioBase, IClassFixtu
         return new(types, requirements, factions, parcels, currency, host);
     }
 
+#if SSFF_DEVELOPER_DIAGNOSTICS
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
     public async Task S01_NativeFactionRejectionRestoresAttributedItemsAndRetryIssuesOneCharter()
     {
@@ -122,6 +123,8 @@ public sealed class JournalGameplayFeeScenarios : AtlasScenarioBase, IClassFixtu
         Assert.Equal(13, host.Read().Transaction(record.Id)!.Currencies["coins"].Delivered);
         Assert.False(fixture.Factions.HasLegacyFinancialRecords);
     }
+
+#endif
 
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
     public async Task S02_MulticurrencySoIFeeConsumesGrantAndSavesInterruptedRelocation()
@@ -328,8 +331,12 @@ public sealed class JournalGameplayFeeScenarios : AtlasScenarioBase, IClassFixtu
         await JournalEconomyCommandScenarios.Say(owner, "/coffer bind me coins", "Bound Coffer");
         string replacement = block.CofferId;
         Assert.NotEqual(original, replacement);
-        string remote = await Preview("/coffer invalidate me coins");
+        string remotePreview = await JournalEconomyCommandScenarios.Say(owner, "/coffer invalidate me coins", "Funds remain in the ledger");
+        const string shortPrefix = "Confirm within 60 seconds by typing: ";
+        string remote = Assert.Single(remotePreview.Split('\n'), line => line.StartsWith(shortPrefix, StringComparison.Ordinal))[shortPrefix.Length..];
+        Assert.StartsWith("/coffer confirm q-", remote);
         await JournalEconomyCommandScenarios.Say(owner, remote, "Invalidated Coffer");
+        await JournalEconomyCommandScenarios.Say(owner, remote, "confirmation missing or expired");
         Assert.True(host.Read().Coffer(replacement)!.Invalidated);
         Assert.Empty(block.CofferId);
         Assert.Equal(9, host.Read().Balance(ledger.Id, "coins"));

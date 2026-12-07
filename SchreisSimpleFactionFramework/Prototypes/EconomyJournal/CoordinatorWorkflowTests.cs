@@ -107,7 +107,7 @@ public sealed class CoordinatorWorkflowTests
     {
         var store = new CoordinatorStore(); var bank = CoordinatorFixture.Create(store); string id = Guid.NewGuid().ToString("N");
         var view = bank.Read(); var account = view.Account(CoordinatorFixture.A, "coins")!; var before = account.Coins.Values.Single();
-        const string nextJson = "{\"SchemaVersion\":2,\"Currencies\":{},\"TestRevision\":2}"; string afterHash = JournalPersistence.CatalogueHash(nextJson);
+        const string nextJson = "{\"Format\":\"ssff-release\",\"SchemaVersion\":1,\"Currencies\":{},\"TestRevision\":2}"; string afterHash = JournalPersistence.CatalogueHash(nextJson);
         var movement = new J.MoneyMovement([new(new(EndpointKind.System, "valuation"), "coins", -100), new(new(EndpointKind.Ledger, CoordinatorFixture.A), "coins", 100)],
             [new(CoordinatorFixture.A, "coins", before.Id, before, before with { UnitValue = 2 })], [],
             [new(CoordinatorFixture.A, "coins", view.Ledger(CoordinatorFixture.A)!.Revision, account.Revision)], view.CatalogueHash);
@@ -118,7 +118,7 @@ public sealed class CoordinatorWorkflowTests
         Assert.Throws<InvalidDataException>(() => CoordinatorFixture.Submit(bank, id, payload));
         CoordinatorFixture.Checkpoint(bank); var loaded = JournalCoordinator.Open(store, new CoordinatorPolicy(), ContractFixture.World);
         Assert.Equal(200, loaded.Read().Balance(CoordinatorFixture.A, "coins")); JournalCheckpointValidation.Validate(loaded.Snapshot());
-        string zero = Guid.NewGuid().ToString("N"); const string finalJson = "{\"SchemaVersion\":2,\"Currencies\":{},\"TestRevision\":3}";
+        string zero = Guid.NewGuid().ToString("N"); const string finalJson = "{\"Format\":\"ssff-release\",\"SchemaVersion\":1,\"Currencies\":{},\"TestRevision\":3}";
         var empty = new J.MoneyMovement([], [], [], [], loaded.Read().CatalogueHash);
         CoordinatorFixture.Submit(loaded, zero, new TransactionOpened(CoordinatorFixture.Terms(JournalTransactionKind.CatalogueChange, 0)),
             new CatalogueCommitted(loaded.Read().CatalogueHash, JournalPersistence.CatalogueHash(finalJson), loaded.Read().CatalogueJson, finalJson, empty, "metadata only"));

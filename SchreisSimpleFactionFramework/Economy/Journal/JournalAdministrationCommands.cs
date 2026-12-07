@@ -23,7 +23,7 @@ internal sealed class JournalAdministrationCommands(ICoreServerAPI api, JournalR
         var ledger = JournalLedgerReference.Resolve(api, findFaction, runtime, policy, caller, reference, EconomyRight.View, utc);
         string id = PreviewConfirmation.NewToken();
         runtime.Ledgers.Freeze(caller, id, id, ledger.Id, frozen, reason, utc);
-        return FactionOperationResult.Success($"Ledger {ledger.Id} {(frozen ? "frozen" : "unfrozen")}. Transaction: {id}.");
+        return FactionOperationResult.Success($"Ledger {ledger.Id} {(frozen ? "frozen" : "unfrozen")}.\nAlias: {RecordAlias.Format(RecordAlias.Transaction, id)}. Transaction: {id}.");
     }
 
     internal FactionOperationResult Adjust(Caller caller, string reference, string tag, string action, string entry, long quantity,
@@ -37,8 +37,8 @@ internal sealed class JournalAdministrationCommands(ICoreServerAPI api, JournalR
             ?? throw new InvalidOperationException("Unknown ledger. Freeze an open ledger before applying an explicit correction.");
         string id = PreviewConfirmation.NewToken();
         if (action == "add") runtime.Ledgers.Issue(caller, id, id, ledger.Id, tag, entry, quantity, reason, utc);
-        else runtime.Ledgers.Remove(caller, id, ledger.Id, tag, entry, quantity, reason, utc);
-        return FactionOperationResult.Success($"Ledger correction posted. Transaction: {id}.");
+        else runtime.Ledgers.Remove(caller, id, ledger.Id, tag, runtime.Ledgers.ResolveCoinGroup(ledger.Id, tag, entry), quantity, reason, utc);
+        return FactionOperationResult.Success($"Ledger correction posted.\nAlias: {RecordAlias.Format(RecordAlias.Transaction, id)}. Transaction: {id}.");
     }
 
     internal FactionOperationResult Inspect(Caller caller, string id)
@@ -52,25 +52,16 @@ internal sealed class JournalAdministrationCommands(ICoreServerAPI api, JournalR
         var record = Record(caller, id);
         string directory = api.GetOrCreateDataPath("FactionFrameworkEconomyAudit/" + JournalPersistence.Hash(record.WorldId));
         string path = Path.Combine(directory, record.Transaction.Id + ".json");
-        string temporary = path + "." + PreviewConfirmation.NewToken() + ".tmp";
-        try
-        {
-            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                JsonSerializer.Serialize(output, record, Pretty);
-                output.Flush(true);
-            }
-            File.Move(temporary, path, overwrite: true);
-        }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        AtomicFile.Write(path, JsonSerializer.SerializeToUtf8Bytes(record, Pretty), overwrite: true);
         return FactionOperationResult.Success("Audit record exported to " + path);
     }
 
     private AuditRecord Record(Caller caller, string id)
     {
         RequireAdministrator(caller);
-        Id(id);
         var view = runtime.Read();
+        id = view.ResolveTransactionReference(id);
+        Id(id);
         var transaction = view.Transaction(id) ?? throw new InvalidOperationException("Unknown transaction ID.");
         var commits = runtime.ReadAudit(history => history.OrderBy(c => c.Receipt.FirstSequence).ToArray(), id);
         Require(commits.Length > 0 && commits[0].Events[0].Payload is TransactionOpened, "Transaction history is unavailable.");
@@ -99,7 +90,7 @@ internal sealed class JournalAdministrationCommands(ICoreServerAPI api, JournalR
     {
         RequireAdministrator(caller);
         Reason(reason);
-        var target = runtime.RecoveryTarget(id);
+        var target = runtime.RecoveryTarget(runtime.Read().ResolveTransactionReference(id));
         string origin = target.Terms.Origin.Service;
         Require(origin switch
         {

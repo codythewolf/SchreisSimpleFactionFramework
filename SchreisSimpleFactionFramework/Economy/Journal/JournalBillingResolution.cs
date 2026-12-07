@@ -28,6 +28,15 @@ internal sealed class JournalBillingResolution(JournalCoordinator bank, JournalL
         return quotes[actor] = new(PreviewConfirmation.NewToken(), actor, order, utc.AddSeconds(60));
     }
 
+    internal string ConfirmCode(Caller caller, string[] args, DateTimeOffset utc)
+    {
+        string actor = EconomyService.Actor(caller);
+        if (!quotes.TryGetValue(actor, out var quote) || PreviewConfirmation.IsExpired(quote.Expires, utc)
+            || !BillReference.MatchesResolution(args, quote.Id, quote.Order.Bill, quote.Order.Disposition))
+            throw new InvalidOperationException("Confirmation must match the held bill, disposition and current quote. Request a fresh preview.");
+        return quote.Id;
+    }
+
     internal RequestReceipt Confirm(Caller caller, string token, DateTimeOffset utc)
     {
         Require(caller.HasPrivilege(Privilege.controlserver), "Administrator privilege required.");

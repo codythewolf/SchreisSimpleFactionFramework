@@ -68,14 +68,15 @@ internal sealed class JournalCofferCommands(ICoreServerAPI api, JournalRuntime r
         quotes.Prune(now);
         quotes[EconomyService.Actor(caller)] = new(token, link, pos?.Copy(), now.AddSeconds(60));
         return FactionOperationResult.Success($"Invalidate Coffer {link.Id} | Ledger: {link.Ledger} | Currency: {link.Currency}. "
-            + $"Funds remain in the ledger. Old assigned items will no longer activate.\nConfirm within 60 seconds:\n/coffer confirm {token}");
+            + "Funds remain in the ledger. Old assigned items will no longer activate."
+            + PreviewConfirmation.Prompt("/coffer confirm ", token));
     }
 
     internal FactionOperationResult Confirm(Caller caller, string token)
     {
         runtime.Read();
         string actor = EconomyService.Actor(caller);
-        Require(quotes.TryMatch(actor, token, actor, DateTimeOffset.UtcNow, out var quote), "Coffer confirmation missing or expired.");
+        Require(quotes.TryMatchShort(actor, token, actor, DateTimeOffset.UtcNow, out var quote), "Coffer confirmation missing or expired.");
         quotes.Remove(actor);
         var current = Coffers.Manage(caller, quote.Link.Id);
         Require(current == quote.Link, "Coffer state changed; request a fresh preview.");

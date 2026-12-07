@@ -5,6 +5,7 @@ using Atlas.XUnit;
 using FactionFramework;
 using FactionFramework.EconomyJournal;
 using Vintagestory.API.Common;
+using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
 using Vintagestory.Common;
@@ -101,16 +102,36 @@ public sealed class PackagedJournalStartupScenarios(PackagedJournalSeed seed) : 
         await Say(leader, seed.WalletConfirmation, "Paid");
 
         using var capture = new EconomyBenchmarkScenarios.ViewCapture(Api);
+        CheckCofferAssets();
         for (int index = 0; index < Online; index++)
         {
             var user = players[index];
             await Say(user, "/coffer create", "Unassigned Coffer received");
             var block = await PlaceCoffer(user, index);
+            Assert.IsType(Api.ClassRegistry.GetBlockEntityBehaviorClass("Animatable"), Assert.Single(block.Behaviors));
+            Assert.False(LidOpen(block));
+            if (index == 0)
+            {
+                SendCofferAction(block, user, new() { Action = "open" });
+                Assert.False(LidOpen(block));
+            }
             string ledger = host.Read().Ledger(Player(user))!.Id;
             string cofferId = host.Coffers!.Bind(RuntimeFixture.As(user), ledger, Currency, block.Pos);
-            host.Coffers.OpenCoffer(user.Player, block.Pos, block.CofferId);
+            SendCofferAction(block, user, new() { Action = "open" });
             Assert.False(capture.View(user).Close);
-            if (index == 0) { seed.Position = block.Pos.Copy(); seed.Coffer = cofferId; }
+            Assert.True(LidOpen(block));
+            if (index == 0)
+            {
+                SendCofferAction(block, user, new() { Action = "close", Session = "stale" });
+                Assert.True(LidOpen(block));
+                SendCofferAction(block, user, new() { Action = "close", Session = capture.View(user).Session });
+                Assert.True(capture.View(user).Close);
+                Assert.False(LidOpen(block));
+                SendCofferAction(block, user, new() { Action = "open" });
+                Assert.True(LidOpen(block));
+                seed.Position = block.Pos.Copy();
+                seed.Coffer = cofferId;
+            }
         }
         Assert.Equal(Online, host.Read().Coffers.Count(c => !c.Invalidated));
         var payments = new List<double>();
@@ -185,7 +206,7 @@ public sealed class PackagedJournalStartupScenarios(PackagedJournalSeed seed) : 
         seed.LeaderCoins = Coins(returningLeader);
         returningLeader.Player.Disconnect();
         await World.Until(() => !returningLeader.IsConnected);
-        CopyRestartData();
+        CopyRestartData(Api, PackagedJournalSeed.DirectoryPath);
         if (backupHandoff != null && archived != null)
         {
             var savePath = ((ServerMain)Api.World).Config.WorldConfig.SaveFileLocation;
@@ -231,9 +252,14 @@ public sealed class PackagedJournalStartupScenarios(PackagedJournalSeed seed) : 
         await World.Until(() => Api.World.BlockAccessor.GetBlockEntity(seed.Position) != null, timeoutTicks: 3000);
         var coffer = Assert.IsType<BlockEntityEconomyCoffer>(Api.World.BlockAccessor.GetBlockEntity(seed.Position));
         Assert.Equal(seed.Coffer, coffer.CofferId);
+        Assert.False(LidOpen(coffer));
         using var capture = new EconomyBenchmarkScenarios.ViewCapture(Api);
         host.Coffers!.OpenCoffer(leader.Player, coffer.Pos, coffer.CofferId);
         Assert.False(capture.View(leader).Close);
+        Assert.True(LidOpen(coffer));
+        host.Coffers.CloseAt(coffer.Pos);
+        Assert.True(capture.View(leader).Close);
+        Assert.False(LidOpen(coffer));
         long before = host.Read().Sequence;
         await Say(leader, seed.WalletConfirmation, "Payment already completed");
         Assert.Equal(before, host.Read().Sequence);
@@ -255,6 +281,30 @@ public sealed class PackagedJournalStartupScenarios(PackagedJournalSeed seed) : 
         if (index != 0) Api.Permissions.DenyPrivilege(player.Player.PlayerUID, Privilege.controlserver);
         return player;
     }
+
+    private void CheckCofferAssets()
+    {
+        var block = Assert.IsType<BlockEconomyCoffer>(Api.World.GetBlock(new AssetLocation(EconomyService.CofferCode)));
+        var shapePath = block.Shape.Base.Clone().WithPathPrefixOnce("shapes/").WithPathAppendixOnce(".json");
+        var shape = Assert.IsType<Shape>(Shape.TryGet(Api, shapePath));
+        var lid = Assert.Single(shape.Animations, animation => animation.Code == "lidopen");
+        Assert.Equal(EnumEntityActivityStoppedHandling.Rewind, lid.OnActivityStopped);
+        Assert.Equal(EnumEntityAnimationEndHandling.Hold, lid.OnAnimationEnd);
+        var texture = new AssetLocation(shape.Textures["coffer-texturedraftv1"].ToString())
+            .WithPathPrefixOnce("textures/").WithPathAppendixOnce(".png");
+        Assert.NotNull(Api.Assets.TryGet(texture));
+        Assert.Null(Api.Assets.TryGet(new AssetLocation(block.Code.Domain, "blocktypes/coffer_wip.json")));
+    }
+
+    private static bool LidOpen(BlockEntityEconomyCoffer block)
+    {
+        var attributes = new TreeAttribute();
+        block.ToTreeAttributes(attributes);
+        return attributes.GetBool("lidOpen");
+    }
+
+    private static void SendCofferAction(BlockEntityEconomyCoffer block, ITestPlayer player, CofferRequest request)
+        => block.OnReceivedClientPacket(player.Player, BlockEntityEconomyCoffer.ActionPacket, JsonSerializer.SerializeToUtf8Bytes(request));
 
     private async Task<BlockEntityEconomyCoffer> PlaceCoffer(ITestPlayer owner, int index)
     {
@@ -285,28 +335,28 @@ public sealed class PackagedJournalStartupScenarios(PackagedJournalSeed seed) : 
         await World.SaveNow();
         var server = (ServerMain)Api.World;
         await World.Until(() => !server.PlayerDataManager.playerDataDirty && !server.PlayerDataManager.playerGroupsDirty, timeoutTicks: 3000);
-        CopyRestartData();
+        CopyRestartData(Api, PackagedJournalSeed.DirectoryPath);
     }
 
-    private void CopyRestartData()
+    internal static void CopyRestartData(ICoreServerAPI api, string seedDirectory)
     {
         foreach (string part in new[] { "ModConfig", "Playerdata", "FactionFrameworkJournalInventory", "FactionFrameworkJournalCatalogue" })
         {
-            string native = Api.GetOrCreateDataPath(part);
+            string native = api.GetOrCreateDataPath(part);
             foreach (string file in Directory.EnumerateFiles(native, "*.json", SearchOption.AllDirectories))
             {
-                string target = Path.Combine(PackagedJournalSeed.DirectoryPath, part, Path.GetRelativePath(native, file));
+                string target = Path.Combine(seedDirectory, part, Path.GetRelativePath(native, file));
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.Copy(file, target, overwrite: true);
             }
         }
-        string data = Path.GetDirectoryName(Api.GetOrCreateDataPath("ModConfig"))!;
+        string data = Path.GetDirectoryName(api.GetOrCreateDataPath("ModConfig"))!;
         foreach (string name in new[] { "playerdata.json", "playergroups.json" })
         {
             string file = Path.Combine(data, name);
-            if (File.Exists(file)) File.Copy(file, Path.Combine(PackagedJournalSeed.DirectoryPath, name), overwrite: true);
+            if (File.Exists(file)) File.Copy(file, Path.Combine(seedDirectory, name), overwrite: true);
         }
-        Assert.All(ConfigurationDefaults.Files, name => Assert.True(File.Exists(Path.Combine(PackagedJournalSeed.DirectoryPath, "ModConfig", name)), name));
+        Assert.All(ConfigurationDefaults.Files, name => Assert.True(File.Exists(Path.Combine(seedDirectory, "ModConfig", name)), name));
     }
 
     private static string Confirmation(string reply, string prefix) => Assert.Single(reply.Split('\n'), line => line.StartsWith(prefix, StringComparison.Ordinal)).Trim();

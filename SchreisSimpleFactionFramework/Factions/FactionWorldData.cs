@@ -4,14 +4,15 @@ namespace FactionFramework
 {
     public class FactionWorldData
     {
-        public int SchemaVersion { get; set; } = 0;
+        [System.Text.Json.Serialization.JsonRequired] public string Format { get; init; } = ReleaseDataFormat.Identifier;
+        [System.Text.Json.Serialization.JsonRequired] public int SchemaVersion { get; set; } = ReleaseDataFormat.InitialSchemaVersion;
         // Written in the same world-data object as founding; retained after faction deletion.
         public List<string> CompletedFoundingTransactions { get; set; } = new();
-        public EconomyWorldData Economy { get; set; } = new();
-        public MembershipTaxData MembershipTaxes { get; set; } = new();
-        public FactionDiplomacyData Diplomacy { get; set; } = new();
-        public int DiplomacyVersion { get; set; } = 1;
-        public InfluenceWorldData Influence { get; set; } = new();
+        [System.Text.Json.Serialization.JsonRequired] public EconomyWorldData Economy { get; set; } = new();
+        [System.Text.Json.Serialization.JsonRequired] public MembershipTaxData MembershipTaxes { get; set; } = new();
+        [System.Text.Json.Serialization.JsonRequired] public FactionDiplomacyData Diplomacy { get; set; } = new();
+        [System.Text.Json.Serialization.JsonRequired] public int DiplomacyVersion { get; set; } = 1;
+        [System.Text.Json.Serialization.JsonRequired] public InfluenceWorldData Influence { get; set; } = new();
         [System.Text.Json.Serialization.JsonRequired] public TerritoryOutboxData Territory { get; set; } = new();
 
         [System.Text.Json.Serialization.JsonRequired]
@@ -26,6 +27,7 @@ namespace FactionFramework
         {
             return new FactionWorldData
             {
+                Format = Format,
                 SchemaVersion = SchemaVersion,
                 CompletedFoundingTransactions = new(CompletedFoundingTransactions),
                 Economy = economy.Copy(),
@@ -35,14 +37,31 @@ namespace FactionFramework
                 Influence = Influence.Copy(),
                 Territory = Territory.Copy(),
 
-                Factions = Factions.ConvertAll(faction => faction.Copy())
+                Factions = Factions.ConvertAll(faction => faction.CopyForWorld())
             };
+        }
+
+        internal FactionWorldData WithCustomData(FactionRecord faction, FactionCustomData data)
+        {
+            var copy = (FactionWorldData)MemberwiseClone();
+            copy.Factions = Factions.ConvertAll(record => record == faction ? record.CopyForWorld(data) : record);
+            return copy;
         }
     }
 
 
     public class FactionRecord
     {
+        [System.Text.Json.Serialization.JsonInclude]
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        internal FactionCustomData? CustomData { get; set; }
+
+        internal FactionRecord CopyForWorld(FactionCustomData? data = null)
+        {
+            var copy = Copy();
+            copy.CustomData = data ?? CustomData;
+            return copy;
+        }
         
         public string Id { get; set; } = "";
 

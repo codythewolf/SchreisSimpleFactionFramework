@@ -51,15 +51,18 @@ namespace FactionFramework
         private string? auditWarning;
         private FactionAuditSettings? auditSettings;
 
-        internal OnCommandDelegate AuditedHandler(OnCommandDelegate handler, string action) => args =>
+        internal OnCommandDelegate AuditedHandler(OnCommandDelegate handler, string action)
+            => args => WithAuditActor(args.Caller.Player, action, () => handler(args));
+
+        internal T WithAuditActor<T>(IPlayer? actor, string action, Func<T> change)
         {
             var oldActor = auditActor;
             string oldAction = auditAction;
-            auditActor = args.Caller.Player;
+            auditActor = actor;
             auditAction = action;
-            try { return handler(args); }
+            try { return change(); }
             finally { auditActor = oldActor; auditAction = oldAction; }
-        };
+        }
 
         private string AuditDirectory => Path.Combine(api.GetOrCreateDataPath("FactionFrameworkAudit"),
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(api.WorldManager.SaveGame.SavegameIdentifier.ToString()))));

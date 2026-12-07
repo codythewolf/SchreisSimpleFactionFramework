@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Newtonsoft.Json;
+using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 
 namespace FactionFramework;
@@ -32,7 +33,7 @@ internal static class ConfigurationInitialization
         return api.LoadModConfig<T>(name) ?? throw new InvalidOperationException("Existing " + name + " does not contain a configuration object. It was preserved; correct or restore the file.");
     }
 
-    internal static string ConfigPath(ICoreServerAPI api, string name)
+    internal static string ConfigPath(ICoreAPI api, string name)
     {
         if (string.IsNullOrWhiteSpace(name) || Path.GetFileName(name) != name)
             throw new InvalidOperationException("Configuration name must be a filename within ModConfig.");
@@ -66,28 +67,13 @@ internal static class ConfigurationInitialization
         return false;
     }
 
-    internal static void Store<T>(ICoreServerAPI api, T value, string name)
+    internal static void Store<T>(ICoreAPI api, T value, string name)
     {
         // Serialize before opening anything. Publish from the same directory so readers cannot see a partial JSON file.
         string path = ConfigPath(api, name);
         byte[] bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(value, Formatting.Indented));
-        WriteFile(path, bytes, overwrite: true);
+        AtomicFile.Write(path, bytes, overwrite: true);
     }
 
-    internal static bool WriteNew(string path, byte[] bytes) => WriteFile(path, bytes, overwrite: false);
-    internal static void Replace(string path, byte[] bytes) => WriteFile(path, bytes, overwrite: true);
-
-    private static bool WriteFile(string path, byte[] bytes, bool overwrite)
-    {
-        string target = Path.GetFullPath(path);
-        string temporary = Path.Combine(Path.GetDirectoryName(target)!, "." + Path.GetFileName(target) + "." + Guid.NewGuid().ToString("N") + ".tmp");
-        try
-        {
-            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            { output.Write(bytes); output.Flush(true); }
-            try { File.Move(temporary, target, overwrite); return true; }
-            catch (IOException) when (!overwrite && File.Exists(target)) { return false; /* A concurrently created operator file wins. */ }
-        }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
-    }
+    internal static bool WriteNew(string path, byte[] bytes) => AtomicFile.Write(path, bytes, overwrite: false);
 }

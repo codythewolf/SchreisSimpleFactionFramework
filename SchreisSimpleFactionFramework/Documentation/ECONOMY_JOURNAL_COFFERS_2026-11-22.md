@@ -1,5 +1,7 @@
 # Economy journal deposits and Coffers — 2026-11-22
 
+> Development milestone. This report preserves the activation state and measurements from its date. For the current default journal and operator procedures, see [backend selection](CONFIGURATION.md#economy-backend-for-development-worlds).
+
 Work began on 2026-11-22; final verification completed on 2026-11-23 (America/Whitehorse).
 
 ## Activation boundary

@@ -40,4 +40,4 @@ The existing town and province types remain residences. An administrator can cre
 
 An ordinary player can then found a guild with `/faction create "guild" "Test Guild"`, meeting its rusty-gear founding requirement as usual. Association types do not need residential parent permissions for affiliations.
 
-The new approval list and lifetime setting have defaults for older saves and configs. Save schema version 2 is retained; existing affiliation IDs remain valid. No edits to live game saves or configuration are required to install the feature.
+The faction register stores affiliation IDs and pending approvals in public schema 1. The faction-type configuration controls the approval lifetime.

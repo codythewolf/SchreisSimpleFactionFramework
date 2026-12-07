@@ -1,10 +1,40 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using FactionFramework;
+using FactionFramework.EconomyJournal;
 using Xunit;
 
 namespace EconomyJournalPrototype;
 
 public sealed class EconomyStartupSelectionTests
 {
+    [Fact]
+    public void DevelopmentJournalWithTheSameSchemaNumberIsRejectedEvenWithAValidHash()
+    {
+        const string world = "release-schema-test";
+        var manifest = new JournalManifest(JournalPersistence.Schema, world, 0, 0,
+            JournalPersistence.CatalogueHash("{}"), [], [], null);
+        byte[] release = JournalPersistence.EncodeManifest(manifest);
+        Assert.Equal("ssff-release", JournalPersistence.DecodeManifest(world, release).Format);
+        Assert.Equal(1, manifest.Schema);
+
+        var envelope = JsonNode.Parse(release)!.AsObject();
+        var payload = envelope["Payload"]!.AsObject();
+        payload.Remove("Format");
+        envelope["Hash"] = JournalPersistence.Hash(new
+        {
+            Schema = 1,
+            WorldId = world,
+            Kind = JournalBlockKind.Manifest,
+            FirstSequence = 0L,
+            LastSequence = 0L,
+            Payload = JsonSerializer.SerializeToElement(payload)
+        });
+        var error = Assert.Throws<InvalidDataException>(() =>
+            JournalPersistence.DecodeManifest(world, JsonSerializer.SerializeToUtf8Bytes(envelope)));
+        Assert.Contains("Closed-development saves are not supported", error.Message);
+    }
+
     [Theory]
     [InlineData(null, false, false, false, true)]
     [InlineData("legacy", false, false, false, false)]

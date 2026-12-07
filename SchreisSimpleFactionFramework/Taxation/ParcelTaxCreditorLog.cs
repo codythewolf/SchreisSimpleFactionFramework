@@ -85,12 +85,13 @@ internal sealed partial class ParcelTaxCreditorLog
             ? $"'{parcelName}' (ID={parcelId})" : $"parcel ID={parcelId}";
 
         var entries = new List<(long Order, string Text)>();
+        string Reference(string id, bool isBill) => isBill ? $"Alias: {BillReference.Alias(id)} | Bill ID={id}" : $"Cycle ID={id}";
         void Add(ParcelTaxCycle cycle, string text, long? order = null)
-            => entries.Add((order ?? cycle.DueDay, $"{(scope == TaxLogScope.Both || creditorId == ParcelTaxData.MaintenanceCreditor ? ParcelTaxData.ChargeLabel(cycle.CreditorId) + " | " : "")}{text} | {ParcelLabel(cycle.ParcelId)} | {(issued.Contains(cycle.Id) ? "Bill" : "Cycle")} ID={cycle.Id}"));
+            => entries.Add((order ?? cycle.DueDay, $"{(scope == TaxLogScope.Both || creditorId == ParcelTaxData.MaintenanceCreditor ? ParcelTaxData.ChargeLabel(cycle.CreditorId) + " | " : "")}{text} | {ParcelLabel(cycle.ParcelId)} | {Reference(cycle.Id, issued.Contains(cycle.Id))}"));
         void AddMembership(MembershipTaxCycle cycle, string text, long? order = null)
-            => entries.Add((order ?? cycle.DueDay, $"Membership | {text} | Member: {parcels.OwnerDescription(new() { OwnerKind = "player", OwnerId = cycle.PlayerUid })} | {(cycle.IssuanceOrder != null ? "Bill" : "Cycle")} ID={cycle.Id}"));
+            => entries.Add((order ?? cycle.DueDay, $"Membership | {text} | Member: {parcels.OwnerDescription(new() { OwnerKind = "player", OwnerId = cycle.PlayerUid })} | {Reference(cycle.Id, cycle.IssuanceOrder != null)}"));
         void AddUpkeep(InfluenceUpkeepCycle cycle, string text, long? order = null)
-            => entries.Add((order ?? cycle.DueDay, $"SoI upkeep | {text} | {cycle.Name} | Faction ID={cycle.FactionId} | Bill ID={cycle.Id}"));
+            => entries.Add((order ?? cycle.DueDay, $"SoI upkeep | {text} | {cycle.Name} | Faction ID={cycle.FactionId} | {Reference(cycle.Id, cycle.Issued)}"));
         void AddPayment(string bill, string text, long? order = null)
         {
             if (cycles.TryGetValue(bill, out var cycle)) Add(cycle, text, order);
@@ -102,7 +103,7 @@ internal sealed partial class ParcelTaxCreditorLog
         if (journal != null)
         {
             var bills = cycles.Keys.Concat(memberships.Keys).Concat(upkeep.Keys).ToHashSet(StringComparer.Ordinal);
-            foreach (var row in JournalTaxLog.Read(journal, creditorId, bills, incomingOnly, Amount))
+            foreach (var row in JournalTaxLog.Read(journal, creditorId, bills, incomingOnly, Amount, api))
                 AddPayment(row.Bill, row.Text, incomingOnly ? row.ReceivedUtc?.UtcTicks : null);
         }
         else AddLegacyPayments(economy!, creditorId, scope, incomingOnly, AddPayment);
@@ -121,7 +122,7 @@ internal sealed partial class ParcelTaxCreditorLog
                             || (journalRead != null ? journalRead.RecurringChargeFunded(cycle.Id) || journalRead.Transaction(cycle.Id)?.Forgiveness != null
                                 : fundedMembership!.Contains(cycle.Id)) ? 0 : cycle.Amount)}");
                 if (cycle.Closure is { } ended) AddMembership(cycle, $"Cycle ended | {ended.Reason} | Day {ended.GameDay:0.##}");
-                if (cycle.Clearance is { } cleared) AddMembership(cycle, $"Bill cleared | {cleared.Reason} | Actor: {cleared.Actor} | Day {cleared.GameDay:0.##}");
+                if (cycle.Clearance is { } cleared) AddMembership(cycle, $"Bill cleared | {cleared.Reason} | Actor: {PlayerDisplayName.Actor(api, cleared.Actor)} | Day {cleared.GameDay:0.##}");
             }
             foreach (var bill in world.Taxes.Obligations)
                 if (cycles.TryGetValue(bill.CycleId, out var cycle))
@@ -156,12 +157,12 @@ internal sealed partial class ParcelTaxCreditorLog
             foreach (var (billId, forgiveness) in world.Taxes.Forgiveness)
                 if (cycles.TryGetValue(billId, out var cycle))
                     Add(cycle, $"Bill forgiven | {Amount(cycle.Terms.Currency, forgiveness.Amount)} | Day {forgiveness.GameDay:0.##}"
-                        + $" | Actor: {forgiveness.Actor} | Reason: {forgiveness.Reason} | Forgiveness ID={forgiveness.Id}");
+                        + $" | Actor: {PlayerDisplayName.Actor(api, forgiveness.Actor)} | Reason: {forgiveness.Reason} | Forgiveness ID={forgiveness.Id}");
             foreach (var resolution in journalRead?.TaxReceivableResolutions ?? economy?.TaxReceivableResolutions.Values.AsEnumerable() ?? [])
                 foreach (var bill in resolution.Bills)
                     if (cycles.TryGetValue(bill.CycleId, out var cycle))
                         Add(cycle, $"Creditor dissolved | {(resolution.Disposition == TaxReceivableDisposition.Forgive ? "Bill forgiven" : "Bill reassigned to server treasury")}"
-                            + $" | {Amount(bill.Currency, bill.Amount)} | Day {resolution.GameDay:0.##} | Actor: {resolution.Actor}");
+                            + $" | {Amount(bill.Currency, bill.Amount)} | Day {resolution.GameDay:0.##} | Actor: {PlayerDisplayName.Actor(api, resolution.Actor)}");
             foreach (var skipped in world.Authority.Events.Where(e => scope != TaxLogScope.Membership && e.Action == "tax-opening-skipped" && e.ReferenceId != null))
             {
                 using var detail = JsonDocument.Parse(skipped.Details);

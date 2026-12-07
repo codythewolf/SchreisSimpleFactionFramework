@@ -49,6 +49,7 @@ internal sealed class JournalRuntime : IDisposable
     private readonly JournalBillingEnvironment? billing;
     private readonly JournalBillingDomain? billingDomain;
     private readonly FactionService? feeFactions;
+    private readonly ServerCommandScope? commandScope;
     private ParcelTaxScheduler? billingScheduler;
     internal JournalBillingNativeSave? BillingNativeSave { get; private set; }
     private JournalTaxCommands? billingCommands;
@@ -90,7 +91,7 @@ internal sealed class JournalRuntime : IDisposable
         JournalRuntimeOptions? options = null, JournalWriterLimits? limits = null, IJournalInventoryFiles? inventoryFiles = null, IJournalCofferWorld? cofferWorld = null,
         ParcelService? parcelService = null, System.Func<JournalLandKind, ParcelWildernessConfig>? landPolicy = null,
         System.Func<string, bool>? catalogueReferences = null, JournalDissolutionEnvironment? dissolution = null, JournalBillingEnvironment? billing = null,
-        JournalBillingDomain? billingDomain = null, FactionService? feeFactions = null)
+        JournalBillingDomain? billingDomain = null, FactionService? feeFactions = null, ServerCommandScope? commandScope = null)
     {
         this.api = api; this.configured = configured; this.factions = factions; this.options = options ?? new(); this.limits = limits ?? new(); this.options.Validate(this.limits); this.inventoryFiles = inventoryFiles; this.cofferWorld = cofferWorld; this.parcelService = parcelService; this.landPolicy = landPolicy;
         this.catalogueReferences = catalogueReferences;
@@ -102,6 +103,7 @@ internal sealed class JournalRuntime : IDisposable
             && ReferenceEquals(dissolution.Lifecycle, billingDomain!.Factions), "Receivable dissolution requires the same faction and parcel billing registers.");
         this.billing = billingDomain?.Environment ?? billing;
         this.feeFactions = feeFactions;
+        this.commandScope = commandScope;
         Require(feeFactions == null || this.options.InventoryAdapters && this.limits.MaxJournalPages >= 8,
             "Gameplay fees require native inventory recovery and eight staging pages.");
         api.Event.SaveGameLoaded += Load;
@@ -188,7 +190,7 @@ internal sealed class JournalRuntime : IDisposable
                 if (dissolution.Lifecycle != null && BillingNativeSave == null)
                     domainNativeSave = new(api, world, requestEnabled: true);
                 var environment = dissolution with { DisposalAllowed = choice => economySettings?.AllowedDisposalPolicies.Contains(choice) ?? dissolution.DisposalAllowed(choice) };
-                Dissolution = new(bank, policy, planner, factions, environment,
+                Dissolution = new(api, bank, policy, planner, factions, environment,
                     sequence => (BillingNativeSave ?? domainNativeSave)?.Published(sequence) ?? store.PublishedThrough(world, sequence), Capacity, Notify);
                 policy.Dissolution = Dissolution;
                 if (dissolution.Lifecycle is { } lifecycle) Dissolution.Attach(lifecycle);
@@ -388,7 +390,7 @@ internal sealed class JournalRuntime : IDisposable
     {
         EnsureWritable();
         Require(billingDomain != null && BillingCalendar != null && BillingResolution != null, "The journal billing adapter is unavailable.");
-        return billingCommands ??= new JournalTaxCommands(api, billingDomain.Factions, this);
+        return billingCommands ??= new JournalTaxCommands(api, billingDomain.Factions, billingDomain.Parcels, this);
     }
 
     internal void RegisterBillingCommands(InfluenceService? influence = null)
@@ -401,7 +403,7 @@ internal sealed class JournalRuntime : IDisposable
         var log = new ParcelTaxCreditorLog(api, billingDomain.Parcels, billingDomain.Factions, this);
         var notebooks = inventoryProvider == null ? null : new ParcelTaxNotebookService(api, billingDomain.Parcels, billingDomain.Factions, log, inventoryProvider);
         ModCommandRegistration.RegisterJournalBilling(api, payments, commands, log, notebooks, influence);
-        notebooks?.RegisterNetwork();
+        notebooks?.RegisterNetwork(() => IsReady);
         billingCommandsRegistered = true;
         RegisterLedgerCommand();
     }
@@ -413,7 +415,7 @@ internal sealed class JournalRuntime : IDisposable
             "Journal economy commands require the inventory adapter and an unused currency command.");
         RequireAvailableLedgerCommand();
         var commands = new JournalEconomyCommands(api, findFaction, this, policy!);
-        ModCommandRegistration.RegisterJournalCurrency(api, commands, this);
+        ModCommandRegistration.RegisterJournalCurrency(api, commands, this, commandScope);
         economyCommands = commands;
         api.Event.PlayerDisconnect += commands.Disconnect;
         RegisterLedgerCommand();
@@ -426,7 +428,7 @@ internal sealed class JournalRuntime : IDisposable
             "Journal Coffer commands require the Coffer and gameplay fee adapters and an unused Coffer command.");
         var config = economySettings ?? ReadEconomySettings(allowInitialize: true);
         var commands = new JournalCofferCommands(api, this, policy!, findFaction, config);
-        ModCommandRegistration.RegisterJournalCoffer(api, commands);
+        ModCommandRegistration.RegisterJournalCoffer(api, commands, commandScope);
         cofferCommands = commands;
         api.Event.PlayerDisconnect += commands.Disconnect;
     }
@@ -437,7 +439,7 @@ internal sealed class JournalRuntime : IDisposable
         Require(Parcels != null && parcelService != null && parcelCommands == null && landPolicy == null,
             "Journal parcel payment commands require the parcel adapter and its file-backed land policies.");
         var commands = new JournalParcelCommands(api, parcelService, this, findFaction, parcelCurrency);
-        ModCommandRegistration.RegisterJournalParcel(api, commands, structuralCommands);
+        ModCommandRegistration.RegisterJournalParcel(api, commands, structuralCommands, commandScope);
         parcelCommands = commands;
         commands.Start();
     }
@@ -449,7 +451,7 @@ internal sealed class JournalRuntime : IDisposable
     private void RegisterLedgerCommand()
     {
         if (ledgerCommandsRegistered) return;
-        ModCommandRegistration.RegisterLedger(api, args => ModCommandHandlers.OnJournalLedger(args, economyCommands, billingCommands));
+        ModCommandRegistration.RegisterLedger(api, args => ModCommandHandlers.OnJournalLedger(args, economyCommands, billingCommands), commandScope);
         ledgerCommandsRegistered = true;
     }
     internal ParcelTaxScheduler StartBillingCalendar(ParcelTaxClockCommands clockCommands)
@@ -669,7 +671,9 @@ internal sealed class JournalRuntime : IDisposable
     public void Dispose()
     {
         if (disposed) return;
+        disposed = true;
         api.Event.SaveGameLoaded -= Load; api.Event.GameWorldSave -= BeforeSave;
+        store?.Dispose();
         api.Event.PlayerNowPlaying -= OnPlayerNowPlaying;
         if (economyCommands != null) api.Event.PlayerDisconnect -= economyCommands.Disconnect;
         if (cofferCommands != null) api.Event.PlayerDisconnect -= cofferCommands.Disconnect;
@@ -685,6 +689,6 @@ internal sealed class JournalRuntime : IDisposable
         billingDomain?.Dispose();
         BillingNativeSave?.Dispose();
         domainNativeSave?.Dispose();
-        Dissolution?.Dispose(); inventoryProvider?.Dispose(); store?.Dispose(); Changed = null; disposed = true;
+        Dissolution?.Dispose(); inventoryProvider?.Dispose(); Changed = null;
     }
 }

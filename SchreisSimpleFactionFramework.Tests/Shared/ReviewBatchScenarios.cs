@@ -229,7 +229,7 @@ public sealed partial class ReviewBatchScenarios : StabilityScenarioBase
     {
         Coins(); Good(Currency.Edit(c => c.FoundingCosts["town"] = new() { CurrencyId = "coins", BaseUnits = 3 }));
         var player = await Ordinary("FoundUncertain"); await player.GiveItem("game:gear-rusty", 10);
-        byte[] original = World.Api.WorldManager.SaveGame.GetData(FactionKey) ?? JsonSerializer.SerializeToUtf8Bytes(new FactionWorldData { SchemaVersion = 6 });
+        byte[] original = World.Api.WorldManager.SaveGame.GetData(FactionKey) ?? JsonSerializer.SerializeToUtf8Bytes(new FactionWorldData { SchemaVersion = 1 });
         try
         {
             using (new StorageFault(FactionKey, restorationFails: true, candidateContains: "Found Write Review"))
@@ -255,7 +255,22 @@ public sealed partial class ReviewBatchScenarios : StabilityScenarioBase
         await admin.Say("/parcel create \"Unused Draft\""); string id = Parcels.Find("Unused Draft").Id;
         await player.Say($"/parcel discard {id}"); Assert.Equal(id, Parcels.Find(id).Id);
         int start = admin.Client.ChatLines().Count(); await admin.Say($"/parcel discard {id}"); string confirm = ConfirmLine(admin, start, "/parcel discard confirm ");
-        await other.Say(confirm); Assert.Equal(id, Parcels.Find(id).Id); await admin.Say(confirm);
+        await other.Say(confirm);
+        Assert.Equal(id, Parcels.Find(id).Id);
+        start = admin.Client.ChatLines().Count();
+        bool notificationReached = false;
+        void FailDiscardNotification(EnumLogType _, string message, object[] args)
+        {
+            if (!message.Contains("Discarded empty unowned draft", StringComparison.Ordinal)
+                && !args.OfType<string>().Any(arg => arg.Contains("Discarded empty unowned draft", StringComparison.Ordinal))) return;
+            notificationReached = true;
+            throw new InvalidOperationException("Injected post-commit log subscriber failure");
+        }
+        World.Api.Logger.EntryAdded += FailDiscardNotification;
+        try { await admin.Say(confirm); }
+        finally { World.Api.Logger.EntryAdded -= FailDiscardNotification; }
+        Assert.True(notificationReached);
+        Assert.Contains(admin.Client.ChatLines().Skip(start), s => s.Contains("Discarded empty draft"));
         Assert.Throws<InvalidOperationException>(() => Parcels.Find(id));
         await admin.Say("/parcel addsubplot start"); Assert.Contains(admin.Client.ChatLines(), s => s.Contains("Create a parcel with /parcel create"));
         await admin.Say("/parcel create \"Unused Draft\""); var newDraft = Parcels.Find("Unused Draft"); Assert.NotEqual(id, newDraft.Id);

@@ -78,7 +78,7 @@ public sealed class JournalCatalogueScenarios : AtlasScenarioBase
             Assert.True(host.IsReady, host.LoadError?.ToString());
             await World.SaveNow();
         }
-        CurrencyCatalogue Removed() => new() { SchemaVersion = 2 };
+        CurrencyCatalogue Removed() => new() { SchemaVersion = 1 };
         using (var host = Host(Removed, references: tag => tag == "coins"))
         {
             Assert.False(host.IsReady);

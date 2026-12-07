@@ -187,36 +187,4 @@ public sealed class PromotionScenarios : StabilityScenarioBase
         NoEngineErrors();
     }
 
-    [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
-    public async Task VersionThreeMigrationPreservesRanksAndBacksUpOriginalWhileStartingUnknownClocksNow()
-    {
-        var alice = await Ordinary("PromoAlice");
-        var bob = await Ordinary("PromoBob");
-        await Create(alice);
-        await Join(alice, bob, "Town");
-        await alice.Say("/faction rank \"Town\" rename member Citizen");
-        var old = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        old.SchemaVersion = 3; old.Territory = new();
-        foreach (var f in old.Factions) f.MemberSinceUnixSeconds.Clear();
-        byte[] original = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(old));
-        World.Api.WorldManager.SaveGame.StoreData("schreissimplefactions:factiondata", original);
-        var types = new FactionTypeService(World.Api, new FactionRequirementService(World.Api));
-        types.Load();
-        var service = new FactionService(World.Api, types);
-        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        service.Load();
-        Assert.True(service.IsLoaded, service.LoadError);
-        var migrated = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        Assert.Equal(9, migrated.SchemaVersion);
-        var town = Assert.Single(migrated.Factions);
-        Assert.False(town.PromotionPolicy.Enabled);
-        Assert.Equal("Citizen", FactionRanks.Required(town, FactionRankKind.Member).Name);
-        Assert.Equal("initiate", FactionRanks.Rank(town, bob.Player.PlayerUID).Id);
-        Assert.InRange(town.MemberSinceUnixSeconds[bob.Player.PlayerUID], now, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-        Assert.Equal(original, World.Api.WorldManager.SaveGame.GetData("schreissimplefactions:factiondata:backup-v3"));
-        long since = town.MemberSinceUnixSeconds[bob.Player.PlayerUID];
-        service.Load();
-        Assert.Equal(since, Assert.Single(service.GetFactions()).MemberSinceUnixSeconds[bob.Player.PlayerUID]);
-        NoEngineErrors();
-    }
 }

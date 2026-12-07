@@ -55,7 +55,11 @@ public sealed class ParcelOwnershipScenarios : StabilityScenarioBase
         Assert.Equal(bob.Player.PlayerUID,Assert.Single(Native(id).PermittedPlayerUids).Key);
         await Assign(admin,id,"unowned"); Assert.True(Native(id).AllowTraverseEveryone); Assert.Empty(Native(id).PermittedPlayerUids);
         Assert.Equal(4,Service.Find(id).OwnershipHistory.Count); Assert.Null(Service.Find(id).OwnerId);
-        await bob.Say($"/parcel history {id}"); Assert.Contains(bob.Client.ChatLines(),s=>s.Contains(alice.Player.PlayerUID)&&s.Contains(bob.Player.PlayerUID));
+        var history = Service.Find(id).OwnershipHistory;
+        Assert.Equal(new string?[] { null, alice.Player.PlayerUID, bob.Player.PlayerUID, null }, history.Select(entry => entry.OwnerId));
+        await bob.Say($"/parcel history {id}");
+        Assert.Contains(bob.Client.ChatLines(), line => line.Contains($"Owner: player: {alice.Player.PlayerName}")
+            && line.Contains($"Owner: player: {bob.Player.PlayerName}"));
         NoEngineErrors();
     }
     [AtlasScenario(FreshWorld=true,TimeoutMs=120000)]

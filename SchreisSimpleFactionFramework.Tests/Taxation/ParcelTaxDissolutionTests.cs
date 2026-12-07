@@ -7,6 +7,7 @@ namespace SchreisSimpleFactionFramework.Tests;
 
 public sealed partial class InfluenceScenarios
 {
+#if SSFF_DEVELOPER_DIAGNOSTICS
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
     public async Task ParcelTaxDissolutionResolvesBillsOnlyOnCompletedRemoval()
     {
@@ -133,4 +134,5 @@ public sealed partial class InfluenceScenarios
             Vintagestory.API.Common.EnumLogType.Error or Vintagestory.API.Common.EnumLogType.Fatal);
         Assert.Contains("Simulate failure after accepting the dissolution save.", error.Message);
     }
+#endif
 }

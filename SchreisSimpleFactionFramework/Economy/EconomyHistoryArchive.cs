@@ -30,14 +30,22 @@ public sealed partial class EconomyService
         if (result.Succeeded && historyArchiveBacklog) nextHistoryArchive = now.AddMinutes(1);
         return result;
     }
-    internal EconomyTransaction? Transaction(string id) => factions.TransactionSnapshot(id);
+    internal EconomyTransaction? Transaction(string id)
+        => factions.TransactionSnapshot(RecordAlias.IsAlias(RecordAlias.Transaction, id)
+            ? RecordAlias.Resolve(RecordAlias.Transaction, id, Data().TransactionEvidence.Select(t => t.Id)) : id);
     internal IReadOnlyList<EconomyTransaction> History(EconomyWorldData data, IEnumerable<string> ids)
         => new TransactionArchiveStore(api).Resolve(data, ids);
+    private static bool VisiblePosting(EconomyTransaction t, bool administrator, string? uid)
+        => t.Fee != null && (administrator || t.Actor == uid)
+            || t.WalletPayment != null && (administrator || t.Actor == uid || t.WalletPayment.RecipientUid == uid);
+
+    internal IEnumerable<string> VisiblePostingIds(bool administrator, string? uid)
+        => Data().TransactionEvidence.Where(t => VisiblePosting(t, administrator, uid)).Select(t => t.Id);
+
     internal IReadOnlyList<EconomyTransaction> PostingHistory(bool administrator, string? uid, string? id = null)
     {
         var data = Data();
-        return History(data, data.TransactionEvidence.Where(t => (id == null || t.Id == id) && (t.Fee != null && (administrator || t.Actor == uid)
-            || t.WalletPayment != null && (administrator || t.Actor == uid || t.WalletPayment.RecipientUid == uid)))
+        return History(data, data.TransactionEvidence.Where(t => (id == null || t.Id == id) && VisiblePosting(t, administrator, uid))
             .OrderByDescending(t => t.Utc).Take(30).Select(t => t.Id));
     }
     private IEnumerable<EconomyTransaction> ArchiveCandidates(EconomyWorldData data, DateTimeOffset cutoff)

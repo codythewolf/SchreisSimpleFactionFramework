@@ -230,8 +230,10 @@ namespace FactionFramework
 
         public FactionOperationResult RecoverAcceptance(IServerPlayer player) => factions.Reconcile();
 
+#if SSFF_DEVELOPER_DIAGNOSTICS
         internal FactionOperationResult TestAcceptanceRecovery(IServerPlayer player)
             => FactionOperationResult.Error("Rollback diagnostics retired: use reconciliation tests and /factionsync.");
+#endif
 
         public FactionOperationResult Decline(
             IPlayer player,
@@ -423,16 +425,7 @@ namespace FactionFramework
 
             foreach (var invitation in faction.Invitations)
             {
-                var recipient = api.PlayerData.GetPlayerDataByUid(
-                    invitation.TargetPlayerUid);
-
-                string recipientName =
-                    recipient?.LastKnownPlayername ?? "";
-
-                if (string.IsNullOrWhiteSpace(recipientName))
-                {
-                    recipientName = $"UID: {invitation.TargetPlayerUid}";
-                }
+                string recipientName = PlayerDisplayName.Resolve(api, invitation.TargetPlayerUid);
 
                 string status;
 

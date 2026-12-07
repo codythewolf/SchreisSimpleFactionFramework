@@ -54,7 +54,7 @@ public sealed partial class ParcelService
         return string.Join("; ", matches.Where(r => ParcelPolicies.Priority(r.Condition) == priority).Select(r =>
         {
             string source = faction == null || ParcelPolicies.IsRank(r.Condition) || r.Condition == ParcelRuleCondition.Player ? "" : context!.Explain(faction, uid, r.Condition);
-            return r.Id + " [" + ParcelPolicies.Selector(r) + "]" + (source.Length == 0 ? "" : " via " + source);
+            return r.Id + " [" + ParcelPolicies.Selector(r, api) + "]" + (source.Length == 0 ? "" : " via " + source);
         }));
     }
     public FactionOperationResult CheckFactionChanges(FactionWorldData candidate)
@@ -98,8 +98,9 @@ public sealed partial class ParcelService
     private FactionOperationResult SavePolicyEdit(ParcelRecord previous, ParcelRecord next, ParcelWorldData candidate, Caller caller, string action)
     {
         next.NativeInteractionAccess = ResolveInteractionAccess(next);
+        double day = api.World.Calendar.TotalDays;
         Validate(candidate); CommitProjection(previous, next, candidate);
-        api.Logger.Notification($"[FactionFramework] Parcel {action}: parcel={next.Id}; actor={caller.Player?.PlayerUID ?? "server"}; game day={api.World.Calendar.TotalDays}.");
+        LogCommittedChange($"Parcel {action}: parcel={next.Id}; actor={caller.Player?.PlayerUID ?? "server"}; game day={day}.");
         return FactionOperationResult.Success($"Parcel '{next.Name}' {action}. Rules and native effective access saved.");
     }
     public FactionOperationResult ParcelPolicyCommand(Caller caller, string reference, string[] p)
@@ -110,14 +111,14 @@ public sealed partial class ParcelService
             if (p.Length == 1 && p[0] == "info")
             {
                 string last = previous.LastAppliedPolicyId == null ? "none" : (faction?.ParcelPolicies.FirstOrDefault(policy => policy.Id == previous.LastAppliedPolicyId)?.Name ?? "deleted policy") + " (ID=" + previous.LastAppliedPolicyId + ")";
-                var members = InteractionCandidates(previous, faction).Select(uid => $"{api.PlayerData.GetPlayerDataByUid(uid)?.LastKnownPlayername ?? uid} (UID={uid})"
+                var members = InteractionCandidates(previous, faction).Select(uid => PlayerDisplayName.Resolve(api, uid)
                     + (faction != null && faction.MemberUids.Contains(uid) ? " | Direct rank: " + FactionRanks.Rank(faction, uid).Name : "")
                     + $" | Interaction: {CurrentInteraction(previous, uid)} | Source: {ExplainInteraction(previous, faction, uid)} | Management: "
                     + (uid == ResolveOwnerAccess(previous.OwnerKind, previous.OwnerId) ? "owner authority" : faction == null ? "none"
                         : string.Join(",", Enum.GetValues<ParcelManagementPermission>().Where(permission => ParcelPolicies.Manages(previous.PrivilegeRules, faction, uid, permission)))));
                 return FactionOperationResult.Success($"Parcel '{previous.Name}' | Last applied policy: {last}\nNative protection: {ProtectionStatus(previous.Id)}\n"
                     + (faction == null ? "Faction conditions: inactive (no faction owner).\n" : "") + "Configured rules:\n"
-                    + ParcelPolicies.Describe(previous.PrivilegeRules) + "\nResolved players (current rules):\n" + string.Join("\n", members));
+                    + ParcelPolicies.Describe(previous.PrivilegeRules, api) + "\nResolved players (current rules):\n" + string.Join("\n", members));
             }
             if (faction == null) throw new InvalidOperationException("Template application requires a faction-owned parcel. Use /parcel rules for personal access rules.");
             RequireManagement(caller, previous, ParcelManagementPermission.ApplyPolicy); RequireEditable(previous.Id);
@@ -136,7 +137,7 @@ public sealed partial class ParcelService
         try
         {
             var previous = Find(caller, reference); var faction = InteractionFaction(previous);
-            if (p.Length == 1 && p[0] == "list") return FactionOperationResult.Success(ParcelPolicies.Describe(previous.PrivilegeRules));
+            if (p.Length == 1 && p[0] == "list") return FactionOperationResult.Success(ParcelPolicies.Describe(previous.PrivilegeRules, api));
             if (previous.OwnerKind == "unowned") throw new InvalidOperationException("Assign ownership before configuring parcel access rules.");
             RequireManagement(caller, previous, ParcelManagementPermission.EditInteraction); RequireEditable(previous.Id);
             var candidate = Copy(data); var next = candidate.Parcels.Single(parcel => parcel.Id == previous.Id);

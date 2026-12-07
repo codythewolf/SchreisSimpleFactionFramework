@@ -8,7 +8,7 @@ Place an ordinary native sign or plaque, look at it within normal interaction ra
 
 ```text
 /faction soi "Test Town" found "Town Centre"
-/faction soi "Test Town" confirm <token>
+/faction soi "Test Town" confirm <quoteCodeOrToken>
 /faction soi "Test Town" list
 /faction soi "Test Town" info "Town Centre"
 /faction soi "Test Town" config
@@ -47,12 +47,14 @@ Server administrators additionally have:
 /faction soi "Test Town" grants
 /faction soi "Test Town" grant
 /faction soi "Test Town" grant 2h
-/faction soi "Test Town" revokegrant <grantId>
+/faction soi "Test Town" revokegrant <grantAliasOrId>
 /faction soi "Test Town" age <verifiedFoundingGameDay> "Reason for correction"
 /faction soi "Test Town" reach "Town Centre" 48
 ```
 
 A grant with no duration has no expiry. Positive integer `m`, `h` and `d` durations use real time. Valid unused grants are selected by earliest expiry, permanent grants last, then issuance time and ID. Only successful founding consumes the selected grant. Changing stored reach requires its returned confirmation and world-boundary validation. Age corrections must be nonfuture, nonnegative in-game dates with a reason.
+
+`grant` and `grants` show the `sg-` alias alongside the full ID. Use either with `revokegrant` for an unused, unexpired grant.
 
 Faction removal previews owned active/disabled SoIs and unused grant cleanup. Existing `/ledger dissolve` confirmation includes that cleanup when treasury disposal is required. Only completed faction removal deletes SoI records and revokes unused grants; retained operation/grant history and physical marker blocks remain. Existing relationship, parcel and financial prerequisites still apply.
 
@@ -97,13 +99,13 @@ Founding/relocation rule kinds: `EffectiveMembers`, `FactionAgeDays`, `LedgerBal
 
 For owned count O and lower bound L (default 0), the whole rule is inactive outside inclusive bounds. Inside, K=O−L: fixed increments calculate B+K×I; percentage increments calculate B×(1+P/100)^K. The first applicable count uses the base only. Whole-number requirements round up once per rule; faction age may use fractional in-game days. No mutable base or inverse rounding is stored. Bounds accept `[:4]`, `[2:]`, `[2:4]`; omitted bounds mean `[0:]`.
 
-Maintenance currently permits effective full membership only, with `MinimumActiveCount` and no ceiling/owned-count bounds. Evaluate the resulting active count; zero active requires none. Effective full members are deduplicated across direct/inherited qualifying memberships and include the Leader; Initiates alone do not qualify. Foundation/reactivation enforce this capacity now. Automatic warnings, persisted deadlines and newest-first forced disabling are now implemented in [the maintenance stage](SOI_MAINTENANCE.md); reactivation remains explicitly selected.
+Membership-based maintenance uses `MinimumActiveCount` with no ceiling or owned-count bounds. Recurring currency upkeep is configured separately. Evaluate the resulting active count; zero active requires none. Effective full members are deduplicated across direct/inherited qualifying memberships and include the Leader; Initiates alone do not qualify. Foundation/reactivation enforce this capacity now. Membership shortages use persisted grace deadlines, warnings, and newest-first disabling. An authorized manager selects records to reactivate after membership recovery. Financial suspension has its own automatic reactivation rules. [Maintenance and upkeep](SOI_MAINTENANCE.md)
 
 ## Persistence, audit and verification limits
 
-Faction world data is schema **9**, with an `Influence` register, revision, founding sequence, records, grants and retained operations. The component is now schema 2 with required shortage evidence; its schema-1 upgrade and separate backup key are documented in [SOI_MAINTENANCE.md](SOI_MAINTENANCE.md). Versions 2–7 migrate with an original-byte backup under `schreissimplefactions:factiondata:backup-vN`. New factions have actual founding dates; existing factions begin persisted age tracking once, explicitly labelled `tracked`. No historical date is inferred. Schemas 8/9 require intact SoI data; invalid records/evidence preserve bytes and block writes for review.
+The public faction register and its `Influence` component both use schema 1. The influence register stores revisions, founding sequence, records, grants, retained operations and membership shortages. New factions record their actual founding date. Invalid or unsupported data blocks loading and preserves the original bytes. See [SoI maintenance](SOI_MAINTENANCE.md).
 
-Founding/relocation journal the full currency bundle and physical inventory plan. Ledger debits, SoI records, grant consumption and completion evidence commit in one faction world snapshot. Retained operation evidence records actor, real/in-game dates, IDs, before/after territorial state and financial references even after record deletion; ledger debits also remain in economy history. Known write failures restore the previous image and physical payment. Uncertain outcomes retain evidence and block unsafe continuation; an administrator uses the existing `/ledger recover <transactionId> "reason"` path after reconciling consistent world/player/journal backups. Recovery verifies the SoI operation and its exact payment bundle against durable world evidence, rather than guessing or independently refunding a completed foundation.
+Founding and relocation record the currency bundle and physical inventory plan. The faction save records the changed SoI, grant consumption and operation evidence together. The journal uses that evidence to settle its transaction. Legacy ledger debits commit in the faction snapshot itself. Audit history retains the actor, dates, before/after territorial state and financial references after deletion. Known failures restore the prior state. Uncertain outcomes retain the evidence for administrator review. [Payment recovery](ECONOMY.md#soi-foundation-payments)
 
 Automated tests use isolated Atlas worlds, actual native sign/plaque placement and actual server restarts. Test-only selection fixtures supply the block target normally supplied by a client. They do not replace real-client targeting/rendering or multiplayer beta checks. No live world/configuration is edited by these tests. Executed report counts are recorded in [feature status](FEATURE_STATUS.md).
 

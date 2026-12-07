@@ -13,7 +13,11 @@ public sealed partial class ParcelService
     private readonly ICoreServerAPI api;
     private ParcelWorldData data = new();
     public bool IsLoaded { get; private set; }
+    internal bool IsApiReadable => IsLoaded && !rollbackFaults.ContainsKey("world-register");
+    internal IReadOnlyList<ParcelRecord>? MapParcels => IsApiReadable ? data.Parcels : null;
     public string? LoadError { get; private set; }
+    internal ParcelBoundaryHighlight BoundaryHighlight { get; }
+    internal ParcelFenceSurvey FenceSurvey { get; }
     private readonly ParcelNativeProtection protection;
     private readonly FactionService? factions;
     private bool protectionInitialized;
@@ -21,12 +25,28 @@ public sealed partial class ParcelService
     private bool storingRegister;
     private string lastSyncReport = "";
     private readonly Dictionary<string, string> rollbackFaults = new();
+    private readonly HashSet<string> issuedAliases = new(StringComparer.Ordinal);
+    internal string NewAliasedId(string kind)
+    {
+        string id;
+        do { id = Guid.NewGuid().ToString("N"); }
+        while (!issuedAliases.Add(RecordAlias.Format(kind, id)));
+        return id;
+    }
+
     internal System.Func<Caller, string>? HeldParcelReference { get; set; }
     public string ResolveReference(Caller caller, string reference) => reference != "@held" ? reference
         : HeldParcelReference?.Invoke(caller) ?? throw new InvalidOperationException("Held parcel-document lookup is unavailable.");
     public ParcelRecord Find(Caller caller, string reference) => Find(ResolveReference(caller, reference));
     public ParcelService(ICoreServerAPI api, ILandClaimAPI? nativeClaims = null, FactionService? factions = null)
-    { this.api = api; this.factions = factions; protection = new ParcelNativeProtection(api, nativeClaims ?? api.World.Claims); if (factions != null) protection.MutationScope = factions.TerritoryGate.Projection; }
+    {
+        this.api = api;
+        this.factions = factions;
+        BoundaryHighlight = new(api);
+        FenceSurvey = new(api);
+        protection = new ParcelNativeProtection(api, nativeClaims ?? api.World.Claims);
+        if (factions != null) protection.MutationScope = factions.TerritoryGate.Projection;
+    }
     private void EnsureProtection()
     {
         RequireLoaded();
@@ -57,7 +77,7 @@ public sealed partial class ParcelService
                         var candidate = Copy(data);
                         var migrating = candidate.Parcels.Single(p => p.Id == id);
                         protection.InstallInitial(migrating, () => Store(candidate)); data = candidate;
-                        api.Logger.Notification($"[FactionFramework] Linked native protection to parcel '{migrating.Name}' ({migrating.Id}).");
+                        LogCommittedChange($"Linked native protection to parcel '{migrating.Name}' ({migrating.Id}).");
                     }
                     else protection.CheckCurrent(parcel);
                     parcel = data.Parcels.Single(p => p.Id == id);
@@ -145,22 +165,13 @@ public sealed partial class ParcelService
         try
         {
             var bytes = api.WorldManager.SaveGame.GetData(DataKey);
-            int? migratedFrom = null;
-            string? json = bytes == null ? null : System.Text.Encoding.UTF8.GetString(bytes);
-            if (json != null)
-            {
-                var node = System.Text.Json.Nodes.JsonNode.Parse(json)!;
-                migratedFrom = UpgradeParcelRegister(node);
-                if (migratedFrom.HasValue) json = node.ToJsonString();
-            }
-            var candidate = json == null ? new ParcelWorldData() : JsonSerializer.Deserialize<ParcelWorldData>(json) ?? throw new InvalidOperationException("Saved parcel register was null.");
+            var candidate = bytes == null ? new ParcelWorldData()
+                : JsonSerializer.Deserialize<ParcelWorldData>(bytes) ?? throw new InvalidOperationException("Saved parcel register was null.");
             Validate(candidate, authorityReady: true);
-            if (migratedFrom.HasValue)
-            {
-                string backup = DataKey + ":backup-v" + migratedFrom.Value;
-                if (api.WorldManager.SaveGame.GetData(backup) == null) api.WorldManager.SaveGame.StoreData(backup, bytes);
-                WorldRegisterCommit.Store(api, DataKey, JsonSerializer.SerializeToUtf8Bytes(candidate), bytes!);
-            }
+            bool aliasesInitialized = false;
+            foreach (var parcel in candidate.Parcels) aliasesInitialized |= parcel.InitializeSubplotAliases();
+            if (bytes != null && aliasesInitialized)
+                WorldRegisterCommit.Store(api, DataKey, JsonSerializer.SerializeToUtf8Bytes(candidate), bytes);
             data = candidate; IsLoaded = true;
         }
         catch (Exception ex)
@@ -171,6 +182,7 @@ public sealed partial class ParcelService
         if (!IsLoaded || rollbackFaults.ContainsKey("world-register")) return;
         try
         {
+            if (!data.Authority.Initialized) Authority?.EnsureReady();
             bool observed = TaxScheduler?.ObserveAtWorldSave() == true && (HasActiveTaxPolicies
                 || factions?.TracksMembershipTaxClock == true || factions?.TracksInfluenceUpkeep == true);
             ReconcileProtection();
@@ -272,17 +284,38 @@ public sealed partial class ParcelService
     public ParcelRecord Find(string reference)
     {
         EnsureProtection();
-        var parcel = data.Parcels.FirstOrDefault(p => p.Id == reference)
-            ?? data.Parcels.FirstOrDefault(p => p.Name.Equals(reference, StringComparison.OrdinalIgnoreCase))
-            ?? throw new InvalidOperationException("Unknown parcel name or ID.");
+        var parcel = ReadParcel(reference) ?? throw new InvalidOperationException("Unknown parcel name or ID.");
         return Copy(parcel);
     }
     public ParcelRecord? At(int dimensionId, int x, int z)
     {
         EnsureProtection();
-        var parcel = data.Parcels.FirstOrDefault(p => p.DimensionId == dimensionId && p.Subplots.Any(s => s.Contains(x, z)));
+        var parcel = ReadParcelAt(dimensionId, x, z);
         return parcel == null ? null : Copy(parcel);
     }
+    // Registered geometry reads bypass runtime reconciliation. Callers project or copy the result.
+    internal ParcelRecord? ReadParcel(string reference) => data.Parcels.FirstOrDefault(p => p.Id == reference)
+        ?? data.Parcels.FirstOrDefault(p => p.Name.Equals(reference, StringComparison.OrdinalIgnoreCase));
+    internal ParcelRecord? ReadParcelAt(int dimensionId, int x, int z)
+        => data.Parcels.FirstOrDefault(p => p.DimensionId == dimensionId && p.Subplots.Any(s => s.Contains(x, z)));
+
+    internal string ToggleBoundaryHighlight(IServerPlayer player, Caller caller, string? reference)
+    {
+        if (reference == null && BoundaryHighlight.HideRegistered(player)) return "Parcel boundaries hidden.";
+
+        RequireLoaded();
+        var position = player.Entity.Pos.AsBlockPos;
+        var parcel = reference == null ? ReadParcelAt(position.dimension, position.X, position.Z)
+            : ReadParcel(ResolveReference(caller, reference));
+        if (parcel == null) throw new InvalidOperationException(reference == null
+            ? "No registered parcel at this location. Use /parcel bounds <parcel> to show a parcel by name or ID."
+            : "Unknown parcel name or ID.");
+        return BoundaryHighlight.ToggleRegistered(player, parcel, position);
+    }
+
+    internal void RefreshBoundaryHighlights() => BoundaryHighlight.RefreshRegistered(
+        id => IsApiReadable ? data.Parcels.FirstOrDefault(p => p.Id == id) : null);
+
     public FactionOperationResult CheckFactionRemoval(string factionId)
     {
         if (!IsLoaded) return FactionOperationResult.Error("Parcel register must be available before faction dissolution.");
@@ -300,19 +333,22 @@ public sealed partial class ParcelService
         if (faction.RemovalPending) throw new InvalidOperationException("The owning faction is pending dissolution.");
         return faction.LeaderUid;
     }
-    public string OwnerDescription(ParcelRecord parcel)
+    public string OwnerDescription(ParcelRecord parcel) => OwnerDescription(parcel.OwnerKind, parcel.OwnerId);
+
+    internal string OwnerDescription(string kind, string? ownerId)
     {
-        if (parcel.OwnerKind == "unowned") return "unowned";
-        string? name = parcel.OwnerKind == "player" ? api.PlayerData.GetPlayerDataByUid(parcel.OwnerId!)?.LastKnownPlayername
-            : factions?.ParcelOwnerRecord(parcel.OwnerId)?.Name;
-        return $"{parcel.OwnerKind}: {name ?? parcel.OwnerId} (ID={parcel.OwnerId})";
+        if (kind == "unowned") return "unowned";
+        if (kind == "player") return $"player: {PlayerDisplayName.Resolve(api, ownerId)}";
+        string? name = factions?.ParcelOwnerRecord(ownerId)?.Name;
+        return $"{kind}: {name ?? ownerId} (ID={ownerId})";
     }
     internal static string Fingerprint(ParcelRecord parcel)
     {
         // Online membership synchronization changes this projection without changing the agreement.
-        // Ownership, the current Leader, rules, offers and all other authoritative fields remain bound.
+        // Subplot references are resolved to stable IDs before quoting; alias backfill does not change terms.
         var snapshot = JsonSerializer.SerializeToNode(parcel)!;
         snapshot.AsObject().Remove(nameof(ParcelRecord.NativeInteractionAccess));
+        snapshot.AsObject().Remove(nameof(ParcelRecord.SubplotAliases));
         return snapshot.ToJsonString();
     }
     internal FactionOperationResult TransferOwnership(string parcelId, string expected, string kind, string? ownerId, string? accessUid,
@@ -443,15 +479,22 @@ public sealed partial class ParcelService
             var record = new ParcelRecord
             {
                 Id = Guid.NewGuid().ToString("N"), Name = name, DimensionId = dimensionId, CreatedGameTotalDays = day,
+                SubplotAliases = new(),
                 OwnershipHistory = new() { new() { ActorUid = actorUid, GameTotalDays = day } }
             };
             candidate.Parcels.Add(record); Validate(candidate); Store(candidate); data = candidate;
             created = Copy(record);
-            api.Logger.Notification($"[FactionFramework] Created unowned draft parcel '{record.Name}' ({record.Id}); actor={actorUid}; game day={day}.");
+            LogCommittedChange($"Created unowned draft parcel '{record.Name}' ({record.Id}); actor={actorUid}; game day={day}.");
             return FactionOperationResult.Success($"Created unowned parcel '{record.Name}' ({record.Id}). Draft: no confirmed boundaries yet. Add boundaries with /parcel addsubplot start.");
         }
         catch (Exception ex) { return MutationFailure("Parcel creation rejected", ex); }
     }
+    internal void LogCommittedChange(string message)
+    {
+        try { api.Logger.Notification("[FactionFramework] {0}", message); }
+        catch { /* Log subscribers cannot change the result of a committed parcel update. */ }
+    }
+
     public void ValidateSubplot(string parcelId, ParcelSubplot subplot)
     {
         var parcel = Find(parcelId);
@@ -464,10 +507,10 @@ public sealed partial class ParcelService
             ValidateSubplot(parcelId, subplot);
             var candidate = Copy(data);
             var parcel = candidate.Parcels.Single(p => p.Id == parcelId);
-            parcel.Subplots.Add(Copy(subplot)); parcel.SaleOffer = null;
+            parcel.AddSubplot(Copy(subplot)); parcel.SaleOffer = null;
             Validate(candidate); CommitProjection(data.Parcels.Single(p => p.Id == parcelId), parcel, candidate);
-            api.Logger.Notification($"[FactionFramework] Added subplot {subplot.Id} to parcel '{parcel.Name}' ({parcel.Id}); actor={actorUid}; area={subplot.Area} square blocks.");
-            return FactionOperationResult.Success($"Registered subplot {subplot.Id} to '{parcel.Name}'. Parcel area: {parcel.Area} square blocks; {parcel.Subplots.Count} subplot(s). Use /parcel addsubplot start to add another. Native protection is active.");
+            LogCommittedChange($"Added subplot {subplot.Id} to parcel '{parcel.Name}' ({parcel.Id}); actor={actorUid}; area={subplot.Area} square blocks.");
+            return FactionOperationResult.Success($"Registered subplot {parcel.SubplotLabel(subplot)} to '{parcel.Name}'. Parcel area: {parcel.Area} square blocks; {parcel.Subplots.Count} subplot(s). Use /parcel addsubplot start to add another. Native protection is active.");
         }
         catch (Exception ex) { return MutationFailure("Subplot registration rejected", ex); }
     }
@@ -484,8 +527,9 @@ public sealed partial class ParcelService
                 Subplots = Copy(subplots.ToList()),
                 OwnershipHistory = new() { new() { ActorUid = actorUid, GameTotalDays = day } }
             };
+            record.InitializeSubplotAliases();
             candidate.Parcels.Add(record); Validate(candidate); CommitProjection(null, record, candidate);
-            api.Logger.Notification($"[FactionFramework] Registered unowned parcel '{record.Name}' ({id}); actor={actorUid}; area={record.Area} square blocks; game day={day}.");
+            LogCommittedChange($"Registered unowned parcel '{record.Name}' ({id}); actor={actorUid}; area={record.Area} square blocks; game day={day}.");
             return FactionOperationResult.Success($"Registered unowned parcel '{record.Name}' ({id}), {record.Area} square blocks. Native protection is active; unowned land permits traversal only.");
         }
         catch (Exception ex) { return MutationFailure("Parcel registration rejected", ex); }

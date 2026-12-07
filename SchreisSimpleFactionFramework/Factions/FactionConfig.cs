@@ -4,7 +4,10 @@ namespace FactionFramework
 {
     public class FactionConfig
     {
-        public int SchemaVersion { get; set; } // Missing version is unsupported.
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always), System.Text.Json.Serialization.JsonRequired]
+        public string Format { get; init; } = ReleaseDataFormat.Identifier;
+        [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always), System.Text.Json.Serialization.JsonRequired]
+        public int SchemaVersion { get; set; } = ReleaseDataFormat.InitialSchemaVersion;
 
         public Dictionary<string, FactionTypeDefinition> Types { get; set; }
             = new Dictionary<string, FactionTypeDefinition>();
@@ -32,7 +35,7 @@ namespace FactionFramework
 
         public FactionConfig Copy()
         {
-            var copy = new FactionConfig { SchemaVersion = SchemaVersion };
+            var copy = new FactionConfig { Format = Format, SchemaVersion = SchemaVersion };
 
             copy.Types.Clear();
             copy.CharterTags.Clear();

@@ -232,36 +232,117 @@ public sealed class JournalBillingCalendarScenarios : AtlasScenarioBase
         Assert.True(scheduler.Synchronize());
 
         InventoryPaymentFixture.Hold(World.Api, payer.Player, 1);
+        string memberAlias = BillReference.Alias(membership.Id);
+        string parcelAlias = BillReference.Alias(parcelCycle.Id);
+        string upkeepAlias = BillReference.Alias(fee.Id);
         await Expect(payer, "/faction membertaxbills \"Command Settlement\"", membership.Id);
-        string cash = await Confirmation(payer, $"/faction membertaxpay {membership.Id} inventory", "/faction membertaxpay confirm ");
+        await Expect(payer, "/faction membertaxbills \"Command Settlement\"", memberAlias);
+        await Expect(payer, $"/faction membertaxpay {parcelAlias} inventory", "No payable membership bill");
+        await Expect(admin, $"/ledger freeze {personal} false \"Cutoff published\"", "unfrozen");
+        string ledgerDues = await JournalEconomyCommandScenarios.Say(payer,
+            $"/faction membertaxpay {memberAlias} ledger me", "ledger player:JBillCommand");
+        string cashDues = await JournalEconomyCommandScenarios.Say(payer,
+            $"/faction membertaxpay {memberAlias} inventory", "Change:");
+        Assert.Contains("Creditor: Command Settlement", cashDues);
+        string cash = ShortConfirmation(cashDues);
+        Assert.StartsWith($"/faction membertaxpay confirm {memberAlias} {RecordAlias.TaxPay}", cash);
+        await Expect(payer, ShortConfirmation(ledgerDues), "must match");
+        await Expect(payer, $"/faction membertaxpay confirm {parcelAlias} {cash.Split(' ')[^1]}", "must match");
+        await Expect(payer, $"/parcel taxpay confirm {memberAlias} {cash.Split(' ')[^1]}", "missing or expired");
+        await Expect(admin, cash, "missing or expired");
+
+        var slot = payer.Player.InventoryManager.ActiveHotbarSlot;
+        slot.Itemstack = new(World.Api.World.GetItem(new AssetLocation("game:gear-rusty")), 3);
+        slot.MarkDirty();
+        await Expect(payer, cash, "Carried coins changed");
+        Assert.Equal(0, host.Billing!.Read(membership.Id)!.Currencies["coins"].Collected);
+        Assert.Equal(3, InventoryPaymentFixture.Value(payer.Player));
+        Assert.Equal(8, host.Read().Balance(personal, "coins"));
+
+        InventoryPaymentFixture.Hold(World.Api, payer.Player, 1);
+        cashDues = await JournalEconomyCommandScenarios.Say(payer,
+            $"/faction membertaxpay {memberAlias} inventory", "Change:");
+        cash = ShortConfirmation(cashDues);
         await Expect(payer, cash, "funded and held");
+        var duesToken = Assert.Single(cashDues.Split('\n'), line => line.StartsWith("/faction membertaxpay confirm ", StringComparison.Ordinal));
+        await Expect(payer, duesToken, "missing or expired");
         Assert.Equal(29, InventoryPaymentFixture.Value(payer.Player));
+        Assert.Equal(8, host.Read().Balance(personal, "coins"));
         await Expect(payer, "/ledger taxresolve list", "Administrator privilege required");
         await Expect(admin, "/ledger taxresolve info " + membership.Id, membership.Id);
-        string refund = await Confirmation(admin, $"/ledger taxresolve {membership.Id} refund \"Closed for review\"", "/ledger taxresolve confirm ");
+        await Expect(admin, "/ledger taxresolve info " + memberAlias, membership.Id);
+        string refundPreview = await JournalEconomyCommandScenarios.Say(admin, $"/ledger taxresolve {memberAlias} refund \"Closed for review\"", "Disposition:");
+        string refund = ShortConfirmation(refundPreview);
+        Assert.StartsWith($"/ledger taxresolve confirm {memberAlias} refund q-", refund);
+        await Expect(admin, refund.Replace(" refund ", " treasury ", StringComparison.Ordinal), "must match the held bill");
         await Expect(admin, refund, "refund approved");
         await Expect(payer, "/faction taxlog \"Command Settlement\" membership full", "Refund approved, awaiting claim");
         await Expect(payer, "/faction taxlog \"Command Settlement\" membership incoming", "No entries.");
-        await Expect(payer, "/ledger taxrefund", membership.Id);
-        await Expect(payer, "/ledger taxrefund " + membership.Id, "refund added");
+        await Expect(payer, "/ledger taxrefund", memberAlias);
+        await Expect(payer, "/ledger taxrefund " + memberAlias, "refund added");
         await Expect(payer, "/faction taxlog \"Command Settlement\" membership full", "Inventory refund claimed");
         await Expect(payer, "/faction membertaxbills", "payment refunded");
         Assert.Equal(32, InventoryPaymentFixture.Value(payer.Player));
 
-        await Expect(admin, $"/ledger freeze {personal} false \"Cutoff published\"", "unfrozen");
-        string land = await Confirmation(payer, $"/parcel taxpay \"Command Parcel\" {parcelCycle.Id} ledger me", "/parcel taxpay confirm ");
+        string cashPreview = await JournalEconomyCommandScenarios.Say(payer,
+            $"/parcel taxpay \"Command Parcel\" {parcelAlias} inventory", "Change:");
+        string cashConfirmation = ShortConfirmation(cashPreview);
+        string preview = await JournalEconomyCommandScenarios.Say(payer,
+            $"/parcel taxpay \"Command Parcel\" {parcelAlias} ledger me", "ledger player:JBillCommand");
+        string land = ShortConfirmation(preview);
+        Assert.StartsWith($"/parcel taxpay confirm {parcelAlias} {RecordAlias.TaxPay}", land);
+        Assert.NotEqual(cashConfirmation, land);
+        await Expect(payer, cashConfirmation, "must match");
+        await Expect(payer, $"/parcel taxpay confirm {upkeepAlias} {land.Split(' ')[^1]}", "must match");
+        await Expect(admin, land, "missing or expired");
+        Assert.Equal(32, InventoryPaymentFixture.Value(payer.Player));
+        Assert.Equal(8, host.Read().Balance(personal, "coins"));
+
+        await Expect(admin, $"/ledger freeze {personal} true \"Test quoted source\"", "frozen");
+        await payer.Say(land);
+        Assert.Equal(0, host.Billing!.Read(parcelCycle.Id)!.Currencies["coins"].Collected);
+        Assert.Equal(8, host.Read().Balance(personal, "coins"));
+        Assert.Equal(32, InventoryPaymentFixture.Value(payer.Player));
+        await Expect(admin, $"/ledger freeze {personal} false \"Restore quoted source\"", "unfrozen");
+        preview = await JournalEconomyCommandScenarios.Say(payer,
+            $"/parcel taxpay \"Command Parcel\" {parcelAlias} ledger me", "Amount:");
+        land = ShortConfirmation(preview);
         await Expect(payer, land, "credited to the creditor ledger");
+        var full = Assert.Single(preview.Split('\n'), line => line.StartsWith("/parcel taxpay confirm ", StringComparison.Ordinal));
+        await Expect(payer, full, "missing or expired");
+        Assert.Equal(6, host.Read().Balance(personal, "coins"));
         await Expect(payer, "/parcel taxbills \"Command Parcel\"", "Paid");
-        await Expect(payer, "/faction soi \"Command Settlement\" upkeep", fee.Id);
-        string upkeepCommand = await Confirmation(payer, $"/faction soi \"Command Settlement\" upkeep pay {fee.Id} ledger me",
-            "/faction soi \"Command Settlement\" upkeep confirm ");
+        await Expect(payer, "/faction soi \"Command Settlement\" upkeep", upkeepAlias);
+        string upkeepPay = $"/faction soi \"Command Settlement\" upkeep pay {upkeepAlias} ledger me";
+        const string upkeepConfirm = "/faction soi \"Command Settlement\" upkeep confirm ";
+        string upkeepPreview = await JournalEconomyCommandScenarios.Say(payer, upkeepPay, "ledger player:JBillCommand");
+        string upkeepCommand = ShortConfirmation(upkeepPreview);
+        Assert.StartsWith($"{upkeepConfirm}{upkeepAlias} {RecordAlias.TaxPay}", upkeepCommand);
+        await Expect(payer, $"{upkeepConfirm}{parcelAlias} {upkeepCommand.Split(' ')[^1]}", "must match");
+        await Expect(admin, upkeepCommand, "missing or expired");
+        await Expect(admin, $"/ledger freeze {personal} true \"Test quoted upkeep source\"", "frozen");
+        await payer.Say(upkeepCommand);
+        Assert.Equal(0, host.Billing!.Read(fee.Id)!.Currencies["coins"].Collected);
+        Assert.Equal(6, host.Read().Balance(personal, "coins"));
+        await Expect(admin, $"/ledger freeze {personal} false \"Restore quoted upkeep source\"", "unfrozen");
+        upkeepPreview = await JournalEconomyCommandScenarios.Say(payer, upkeepPay, "Amount:");
+        await Expect(payer, upkeepCommand, "must match");
+        upkeepCommand = ShortConfirmation(upkeepPreview);
         await Expect(payer, upkeepCommand, "credited to the creditor ledger");
+        string upkeepFullToken = Assert.Single(upkeepPreview.Split('\n'), line => line.StartsWith(upkeepConfirm, StringComparison.Ordinal));
+        await Expect(payer, upkeepFullToken, "missing or expired");
         Assert.Equal(1, host.Read().Balance(personal, "coins"));
         Assert.Equal(7, host.Read().Balance(host.Read().Ledger(new Party(PartyKind.Server, "server"))!.Id, "coins"));
         Assert.Equal(5, host.Billing!.Read(fee.Id)!.Currencies["coins"].Delivered);
         string treasury = await JournalEconomyCommandScenarios.Say(admin, "/faction taxlog server parcel incoming", "Payment received");
         Assert.Contains("SoI upkeep", treasury);
         Assert.Contains("Command Parcel", treasury);
+    }
+
+    private static string ShortConfirmation(string text)
+    {
+        const string prefix = "Confirm within 60 seconds by typing: ";
+        return Assert.Single(text.Split('\n'), line => line.StartsWith(prefix, StringComparison.Ordinal))[prefix.Length..];
     }
 
     private static async Task Expect(ITestPlayer player, string command, string wanted)
@@ -304,8 +385,14 @@ public sealed class JournalBillingCalendarScenarios : AtlasScenarioBase
         Assert.True(scheduler.Synchronize());
         InventoryPaymentFixture.Hold(World.Api, payer.Player, 1);
         var caller = RuntimeFixture.As(payer);
-        var quote = host.BillingInventory!.Preview(caller, cycle.Id, ContractFixture.Now);
-        Assert.Equal(3, host.BillingInventory.Confirm(caller, quote.Id, ContractFixture.Now).Currencies["coins"].AvailableHeld);
+        var dues = new ParcelTaxPaymentCommands(World.Api, parcels, factions, new JournalTaxCommands(World.Api, factions, parcels, host),
+            () => ContractFixture.Now);
+        var preview = dues.Pay(caller, [BillReference.Alias(cycle.Id)], membership: true);
+        Good(preview);
+        const string prefix = "/faction membertaxpay confirm ";
+        string token = Assert.Single(preview.Message.Split('\n'), line => line.StartsWith(prefix, StringComparison.Ordinal))[prefix.Length..];
+        Good(dues.Pay(caller, ["confirm", token], membership: true));
+        Assert.Equal(3, host.Billing!.Read(cycle.Id)!.Currencies["coins"].AvailableHeld);
         Assert.Equal(0, host.Read().Balance(creditor, "coins"));
         host.Ledgers.Freeze(RuntimeFixture.Admin, RuntimeFixture.Id(), RuntimeFixture.Id(), creditor, false, "restored", ContractFixture.Now);
         var run = host.BillingCalendar!.PendingBilling!;
@@ -326,7 +413,7 @@ public sealed class JournalBillingCalendarScenarios : AtlasScenarioBase
         await World.SaveNow();
         Assert.True(scheduler.Synchronize());
         string nextBill = factions.MembershipTaxSnapshot().Cycles.Single(c => c.DueDay == nextDay).Id;
-        var second = host.BillingInventory.Preview(caller, nextBill, ContractFixture.Now);
+        var second = host.BillingInventory!.Preview(caller, nextBill, ContractFixture.Now);
         Assert.Equal(3, host.BillingInventory.Confirm(caller, second.Id, ContractFixture.Now).Currencies["coins"].AvailableHeld);
         host.BillingCalendar.SaveTaxCutoff(new(nextDay, calendar.TotalDays));
         host.Ledgers.Freeze(RuntimeFixture.Admin, RuntimeFixture.Id(), RuntimeFixture.Id(), creditor, false, "reopened during assessment", ContractFixture.Now);

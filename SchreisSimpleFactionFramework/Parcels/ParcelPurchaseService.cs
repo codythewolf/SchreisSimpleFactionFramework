@@ -10,8 +10,6 @@ namespace FactionFramework;
 
 public sealed class ParcelPurchaseService
 {
-    private sealed record Quote(string PayerUid, string ParcelId, string ParcelSnapshot, string OwnerKind, string OwnerId,
-        string OwnerAccessUid, string PolicySnapshot, string CatalogueSnapshot, string TaxStamp, DateTimeOffset Expires, string? Source);
     private readonly ParcelPaymentService? payments;
     internal ParcelPaymentService Payments => payments ?? throw new InvalidOperationException("Legacy parcel payments are unavailable.");
     private readonly ICoreServerAPI api;
@@ -21,7 +19,6 @@ public sealed class ParcelPurchaseService
     private CurrencyService LegacyCurrency => legacyCurrency ?? throw new InvalidOperationException("Legacy parcel payments are unavailable.");
     private readonly ParcelCurrencyAccess currency;
     private readonly ParcelTransferService transfers;
-    private readonly PreviewStore<Quote> quotes = new(q => q.Expires, owner: q => q.PayerUid);
     private readonly Func<DateTimeOffset> now;
     public ParcelPurchaseService(ICoreServerAPI api, ParcelService parcels, FactionService factions, CurrencyService currency, Func<DateTimeOffset>? now = null, ParcelPaymentService? payments = null)
         : this(api, parcels, reference => factions.ReadEconomy().FactionSnapshot(reference), ParcelCurrencyAccess.From(currency), now)
@@ -83,7 +80,7 @@ public sealed class ParcelPurchaseService
             }, p.Length == 1 && p[0] == "clear");
             if (result.Succeeded)
             {
-                api.Logger.Notification($"[FactionFramework] Parcel offer configured: parcel={parcel.Id}; actor={caller.Player?.PlayerUID ?? "server"}; operation={string.Join(" ", p)}.");
+                parcels.LogCommittedChange($"Parcel offer configured: parcel={parcel.Id}; actor={caller.Player?.PlayerUID ?? "server"}; operation={string.Join(" ", p)}.");
                 return FactionOperationResult.Success(result.Message + "\n" + DescribeOffer(parcels.Find(parcel.Id)));
             }
             return result;
@@ -126,35 +123,40 @@ public sealed class ParcelPurchaseService
         try
         {
             var player = caller.Player ?? throw new InvalidOperationException("Purchases require a player inventory.");
-            quotes.Prune(now());
-            if (p.Length == 2 && p[0] == "confirm")
+            var quotes = Payments.BuyPreviews;
+            var utc = now();
+            quotes.Prune(utc);
+            if (p is ["confirm", _] or ["confirm", _, _])
             {
-                if (!quotes.TryGetValue(p[1], out var quote))
-                    return Payments.RecordedFee(p[1], player.PlayerUID, "parcelpurchase") ?? FactionOperationResult.Error("Purchase preview missing or expired.");
-                if (!quotes.TryMatch(p[1], p[1], player.PlayerUID, now(), out quote)) throw new InvalidOperationException("Purchase preview belongs to another player.");
-                quotes.Remove(p[1]);
-                var parcel = parcels.Find(quote.ParcelId); var recipient = Recipient(caller, quote.OwnerKind, quote.OwnerId);
-                if (ParcelService.Fingerprint(parcel) != quote.ParcelSnapshot || LegacyCurrency.Fingerprint != quote.CatalogueSnapshot
-                    || recipient.Access != quote.OwnerAccessUid || parcels.DefaultPolicyFingerprint(recipient.Kind, recipient.Id) != quote.PolicySnapshot)
+                var active = p.Length == 3 ? quotes.Find(q => q.Buyer == player.PlayerUID && !q.ListedSale) : null;
+                string id = p.Length == 2 ? p[1] : ParcelBuyConfirmation.Match(p[1], p[2], active?.Name, active?.Id);
+                if (!quotes.TryGetValue(id, out var quote) || quote.ListedSale)
+                    return Payments.RecordedFee(id, player.PlayerUID, "parcelpurchase") ?? FactionOperationResult.Error("Purchase preview missing or expired.");
+                if (!quotes.TryMatch(id, id, player.PlayerUID, utc, out quote)) throw new InvalidOperationException("Purchase preview belongs to another player.");
+                quotes.Remove(id);
+                var parcel = parcels.Find(quote.Parcel); var recipient = Recipient(caller, quote.Kind, quote.OwnerId);
+                if (ParcelService.Fingerprint(parcel) != quote.Snapshot || LegacyCurrency.Fingerprint != quote.Catalogue
+                    || recipient.Access != quote.Access || parcels.DefaultPolicyFingerprint(recipient.Kind, recipient.Id) != quote.Policy)
                     throw new InvalidOperationException("Offer, parcel, currency or recipient changed after preview. Request a new preview.");
                 parcels.RequireTaxTransferDisclosure(parcel.Id, recipient.Kind, recipient.Id, quote.TaxStamp);
                 Payments.Source(caller, quote.Source, parcel.PurchaseOffer!.Cost);
                 var prepared = Prepare(player, parcel, quote.Source != null);
-                var result = Payments.Execute(caller, quote.Source, p[1], "parcelpurchase", parcel.Id, parcel.PurchaseOffer!.Cost, prepared.Plan,
-                    () => transfers.Execute(parcel.Id, quote.ParcelSnapshot, recipient.Kind, recipient.Id, recipient.Access, player.PlayerUID, quote.TaxStamp, p[1]), recipientOwner: recipient.Kind+":"+recipient.Id);
+                ParcelBuyConfirmation.RequireSameTender(quote.Tender, prepared.Selection);
+                var result = Payments.Execute(caller, quote.Source, id, "parcelpurchase", parcel.Id, parcel.PurchaseOffer!.Cost, prepared.Plan,
+                    () => transfers.Execute(parcel.Id, quote.Snapshot, recipient.Kind, recipient.Id, recipient.Access, player.PlayerUID, quote.TaxStamp, id), recipientOwner: recipient.Kind+":"+recipient.Id);
                 if (!result.Succeeded) return result;
                 string fee = parcel.PurchaseOffer.Cost == null ? "no currency charge" : currency.FormatAmount(parcel.PurchaseOffer.Cost.CurrencyId, parcel.PurchaseOffer.Cost.BaseUnits);
-                return FactionOperationResult.Success(result.Message + "\nServer acquisition fee: " + fee + ". Item requirements consumed/kept as previewed.\nTransaction: " + p[1]);
+                return FactionOperationResult.Success(result.Message + "\nServer acquisition fee: " + fee + ". Item requirements consumed/kept as previewed.\nTransaction: " + id);
             }
             var options = ParcelPaymentService.Options(p); p = options.Arguments;
-            if (p.Length != 1 && !(p.Length == 3 && p[1] == "faction")) throw new InvalidOperationException("Use /parcel buy <parcel> [faction <factionNameOrId>] [inventory | ledger <ledger>], then /parcel buy confirm <token>.");
+            if (p.Length != 1 && !(p.Length == 3 && p[1] == "faction")) throw new InvalidOperationException("Use /parcel buy <parcel> [faction <factionNameOrId>] [inventory | ledger <ledger>], then follow the printed confirmation.");
             var target = p.Length == 1 ? Recipient(caller, "player", player.PlayerUID) : Recipient(caller, "faction", p[2]);
             var record = parcels.Find(caller, p[0]); var source = Payments.Source(caller, options.Source, record.PurchaseOffer?.Cost); var preview = Prepare(player, record, source != null);
             var taxes = parcels.PreviewTaxTransfer(record.Id, target.Kind, target.Id);
-            quotes.RemoveWhere(q => q.PayerUid == player.PlayerUID);
-            string token = PreviewConfirmation.NewToken();
-            quotes[token] = new(player.PlayerUID, record.Id, ParcelService.Fingerprint(record), target.Kind, target.Id, target.Access,
-                parcels.DefaultPolicyFingerprint(target.Kind, target.Id), LegacyCurrency.Fingerprint, taxes.Stamp, now().AddSeconds(60), source);
+            quotes.RemoveWhere(q => q.Buyer == player.PlayerUID);
+            string token = parcels.NewAliasedId(RecordAlias.ParcelBuy);
+            quotes[token] = new(token, player.PlayerUID, false, record.Id, record.Name, ParcelService.Fingerprint(record), target.Kind, target.Id, target.Access,
+                parcels.DefaultPolicyFingerprint(target.Kind, target.Id), LegacyCurrency.Fingerprint, taxes.Stamp, now().AddSeconds(60), source, preview.Selection);
             string payment = preview.Selection == null ? "" : "\nDeduct currency value: " + currency.FormatAmount(record.PurchaseOffer!.Cost!.CurrencyId, preview.Selection.Paid)
                 + "; return change value: " + currency.FormatAmount(record.PurchaseOffer.Cost.CurrencyId, preview.Selection.Change) + ".";
             var defaultPolicy = parcels.DefaultPolicy(target.Kind, target.Id);
@@ -163,10 +165,10 @@ public sealed class ParcelPurchaseService
             return FactionOperationResult.Success($"Purchase preview: '{record.Name}' (ID={record.Id})\nRecipient: {recipientName}\n"
                 + "Payment source: " + Payments.Describe(caller, source) + "\n" + DescribeOffer(record) + payment + "\nAccess on acquisition: " + access + "."
                 + "\n" + parcels.DescribeTaxTransfer(taxes)
-                + "\nConfirm within 60 seconds:\n/parcel buy confirm " + token);
+                + ParcelBuyConfirmation.Prompt(record.Name, token));
         }
         catch (Exception ex) { return FactionOperationResult.Error("Parcel purchase rejected: " + ex.Message); }
     }
     public void Forget(string uid)
-    { quotes.RemoveWhere(q => q.PayerUid == uid); }
+    { payments?.BuyPreviews.RemoveWhere(q => q.Buyer == uid && !q.ListedSale); }
 }

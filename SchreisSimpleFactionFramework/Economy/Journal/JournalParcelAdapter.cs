@@ -40,7 +40,7 @@ internal sealed partial class JournalParcelAdapter(ICoreServerAPI api, ParcelSer
             var order = new JournalParcelOrder(buyer.PlayerUID, parcel.Id, listing.Id, JournalPersistence.Hash(ParcelService.Fingerprint(parcel)), recipient,
                 parcels.ResolveOwnerAccess(JournalParcelDomain.Kind(recipient), recipient.Id)!, JournalPersistence.Hash(parcels.DefaultPolicyFingerprint(JournalParcelDomain.Kind(recipient), recipient.Id)),
                 taxes.Stamp, bank.Read().CatalogueHash, listing.Price.CurrencyId, listing.Price.BaseUnits, source, seller, utc.AddSeconds(60));
-            string id = Guid.NewGuid().ToString("N"); policy.AuthorizeRequest(bank.Read(), JournalParcelPayments.Opening(id, order));
+            string id = parcels.NewAliasedId(RecordAlias.ParcelBuy); policy.AuthorizeRequest(bank.Read(), JournalParcelPayments.Opening(id, order));
             CurrencySelection? payment = null;
             if (source == null)
             {
@@ -49,19 +49,26 @@ internal sealed partial class JournalParcelAdapter(ICoreServerAPI api, ParcelSer
                 payment = selection;
             }
             else _ = planner.ParcelReservation(bank.Read(), id, source, order.Currency, order.Amount);
-            return RememberQuote(id, order, payment, utc);
+            return RememberQuote(id, order, payment, utc, parcel.Name);
         });
-    private JournalParcelQuote RememberQuote(string id, JournalParcelOrder order, CurrencySelection? payment, DateTimeOffset utc)
+    private JournalParcelQuote RememberQuote(string id, JournalParcelOrder order, CurrencySelection? payment, DateTimeOffset utc, string? parcelName)
     {
         quotes.Prune(utc);
-        quotes.RemoveWhere(q => q.Order.Buyer == order.Buyer && q.Order.Unowned == order.Unowned && q.Order.Land?.Kind == order.Land?.Kind);
-        var quote = new JournalParcelQuote(id, order, payment);
+        quotes.RemoveWhere(q => q.Order.Buyer == order.Buyer && q.Order.Land?.Kind == order.Land?.Kind);
+        var quote = new JournalParcelQuote(id, order, payment, parcelName);
         quotes[id] = quote;
         return quote;
     }
 
     internal void ForgetPreview(string token) => quotes.Remove(token);
     internal void ForgetPreviews(string buyer) => quotes.RemoveWhere(q => q.Order.Buyer == buyer);
+
+    internal JournalParcelResult ConfirmBuy(Caller caller, string name, string code, DateTimeOffset utc)
+    {
+        var quote = quotes.Find(q => q.Order.Buyer == caller.Player?.PlayerUID && q.Order.Land == null && q.Order.Expires > utc);
+        string token = ParcelBuyConfirmation.Match(name, code, quote?.ParcelName, quote?.Id);
+        return Confirm(caller, token, utc, order => order.Land == null);
+    }
 
     internal JournalParcelResult? Recorded(Caller caller, string token, JournalLandKind? land)
     {
@@ -84,9 +91,14 @@ internal sealed partial class JournalParcelAdapter(ICoreServerAPI api, ParcelSer
                 && (match == null || match(quote.Order)), "Purchase preview is missing, expired or belongs to another buyer or parcel operation.");
             quotes.Remove(token);
             var order = quote.Order; var opening = JournalParcelPayments.Opening(token, order); policy.AuthorizeRequest(bank.Read(), opening);
-            if (order.Unowned) return ConfirmAcquisition(caller, token, order, opening, utc);
+            if (order.Unowned) return ConfirmAcquisition(caller, quote, opening, utc);
             CurrencyInventoryPlan? native = null; FundingReservation? reservation = null;
-            if (order.Source == null) { var buyer = Online(order.Buyer); inventory.RequireReadyForNew(buyer); native = planner.Wallet(bank.Read(), buyer, order.Currency, order.Amount); }
+            if (order.Source == null)
+            {
+                var buyer = Online(order.Buyer); inventory.RequireReadyForNew(buyer);
+                native = planner.Wallet(bank.Read(), buyer, order.Currency, order.Amount, out var payment);
+                ParcelBuyConfirmation.RequireSameTender(quote.CarriedPayment, payment);
+            }
             else reservation = planner.ParcelReservation(bank.Read(), token, order.Source, order.Currency, order.Amount);
             capacity(7);
             bank.Submit(opening, 0, reservation == null ? [new TransactionOpened(JournalParcelPayments.Terms(bank.Read(), order)), new ExternalPrepared(JournalParcelPayments.IdFor(token, "domain"))]

@@ -88,4 +88,6 @@ public sealed partial class FactionService
             throw new InvalidOperationException("Tax receivable resolution requires completed faction dissolution.");
     }
     internal string[] EconomyBeneficiaries(string id) => new FactionMembershipModel(factionData.Factions, types.GetTypes()).Beneficiaries(id).Keys.OrderBy(x => x, StringComparer.Ordinal).ToArray();
+    internal (bool Effective, bool Benefits) ReadMemberStanding(string factionId, string playerUid)
+        => new FactionMembershipModel(factionData.Factions, types.GetTypes()).MemberStanding(factionId, playerUid);
 }

@@ -1,10 +1,12 @@
 # Faction command arguments
 
+For the full command catalogue, use the [command reference](COMMAND-REFERENCE.md). For an in-game review of replies and results, use the [manual command testing checklist](COMMAND-TEST-CHECKLIST.md).
+
 ## Diplomacy
 
-`/faction diplomacy <faction> info [otherFaction]` inspects effective diplomacy and the governing root. Changes address independent factions explicitly: `alliance propose <otherFaction>`, `alliance accept <proposalId>`, `alliance end <otherFaction>`, `hostility <otherFaction>`, `peace propose <otherFaction>`, `peace accept <proposalId>`, `withdraw <proposalId>` and `reject <proposalId>`. `proposals` lists current proposals and hosting approvals. Only the independent Leader/server administrator changes diplomacy.
+`/faction diplomacy <faction> info [otherFaction]` inspects effective diplomacy and the governing root. Address independent factions explicitly when proposing an alliance or peace, ending an alliance, or declaring hostility. `proposals` lists current proposals by `p-` alias and full ID, along with any hosting approvals. Use the alias or full proposal ID with `alliance accept`, `peace accept`, `withdraw` and `reject`. Only the independent Leader or a server administrator changes diplomacy.
 
-`hosting approve <joiningFaction> <destinationParent>` and `hosting revoke <approvalId>` record/revoke receiving-root consent for configured traitor-hosting hostility. Existing parent approval and tagged-admission restrictions still apply. Quote each reference containing spaces. See [FACTION-DIPLOMACY.md](FACTION-DIPLOMACY.md) for lifecycle, parcel rules and global switches.
+`hosting approve <joiningFaction> <destinationParent>` and `hosting revoke <approvalAliasOrId>` record/revoke receiving-root consent for configured traitor-hosting hostility. Existing parent approval and tagged-admission restrictions still apply. Quote each reference containing spaces. See [FACTION-DIPLOMACY.md](FACTION-DIPLOMACY.md) for lifecycle, parcel rules and global switches.
 
 ## Quoted arguments
 
@@ -56,7 +58,7 @@ The pipe character is now ordinary text **inside quotes**. An unquoted pipe is r
 /faction revokeaffiliation "Trade Guild" "New Town"
 ```
 
-`separate` now requires immediate-parent approval and preview confirmation. `secede` previews unilateral membership resolution, Mutiny and configured traitor consequences. Both print a quoted confirmation command; copy it to commit. A faction must separate before acquiring another parent. See `FACTION-SEPARATION.md` for the membership rules and global policy.
+`separate` now requires immediate-parent approval and preview confirmation. `secede` previews unilateral membership resolution, Mutiny and configured traitor consequences. Both print a short-code confirmation command and the full-token form. Use the same child and keep `leaveparents` if it was used in the preview. A faction must separate before acquiring another parent. See `FACTION-SEPARATION.md` for the membership rules and global policy.
 
 ## Rank and policy options
 
@@ -79,7 +81,7 @@ Player admission uses `/faction admission <faction> info|mode|applicationlifetim
 /faction submitpromotion "New Town"
 ```
 
-Deletion and child-leader policy previews generate correctly quoted confirmation commands. Copy the displayed command, including its token. Commas inside the single `assignable` list argument still separate rank references; quoting preserves spaces within those rank names.
+Deletion and child-leader policy previews show a confirmation with rank names and a short code, followed by the full-token form. Commas inside the single `assignable` list argument still separate rank references; quoting preserves spaces within those rank names.
 
 ## Inspection and default targets
 
@@ -117,6 +119,7 @@ References: [official argument parser source](https://github.com/anegostudios/vs
 /parcel taxnotice 3
 /parcel taxbills "North Field"
 /parcel taxpay "North Field" BILL-ID ledger me
+/parcel taxpay confirm BILL-ALIAS QUOTE-CODE
 /faction taxlog "New Town" incoming 2
 /faction taxnotebook "New Town" full
 /parcel taxnotebook 2
@@ -128,7 +131,9 @@ References: [official argument parser source](https://github.com/anegostudios/vs
 /faction taxlog server incoming
 ```
 
-Replace `BILL-ID` with the ID from the bill list. Payment, forgiveness, held-payment resolution and dissolution previews print their own confirmation commands. Copy the command with its token to commit the preview. Use `forgive` in place of `treasury` to forgive unpaid receivables during dissolution. See the [parcel taxation guide](TAX_OBLIGATION_SPECIFICATION.md) for all arguments and permissions.
+Replace `BILL-ID` with the full ID or the `b-` alias from the bill list. The same alias works for payment, forgiveness, held-payment resolution and inventory refund collection where the bill is eligible. Payment, forgiveness, held-payment resolution and dissolution previews print short-code and full-token confirmation commands. Held-payment resolution also asks you to repeat the quoted disposition. Use `forgive` in place of `treasury` to forgive unpaid receivables during dissolution. See the [parcel taxation guide](TAX_OBLIGATION_SPECIFICATION.md) for all arguments and permissions.
+
+`/ledger info` lists each stored coin group's full ID and a `g-` alias. `/ledger withdraw` and `/ledger adjust … remove` accept either reference within the specified ledger and currency. If two records share an alias, use their full IDs.
 
 ## Membership taxes
 
@@ -142,12 +147,13 @@ Replace `BILL-ID` with the ID from the bill list. Payment, forgiveness, held-pay
 /faction membertax "New Town" disable
 /faction membertaxbills "New Town"
 /faction membertaxpay BILL-ID ledger me
+/faction membertaxpay confirm BILL-ALIAS QUOTE-CODE
 /faction membertaxpay confirm TOKEN
 /faction taxlog "New Town" both incoming 2
 /faction taxnotebook "New Town" membership full
 ```
 
-`membertaxbills` without a faction lists all your membership bills. `membertaxpay` uses carried currency by default and accepts an authorized ledger. Membership bills also use `/faction taxforgive`, and held membership payments use `/ledger taxresolve`. Log and notebook scope defaults to `parcel` when omitted.
+`membertaxbills` without a faction lists all your membership bills. `membertaxpay` uses carried currency by default and accepts an authorized ledger. Confirm with the printed bill alias and quote code or the full token within 60 seconds. Membership bills also use `/faction taxforgive`, and held membership payments use `/ledger taxresolve`. Log and notebook scope defaults to `parcel` when omitted.
 
 ## Global parcel maintenance
 
@@ -164,7 +170,7 @@ Server administrators configure the world policy. Draft arguments are `<currency
 
 ## Economy history archival
 
-Administrator `/ledger archive info` and `/ledger archive preview` report eligibility without removing history. `/ledger archive run` archives one eligible batch. `/ledger history <ledger> [page]`, `/ledger transaction <id>`, `/ledger export <id>` and currency history inspection can resolve archived detail under their existing permissions. See [archive settings, recovery and backup requirements](ECONOMY_HISTORY_ARCHIVE.md).
+Administrator `/ledger archive info` and `/ledger archive preview` report eligibility without removing history. `/ledger archive run` archives one eligible batch. `/ledger history <ledger> [page]`, `/ledger transaction <aliasOrId>`, `/ledger export <aliasOrId>` and currency history inspection can resolve archived detail under their existing permissions. See [archive settings, recovery and backup requirements](ECONOMY_HISTORY_ARCHIVE.md).
 
 ## Billing progress and control
 

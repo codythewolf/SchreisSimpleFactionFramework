@@ -14,6 +14,8 @@ public static class InfluencePermissions
 
 public sealed partial class FactionService
 {
+    internal IReadOnlyList<InfluenceRecord>? MapInfluence => IsLoaded ? factionData.Influence.Records : null;
+
     internal FactionWorldData InfluenceSnapshot()
     {
         if (!IsLoaded) throw new RecoveryRequiredException("Faction/SoI register unavailable. " + LoadError);

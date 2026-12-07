@@ -10,6 +10,7 @@ public partial class FactionFrameworkModSystem
     internal const string BackendVariable = "SSFF_ECONOMY_BACKEND";
     internal JournalRuntime? StartupJournal { get; private set; }
     internal string? JournalStartupError { get; private set; }
+    private ServerCommandScope? journalCommands;
 
     private void SaveJournalWorld()
     {
@@ -26,6 +27,7 @@ public partial class FactionFrameworkModSystem
         try
         {
             var save = api.WorldManager.SaveGame;
+            journalCommands = new(api.ChatCommands);
 
             EconomyService.Require(ConfigurationInitialization.Initialize(api));
             var requirements = new FactionRequirementService(api);
@@ -53,12 +55,12 @@ public partial class FactionFrameworkModSystem
             var billing = new JournalBillingDomain(factions, parcels, settings);
             var dissolution = JournalDissolutionEnvironment.ForWorld(api, factions, parcels, settings.AllowedDisposalPolicies.Contains, removal, () => Influence);
             Authority = new ParcelAuthorityService(api, factions, types, parcels);
-            parcels.Authority = Authority;
             runtime = new JournalRuntime(api, () => configured, factions.ParcelOwnerRecord,
                 new(AllowFreshInitialization: true, CheckpointAfterPages: 512, InventoryAdapters: true, CofferAdapters: true,
                     ParcelAdapters: true, CatalogueAdapters: true, BillingPublication: JournalBillingPublication.RequestNativeSave,
                     RecoverUnpublishedInventory: true),
-                limits: new(MaxJournalPages: 1536), parcelService: parcels, dissolution: dissolution, billingDomain: billing, feeFactions: factions);
+                limits: new(MaxJournalPages: 1536), parcelService: parcels, dissolution: dissolution, billingDomain: billing,
+                feeFactions: factions, commandScope: journalCommands);
             runtime.Load();
             if (!runtime.IsReady) throw new RecoveryRequiredException(runtime.LoadError?.Message ?? "Journal unavailable.");
             runtime.ReloadEconomySettings(new Caller { Type = EnumCallerType.Console, CallerPrivileges = [Privilege.controlserver] });
@@ -79,7 +81,10 @@ public partial class FactionFrameworkModSystem
             factions.CheckExternalChanges = parcels.CheckFactionChanges;
 
             Authority.Start(registerRunGame: false);
-            EconomyService.Require(Authority.Reconcile());
+            // A fresh world writes its empty authority baseline on first use or save.
+            // A rejected startup must not leave parcel data that looks like a legacy world.
+            if (save.GetData(JournalPersistence.RootKey) != null)
+                EconomyService.Require(Authority.Reconcile());
             parcelTaxClock = new ParcelTaxClockCommands(api, parcels);
             parcelTaxClock.Install();
             runtime.StartBillingCalendar(parcelTaxClock);
@@ -88,8 +93,8 @@ public partial class FactionFrameworkModSystem
             groupGuard.Register();
             commandHandlers = new ModCommandHandlers(api, types, factions, requirements, creation, removal, invitations, membership,
                 synchronization, groups, currency, parcels, new ParcelAdministratorTransferService(api, parcels, factions), null, null,
-                parcel => ParcelSaleService.Describe(parcel, amounts.FormatAmount));
-            new ModCommandRegistration(api, commandHandlers, factions).RegisterCommon(Authority, Documents, gifts,
+                parcel => ParcelSaleService.Describe(parcel, amounts.FormatAmount, parcels!));
+            new ModCommandRegistration(api, commandHandlers, factions, journalCommands).RegisterCommon(Authority, Documents, gifts,
                 new ParcelTaxCommands(api, factions, parcels, amounts), new MembershipTaxCommands(api, factions, parcels, amounts));
             FactionRecord? FindFaction(string reference) => factions.ReadEconomy().FactionSnapshot(reference);
             runtime.RegisterEconomyCommands(FindFaction);
@@ -115,14 +120,20 @@ public partial class FactionFrameworkModSystem
             InfluenceMaintenance.Start(registerRunGame: false);
             if (save.GetData(EconomyStartupSelection.JournalOwnerKey) == null)
                 save.StoreData(EconomyStartupSelection.JournalOwnerKey, new byte[] { 1 });
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, SaveJournalWorld);
             StartupJournal = runtime;
-            api.Logger.Notification("[FactionFramework] Started the economy journal as the world's sole economy writer.");
+            factionCreation = creation;
+            integrationApi?.Open();
         }
         catch (Exception error)
         {
             JournalStartupError = error.Message;
-            runtime?.Dispose();
+            StopWorld(runtime);
             api.Logger.Error("[FactionFramework] Journal startup refused: " + error.Message);
+            return;
         }
+
+        try { api.Logger.Notification("[FactionFramework] Started the economy journal as the world's sole economy writer."); }
+        catch { /* Logging cannot revoke a successful activation. */ }
     }
 }

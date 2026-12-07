@@ -31,10 +31,13 @@ public sealed partial class EconomyScenarios
 }
 public sealed class NativeChatTextTests
 {
-    [Fact]
-    public void PlainTextEscapesMarkupWhileKeepingLiteralQuotesAndEntityTextDistinct()
+    [Theory]
+    [InlineData("Coffer's \"coins\" <ledger> & balance")]
+    [InlineData("&apos; &quot; &amp; &lt; &gt; &nbsp;")]
+    [InlineData("Use <font> as plain text & leave the tag closed")]
+    public void PlainTextRoundTripsThroughNativeMarkupParser(string text)
     {
-        Assert.Equal("Coffer's \"coins\" &lt;ledger&gt; &amp; balance",NativeChatText.Escape("Coffer's \"coins\" <ledger> & balance"));
-        Assert.Equal("&amp;apos; &amp;quot;",NativeChatText.Escape("&apos; &quot;"));
+        var tokens = VtmlParser.Tokenize(null, NativeChatText.Escape(text));
+        Assert.Equal(text, string.Concat(tokens.OfType<VtmlTextToken>().Select(token => token.Text)));
     }
 }

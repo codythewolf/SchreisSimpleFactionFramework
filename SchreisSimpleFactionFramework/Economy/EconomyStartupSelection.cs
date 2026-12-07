@@ -31,9 +31,34 @@ internal static class EconomyStartupSelection
         {
             try { JournalPersistence.DecodeManifest(world, root); }
             catch (Exception error) when (error is InvalidDataException or JsonException)
-            { throw new RecoveryRequiredException("The saved economy journal root is damaged. Restore a matching backup. " + error.Message, error); }
+            { throw new RecoveryRequiredException("The saved economy journal root could not be opened. " + error.Message + " For public beta worlds, restore a matching backup.", error); }
+        }
+        if (backend == EconomyBackend.Legacy)
+        {
+            CheckRegisterFormat(save.GetData(FactionService.FactionDataKey), "faction");
+            CheckRegisterFormat(save.GetData(ParcelService.DataKey), "parcel");
         }
         return backend;
+    }
+
+    private static void CheckRegisterFormat(byte[]? bytes, string name)
+    {
+        if (bytes == null) return;
+        try
+        {
+            using var document = JsonDocument.Parse(bytes);
+            var root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("Format", out var format) && format.ValueKind == JsonValueKind.String
+                && format.GetString() == ReleaseDataFormat.Identifier
+                && root.TryGetProperty("SchemaVersion", out var version) && version.ValueKind == JsonValueKind.Number
+                && version.TryGetInt32(out int schema) && schema == ReleaseDataFormat.InitialSchemaVersion) return;
+        }
+        catch (JsonException ex)
+        {
+            throw new RecoveryRequiredException($"The saved {name} register is invalid. Restore a matching backup. Saved data was preserved.", ex);
+        }
+        throw new RecoveryRequiredException($"The saved {name} register does not use the public schema. Closed-development saves are unsupported. Use a fresh world. Saved data was preserved.");
     }
 
     internal static EconomyBackend Select(string? setting, bool journalRoot, bool journalEvidence, bool legacyEvidence)

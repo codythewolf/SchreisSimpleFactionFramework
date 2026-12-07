@@ -65,6 +65,11 @@ public sealed class ConfigurationScenarios : StabilityScenarioBase
         {
             File.WriteAllText(path, "null"); Assert.False(Mod.FactionTypes!.Reload().Succeeded); Assert.True(Mod.FactionTypes.IsLoaded);
             Assert.Equal("null", File.ReadAllText(path)); Assert.Contains("settlement", Mod.FactionTypes.GetTypes().Keys);
+            const string oldTypes = """{"SchemaVersion":2,"Types":{}}""";
+            File.WriteAllText(path, oldTypes);
+            Assert.False(Mod.FactionTypes.Reload().Succeeded);
+            Assert.Equal(oldTypes, File.ReadAllText(path));
+            Assert.Contains("settlement", Mod.FactionTypes.GetTypes().Keys);
         }
         finally { File.WriteAllBytes(path, original); Assert.True(Mod.FactionTypes!.Load()); }
         path = Path.Combine(root, CurrencyService.ConfigName); original = File.ReadAllBytes(path);
@@ -72,6 +77,11 @@ public sealed class ConfigurationScenarios : StabilityScenarioBase
         {
             File.WriteAllText(path, "{"); Assert.False(Mod.Currencies!.Load().Succeeded); Assert.True(Mod.Currencies.IsLoaded);
             Assert.Equal("{", File.ReadAllText(path)); Assert.True(Mod.Currencies.Resolve("gears").Enabled);
+            const string oldCurrency = """{"SchemaVersion":1,"Currencies":{}}""";
+            File.WriteAllText(path, oldCurrency);
+            Assert.False(Mod.Currencies.Load().Succeeded);
+            Assert.Equal(oldCurrency, File.ReadAllText(path));
+            Assert.True(Mod.Currencies.Resolve("gears").Enabled);
         }
         finally { File.WriteAllBytes(path, original); Good(Mod.Currencies!.Load()); }
     }
@@ -80,8 +90,8 @@ public sealed class ConfigurationScenarios : StabilityScenarioBase
 public sealed class PartialConfigurationSeed : IDisposable
 {
     public static string Root => Path.Combine(Path.GetDirectoryName(typeof(PartialConfigurationSeed).Assembly.Location)!, "PartialConfigurationSeeds");
-    internal const string Types = "{\n  \"SchemaVersion\":2,\n  \"Types\":{\"custom\":{\"DisplayName\":\"Operator Type\",\"Requirements\":[{\"ItemCode\":\"game:gear-rusty\",\"Quantity\":1,\"Consume\":true}],\"Influence\":{\"Reach\":45}}}\n}";
-    internal const string Currency = "{\n  \"SchemaVersion\":2,\n  \"Currencies\":{\"tokens\":{\"DisplayName\":\"Operator Tokens\",\"Enabled\":true,\"NextItemIndex\":2,\"Items\":[{\"Id\":\"1\",\"ItemCode\":\"game:gear-rusty\",\"DisplayName\":\"Token\",\"BaseUnits\":1}]}}\n}";
+    internal const string Types = "{\n  \"Format\":\"ssff-release\",\n  \"SchemaVersion\":1,\n  \"Types\":{\"custom\":{\"DisplayName\":\"Operator Type\",\"Requirements\":[{\"ItemCode\":\"game:gear-rusty\",\"Quantity\":1,\"Consume\":true}],\"Influence\":{\"Reach\":45}}}\n}";
+    internal const string Currency = "{\n  \"Format\":\"ssff-release\",\n  \"SchemaVersion\":1,\n  \"Currencies\":{\"tokens\":{\"DisplayName\":\"Operator Tokens\",\"Enabled\":true,\"NextItemIndex\":2,\"Items\":[{\"Id\":\"1\",\"ItemCode\":\"game:gear-rusty\",\"DisplayName\":\"Token\",\"BaseUnits\":1}]}}\n}";
     public PartialConfigurationSeed()
     {
         Directory.CreateDirectory(Path.Combine(Root, "ModConfig"));

@@ -106,8 +106,14 @@ public sealed class JournalTaxForgivenessScenarios(JournalForgivenessSeed seed) 
         var inspection = await Say(payer, $"/parcel taxbills {seed.Parcel}", "Forgiven");
         Assert.Contains(seed.ParcelBill, inspection);
 
-        string membership = Confirmation(await Say(leader, $"/faction taxforgive {seed.Membership} \"Membership correction\"", "Outstanding amount"));
+        string memberAlias = BillReference.Alias(seed.Membership);
+        string memberPreview = await Say(leader, $"/faction taxforgive {memberAlias} \"Membership correction\"", "Outstanding amount");
+        const string shortPrefix = "Confirm within 60 seconds by typing: ";
+        string membership = Assert.Single(memberPreview.Split('\n'), line => line.StartsWith(shortPrefix, StringComparison.Ordinal))[shortPrefix.Length..];
+        Assert.StartsWith($"/faction taxforgive confirm {memberAlias} q-", membership);
+        await Say(leader, membership.Replace(memberAlias, BillReference.Alias(changes), StringComparison.Ordinal), "must match");
         await Say(leader, membership, "Forgave");
+        await Say(leader, membership, "fresh forgiveness preview");
         Assert.Null(factions.CurrentMembershipTaxBill(seed.Membership, today));
         Assert.Null(Assert.Single(factions.MembershipTaxSnapshot().Cycles).Clearance);
         await Say(payer, "/faction membertaxbills", "Forgiven");

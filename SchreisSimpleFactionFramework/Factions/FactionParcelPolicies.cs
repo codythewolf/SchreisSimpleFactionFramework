@@ -48,7 +48,7 @@ public sealed partial class FactionService
             if (p.Length == 2 && p[0] == "info")
             {
                 var policy = FindParcelPolicy(faction, p[1]);
-                return FactionOperationResult.Success($"{policy.Name} (ID={policy.Id}) | Default: {faction.DefaultParcelPolicyId == policy.Id}\n" + ParcelPolicies.Describe(policy.Rules));
+                return FactionOperationResult.Success($"{policy.Name} (ID={policy.Id}) | Default: {faction.DefaultParcelPolicyId == policy.Id}\n" + ParcelPolicies.Describe(policy.Rules, api));
             }
             if (!supreme || FactionAuthorization.Unavailable(faction)) throw new InvalidOperationException("Faction configuration is unavailable during removal or recovery.");
             var candidate = factionData.Copy(); var changed = candidate.Factions.Single(f => f.Id == faction.Id);

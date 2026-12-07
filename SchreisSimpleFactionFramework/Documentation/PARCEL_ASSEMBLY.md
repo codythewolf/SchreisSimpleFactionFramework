@@ -6,7 +6,7 @@ Assembly incorporates registered parcels into one surviving parcel record. The s
 
 ```text
 /parcel assemble <survivorNameOrId> <absorbedNameOrId> [additionalParcels...]
-/parcel assemble confirm <token>
+/parcel assemble confirm [token]
 ```
 
 Quote each name containing spaces. Each additional parcel is a separate argument:
@@ -15,9 +15,9 @@ Quote each name containing spaces. Each additional parcel is a separate argument
 /parcel assemble "Old Estate" "River Field" "North Field"
 ```
 
-The first command previews every parcel's ID, area, subplot IDs and spawn-relative bounds. It shows the survivor's rules that will apply across the entire result and each absorbed parcel's rules that will be replaced. Confirm with the returned token within 60 seconds. Preview changes nothing and reserves no land.
+The first command previews every parcel's ID, area, subplot aliases and IDs, and spawn-relative bounds. It shows the survivor's rules that will apply across the entire result and each absorbed parcel's rules that will be replaced. Run `/parcel assemble confirm` within 60 seconds to confirm your latest assembly preview. You can include the displayed token to confirm that specific preview. If it expires, preview the assembly again. Incoming subplots retain their full IDs and receive new aliases in the survivor. The survivor's existing aliases are preserved. Preview changes nothing and reserves no land.
 
-Confirmation is bound to the invoker and exact snapshots of **all** participating records. It rechecks live ownership, permissions, native state and the combined geometry. A changed name, policy, rank permission, ownership, footprint, release or competing assembly rejects and requires a new preview. Tokens are single-use even after rejection; disconnect/restart discards them. Successful assembly clears pending boundary selections/confirmations for every participating parcel. The first argument `confirm` is reserved for confirmation; use an ID to select a parcel with that name.
+Confirmation is bound to the invoker and exact snapshots of **all** participating records. It rechecks live ownership, permissions, native state and the combined geometry. A changed name, policy, rank permission, ownership, footprint, release or competing assembly rejects and requires a new preview. Previews are single-use even after rejection. Disconnecting or restarting clears them. Successful assembly clears pending boundary selections/confirmations for every participating parcel. The first argument `confirm` is reserved for confirmation; use an ID to select a parcel with that name.
 
 ## Permanent eligibility rules
 

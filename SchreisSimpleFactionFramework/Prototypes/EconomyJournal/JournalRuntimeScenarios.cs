@@ -15,7 +15,7 @@ internal static class RuntimeFixture
     internal static Caller Admin => new() { Type = EnumCallerType.Console, CallerPrivileges = [Privilege.controlserver] };
     internal static Caller As(ITestPlayer player) => new() { Type = EnumCallerType.Player, Player = player.Player };
     internal static string Id() => Guid.NewGuid().ToString("N");
-    internal static CurrencyCatalogue Catalogue() => new() { SchemaVersion = 2, Currencies = new() { ["coins"] = new() {
+    internal static CurrencyCatalogue Catalogue() => new() { SchemaVersion = 1, Currencies = new() { ["coins"] = new() {
         Enabled = true, DisplayName = "Native test coins", Items = [
             new() { Id = "1", DisplayName = "Copper", BaseUnits = 1, ItemCode = "game:gear-rusty" },
             new() { Id = "2", DisplayName = "Silver", BaseUnits = 8, ItemCode = "game:ingot-copper" },

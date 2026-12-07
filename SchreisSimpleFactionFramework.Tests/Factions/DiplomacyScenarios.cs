@@ -118,8 +118,13 @@ public sealed class DiplomacyScenarios : DiplomacyScenarioBase
         Assert.Contains("topmost", await Reply(host, "/faction diplomacy HostChild hosting approve Child HostChild"));
         Assert.Contains("Hosting approval recorded", await Reply(host, "/faction diplomacy Host hosting approve Child HostChild"));
         string approvalId = Data.Diplomacy.HostingApprovals.Single().Id;
-        Assert.Contains(approvalId, await Reply(host, "/faction diplomacy Host proposals"));
-        await host.Say("/faction diplomacy Host hosting revoke " + approvalId);
+        string approvalAlias = RecordAlias.Format(RecordAlias.HostingApproval, approvalId);
+        var proposals = await Reply(host, "/faction diplomacy Host proposals");
+        Assert.Contains(approvalId, proposals);
+        Assert.Contains(approvalAlias, proposals);
+        Assert.Contains("topmost", await Reply(host, "/faction diplomacy HostChild hosting revoke " + approvalAlias));
+        Assert.Contains("Hosting approval revoked", await Reply(host, "/faction diplomacy Host hosting revoke " + approvalAlias));
+        Assert.Contains("No pending", await Reply(host, "/faction diplomacy Host hosting revoke " + approvalAlias));
         Assert.False(Factions.ChangeParent(child.Player.PlayerUID, true, "Child", "HostChild").Succeeded);
         await host.Say("/faction diplomacy Host hosting approve Child HostChild");
         NoEngineErrors();

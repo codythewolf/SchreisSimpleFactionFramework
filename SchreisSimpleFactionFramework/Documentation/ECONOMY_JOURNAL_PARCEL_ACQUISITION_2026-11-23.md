@@ -1,5 +1,7 @@
 # Parcel acquisition in the replacement economy
 
+> Development milestone. This report preserves the activation state and measurements from its date. For the current default journal and operator procedures, see [backend selection](CONFIGURATION.md#economy-backend-for-development-worlds).
+
 Unowned parcel purchases, wilderness acquisition and expansion use one journal transaction per confirmed operation. A transaction can declare a debit from carried inventory and a debit from a ledger. Each records its source, owner and amount in each applicable currency. An unowned purchase or land change can also be free or require items only.
 
 The native inventory planner consumes required items and reserves kept items before it selects coins for any carried currency fee. A kept coin cannot also pay the fee. A consumed item matching an enabled denomination contributes its base-unit value to the inventory debit under that currency. Other consumed items are recorded in the native inventory receipt. The journal delivers the combined fee to the system after the parcel register confirms ownership or expansion.

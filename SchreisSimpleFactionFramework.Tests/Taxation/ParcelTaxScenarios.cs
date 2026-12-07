@@ -46,20 +46,22 @@ public sealed partial class InfluenceScenarios
     }
 
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
-    public void ParcelTaxRegisterMigrationPreservesOriginalVersionTwoBytes()
+    public void ClosedDevelopmentParcelSchemaOneIsRejectedWithoutRewritingIt()
     {
         Mod.Parcels!.Save();
         var save = World.Api.WorldManager.SaveGame;
         var legacy = JsonNode.Parse(save.GetData(ParcelService.DataKey))!;
+        legacy.AsObject().Remove("Format");
+        legacy.AsObject().Remove("Authority");
         legacy.AsObject().Remove("Taxes");
-        legacy["SchemaVersion"] = 2;
         byte[] original = JsonSerializer.SerializeToUtf8Bytes(legacy);
         save.StoreData(ParcelService.DataKey, original);
+        var error = Assert.Throws<RecoveryRequiredException>(() => EconomyStartupSelection.Read(World.Api, "legacy"));
+        Assert.Contains("Closed-development saves are unsupported", error.Message);
         Mod.Parcels.Load();
-        Assert.True(Mod.Parcels.IsLoaded, Mod.Parcels.LoadError);
-        Assert.Equal(original, save.GetData(ParcelService.DataKey + ":backup-v2"));
-        Assert.Equal(3, Mod.Parcels.Snapshot().SchemaVersion);
-        Assert.Empty(Mod.Parcels.Snapshot().Taxes.Policies);
-        NoEngineErrors();
+        Assert.False(Mod.Parcels.IsLoaded);
+        Mod.Parcels.Save();
+        Assert.Equal(original, save.GetData(ParcelService.DataKey));
+        Assert.Null(save.GetData(ParcelService.DataKey + ":backup-v1"));
     }
 }

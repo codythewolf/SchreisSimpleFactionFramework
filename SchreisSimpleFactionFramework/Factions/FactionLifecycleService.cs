@@ -63,7 +63,7 @@ namespace FactionFramework
                 if (conflicts.Count != 0)
                 {
                     string details = string.Join(" ", conflicts.Select(c =>
-                        $"{api.PlayerData.GetPlayerDataByUid(c.PlayerUid)?.LastKnownPlayername ?? c.PlayerUid}: '{c.FirstFactionName}' conflicts with '{c.SecondFactionName}'"));
+                        $"{InspectionPlayerName(c.PlayerUid)}: '{c.FirstFactionName}' conflicts with '{c.SecondFactionName}'"));
                     return FactionOperationResult.Error("Relationship unchanged. Resolve direct memberships first: " + details, conflicts);
                 }
                 model.Validate();

@@ -20,7 +20,7 @@ internal sealed record JournalParcelOrder(string Buyer, string Parcel, string Li
     [System.Text.Json.Serialization.JsonIgnore] internal bool Unowned => Requirements != null;
 }
 internal sealed record JournalParcelLink(string Root);
-internal sealed record JournalParcelQuote(string Id, JournalParcelOrder Order, CurrencySelection? CarriedPayment = null);
+internal sealed record JournalParcelQuote(string Id, JournalParcelOrder Order, CurrencySelection? CarriedPayment = null, string? ParcelName = null);
 internal enum JournalParcelStatus { Completed, Reserved, Held, Refunded, Cancelled, Review }
 internal sealed record JournalParcelResult(string Id, JournalParcelStatus Status, string? Detail = null);
 
@@ -179,7 +179,7 @@ internal sealed partial class JournalParcelDomain(ICoreServerAPI api, ParcelServ
     }
     internal void ValidateOpening()
     {
-        foreach (var receipt in parcels.Snapshot().JournalTransfers ?? Enumerable.Empty<ParcelJournalReceipt>())
+        foreach (var receipt in parcels.ReadJournalReceipts())
         {
             var order = JournalParcelPayments.Order(read(), receipt.Id);
             Require(receipt.World == read().WorldId && receipt.OrderHash == JournalPersistence.Hash(order), "Orphan, wrong-world or mismatched parcel receipt.");

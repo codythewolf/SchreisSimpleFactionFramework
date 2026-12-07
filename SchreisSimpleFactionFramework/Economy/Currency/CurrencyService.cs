@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Vintagestory.API.Common;
@@ -37,6 +36,7 @@ public sealed class CurrencyService
         }
     }
     public CurrencyCatalogue Snapshot() => JsonSerializer.Deserialize<CurrencyCatalogue>(Fingerprint)!;
+    internal CurrencyDefinition? ReadCurrencyDefinition(string tag) => catalogue.Currencies.GetValueOrDefault(tag);
     public CurrencyCost? FoundingCost(string typeId) => catalogue.FoundingCosts.TryGetValue(typeId, out var cost)
         ? new CurrencyCost { CurrencyId = cost.CurrencyId, BaseUnits = cost.BaseUnits } : null;
 
@@ -46,17 +46,13 @@ public sealed class CurrencyService
         {
             var candidate = ConfigurationInitialization.Read<CurrencyCatalogue>(api, ConfigName, allowInitialize: !IsLoaded);
             Validate(candidate);
-            bool upgraded = candidate.SchemaVersion == 1 && (IsLoaded || CommitCatalogue == null);
-            if (upgraded) { BackupLegacyCatalogue(); candidate = CurrencyCatalogueMigration.NumericIds(candidate); }
             CurrencyCatalogueMigration.AdvanceCounters(candidate);
             if (IsLoaded) CurrencyCatalogueMigration.ValidateTransition(Snapshot(), candidate);
-            bool persisted = false;
             if (CommitCatalogue != null)
             {
-                var migration = CommitCatalogue(Snapshot(), candidate, () => { ConfigurationInitialization.Store(api, candidate, ConfigName); persisted = true; });
+                var migration = CommitCatalogue(Snapshot(), candidate, () => ConfigurationInitialization.Store(api, candidate, ConfigName));
                 if (!migration.Succeeded) return migration;
             }
-            if (upgraded && !persisted) ConfigurationInitialization.Store(api, candidate, ConfigName);
             PublishCatalogue(candidate); IsLoaded = true;
             return FactionOperationResult.Success("Currency catalogue loaded.");
         }
@@ -88,23 +84,6 @@ public sealed class CurrencyService
     {
         // Edit callbacks can retain their draft. Publishing a detached value makes cached fingerprints safe.
         catalogue = JsonSerializer.Deserialize<CurrencyCatalogue>(JsonSerializer.Serialize(candidate))!;
-    }
-
-    private void BackupLegacyCatalogue()
-    {
-        string root = api.GetOrCreateDataPath("ModConfig");
-        string source = Path.Combine(root, ConfigName), backup = Path.Combine(root, "factionframework-currencies.v1-backup.json");
-        if (File.Exists(source) && !File.Exists(backup)) File.Copy(source, backup);
-    }
-    internal FactionOperationResult UpgradeCatalogueIds()
-    {
-        if (catalogue.SchemaVersion == 2) return FactionOperationResult.Success("Catalogue IDs are numeric.");
-        try
-        {
-            var migrated = CurrencyCatalogueMigration.NumericIds(Snapshot()); BackupLegacyCatalogue();
-            return Edit(candidate => { candidate.SchemaVersion = migrated.SchemaVersion; candidate.Currencies = migrated.Currencies; });
-        }
-        catch (Exception ex) { return FactionOperationResult.Error("Catalogue-ID migration rejected: " + ex.Message); }
     }
 
     private void Validate(CurrencyCatalogue candidate)
@@ -308,7 +287,7 @@ public sealed class CurrencyService
             var inventory = new CurrencyInventoryPlan(api.World);
             Prepare(inventory, payer, cost, recipient);
             return economy.PayFromInventory(transactionId, payer, recipient, cost, inventory,
-                $"Paid {FormatAmount(cost.CurrencyId, cost.BaseUnits)} to {recipient.PlayerName}. Transaction: {transactionId}");
+                $"Paid {FormatAmount(cost.CurrencyId, cost.BaseUnits)} to {recipient.PlayerName}.\nAlias: {RecordAlias.Format(RecordAlias.Transaction, transactionId)}. Transaction: {transactionId}");
         }
         catch (Exception ex) when (RecoveryRequiredException.Contains(ex)) { return FactionOperationResult.RecoveryRequired(ex.Message); }
         catch (Exception ex) { return FactionOperationResult.Error(ex.Message); }

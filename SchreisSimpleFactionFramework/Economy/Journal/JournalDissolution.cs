@@ -52,7 +52,7 @@ internal sealed record JournalDissolutionEnvironment(
         });
 }
 
-internal sealed class JournalDissolutionAdapter(JournalCoordinator bank, JournalLedgerPolicy policy, JournalCurrencyPlanner planner,
+internal sealed class JournalDissolutionAdapter(ICoreServerAPI api, JournalCoordinator bank, JournalLedgerPolicy policy, JournalCurrencyPlanner planner,
     System.Func<string, FactionRecord?> factions, JournalDissolutionEnvironment domain, System.Func<long, bool> publishedThrough, Action<int> capacity, Action changed) : IDisposable
 {
     private readonly PreviewStore<DissolutionQuote> quotes = new(q => q.Order.Expires, q => q.Id, q => q.Actor);
@@ -130,6 +130,13 @@ internal sealed class JournalDissolutionAdapter(JournalCoordinator bank, Journal
             return quote;
         });
 
+    internal string ResolveConfirmation(Caller caller, string ledger, string reference, DateTimeOffset utc)
+    {
+        if (!RecordAlias.IsAlias(RecordAlias.Confirmation, reference)) return reference;
+        return quotes.ResolveCode(reference, utc, quote => quote.Actor == EconomyService.Actor(caller) && quote.Order.Ledger == ledger)
+            ?? throw new InvalidOperationException("Dissolution approval is expired or belongs to another caller or ledger.");
+    }
+
     internal RequestReceipt Approve(Caller caller, string token, DateTimeOffset utc, string? expectedLedger = null)
         => Run(caller, () =>
         {
@@ -198,7 +205,8 @@ internal sealed class JournalDissolutionAdapter(JournalCoordinator bank, Journal
         var lines = new List<string> { $"Dissolve '{faction.Name}' | Policy: {settings.Policy}" };
         lines.AddRange(balances.Select(p => planner.FormatAmount(read, p.Key, p.Value)));
         if (settings.Policy == EconomyDisposal.Split)
-            lines.AddRange(Allocate(quote.Order, faction, balances).Select(a => $"Player {a.Recipient.Id}: {planner.FormatAmount(read, a.Currency, a.Amount)}"));
+            lines.AddRange(Allocate(quote.Order, faction, balances).Select(a =>
+                $"Player {PlayerDisplayName.Resolve(api, a.Recipient.Id)}: {planner.FormatAmount(read, a.Currency, a.Amount)}"));
         var bills = ReadReceivables(read, faction.Id, disposition);
         if (bills.Length != 0)
         {
@@ -208,7 +216,8 @@ internal sealed class JournalDissolutionAdapter(JournalCoordinator bank, Journal
         }
         return FactionOperationResult.Success(string.Join("\n", lines) + (domain.InfluenceSummary?.Invoke(faction.Id) ?? "")
             + (domain.Lifecycle?.DescribeMembershipTaxDissolution(faction.Id) ?? "")
-            + "\nConfirm within 60 seconds:\n/ledger dissolve " + ledger.Id + " confirm " + quote.Id);
+            + $"\nConfirm within 60 seconds by typing: /ledger dissolve {FactionCommandArguments.Quote("faction:" + faction.Name)} confirm {PreviewConfirmation.Code(quote.Id)}"
+            + $"\nFull-token confirmation:\n/ledger dissolve {ledger.Id} confirm {quote.Id}");
     }
 
     internal JournalDisposalSettings Configure(Caller caller, string factionId, string[] operation, DateTimeOffset utc)

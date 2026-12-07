@@ -18,7 +18,9 @@ Each SoI must stay active for a full cycle to incur a bill. At a cutoff the serv
 
 Financially suspended SoIs reactivate after their bills are settled and membership capacity allows, oldest-founded first. Manual suspension remains under player control. Tax delinquency blocks founding and manual reactivation. A specific SoI's unpaid upkeep also blocks its manual reactivation. Relocation preserves the cycle and founding order. Deletion ends open accrual and waives that SoI's unpaid upkeep, with bill history retained.
 
-`/faction soi <faction> upkeep info` lists unpaid bills with `LedgerView`. `/faction soi <faction> upkeep pay <billId> [ledger <source>]` previews whole payment using the faction ledger by default. The payer needs `LedgerPay` in the liable faction and spending access to the chosen ledger. Follow the returned confirmation command. `/faction taxlog server [full|incoming]` shows treasury upkeep activity.
+`/faction soi <faction> upkeep info` lists unpaid bills with `LedgerView`. `/faction soi <faction> upkeep pay <billIdOrAlias> [ledger <source>]` previews payment in full and uses the faction ledger by default. The preview shows the faction, SoI, bill alias, amount, currency, and funding ledger. The payer needs `LedgerPay` in the liable faction and spending access to the chosen ledger.
+
+Confirm within 60 seconds with `/faction soi <faction> upkeep confirm <billAliasOrId> <quoteCode>` or `/faction soi <faction> upkeep confirm <token>`. Confirmation rechecks the unpaid bill, quoted terms, selected ledger, and the faction's outstanding taxes before collecting. Request a new preview to switch funding sources. `/faction taxlog server [full|incoming]` shows treasury upkeep activity.
 
 ## Membership capacity
 
@@ -34,7 +36,7 @@ When membership cannot support the active count, the server records one shortage
 
 Further membership loss and changed requirements do not restart a continuous shortage. Changing the configured grace affects future episodes only. Recovery, eased rules or manual reduction to a sustainable active count cancel the shortage. A later independent shortage receives a new identity and deadline.
 
-At expiry, the server rechecks actual membership and disables the most recently founded active SoIs until the remaining count is sustainable. It retains records, ownership, boundaries and original founding order. Reactivation never happens automatically: an authorized manager chooses which disabled records to reactivate once the resulting count is supportable. Reactivation repeats no founding charge or grant requirement.
+At expiry, the server rechecks actual membership and disables the most recently founded active SoIs until the remaining count is sustainable. It retains records, ownership, boundaries and original founding order. An authorized manager chooses which records disabled by a membership shortage to reactivate once the resulting count is supportable. Financially suspended records can reactivate automatically after settlement, subject to the membership capacity described above. Reactivation repeats no founding charge or grant requirement.
 
 Manual disabling records `manually disabled`; automatic disabling records `membership shortage`. Re-enabling or relocating an old record does not move it to the end of the original founding order. A grace of zero means immediate disabling on discovery; it does not shorten an already recorded deadline.
 
@@ -79,7 +81,7 @@ This is an example fragment inside a faction type's `Influence` section. Existin
 
 ## Persistence and recovery
 
-The outer faction register is now schema **9**, following the authority integration in [SOI_AUTHORITY.md](SOI_AUTHORITY.md). Its influence component advances from schema **1 to 2**, adding the required `Shortages` list and retained start/recovery/disabling outcomes. An intact schema-1 component upgrades without replacing SoI IDs, records, grants, ages, ledgers or founding evidence. When only the influence component migrates inside an otherwise current outer schema, original bytes are retained once under `schreissimplefactions:factiondata:backup-influence-v1`; older outer schemas retain their existing `backup-vN` migration path. Older mod builds reject the new component rather than safely supporting it.
+The public faction register and its influence component both use schema 1. The influence component requires the `Shortages` list and retains grace period, recovery and disabling outcomes. Closed-development registers are rejected without rewriting their bytes.
 
 Current shortage entries must match their retained starting evidence. Missing entries, extended dates or contradictory resolutions preserve saved bytes and block loading instead of silently granting fresh grace. State changes across factions commit through the existing verified world-register write. Known failures restore the prior image and send no success notices. An uncertain write blocks further faction writes until the existing administrator recovery process establishes consistent world evidence.
 

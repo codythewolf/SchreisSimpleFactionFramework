@@ -21,6 +21,12 @@ public sealed class InspectionScenarios : StabilityScenarioBase
         var tokens = VtmlParser.Tokenize(World.Api.Logger, $"<font color=\"#CCe0cfbb\">{reply}</font>");
         Assert.NotEmpty(tokens);
         Assert.Contains("testProv → testTown2", PlainText(tokens));
+
+        const string description = "The treasurer's notes & accounts";
+        Assert.Contains("saved", await Reply(alice, $"/faction config testProv description \"{description}\""));
+        string info = await Reply(alice, "/faction info testProv");
+        Assert.Contains("Description: " + description, PlainText(VtmlParser.Tokenize(World.Api.Logger, info)));
+        Assert.Contains("testTown2", await Reply(alice, "/faction tree testProv"));
         NoEngineErrors();
     }
 

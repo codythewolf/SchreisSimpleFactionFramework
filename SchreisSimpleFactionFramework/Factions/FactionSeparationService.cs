@@ -247,10 +247,11 @@ namespace FactionFramework
                 if (separationPreviews.Count >= 256) separationPreviews.Clear();
                 string previewToken = PreviewConfirmation.NewToken();
                 separationPreviews[key] = new(previewToken, state, now + 300, actor.PlayerUID);
-                return FactionOperationResult.Success(string.Join("\n", notes) + "\nReview and confirm within five minutes:\n/faction "
-                    + (unilateral ? "secede " : "separate ") + FactionCommandArguments.Quote(child.Name) + (leaveParents ? " leaveparents " : " ") + previewToken);
+                string command = "/faction " + (unilateral ? "secede " : "separate ") + FactionCommandArguments.Quote(child.Name)
+                    + (leaveParents ? " leaveparents " : " ");
+                return FactionOperationResult.Success(string.Join("\n", notes) + PreviewConfirmation.Prompt(command, previewToken, lifetime: "five minutes"));
             }
-            if (!separationPreviews.TryMatch(key, token, actor.PlayerUID, DateTimeOffset.FromUnixTimeSeconds(now), out var preview) || preview.State != state)
+            if (!separationPreviews.TryMatchShort(key, token, actor.PlayerUID, DateTimeOffset.FromUnixTimeSeconds(now), out var preview) || preview.State != state)
                 return FactionOperationResult.Error("Separation preview is stale, expired, or missing. Preview again.");
             var saved = SaveAndActivate(candidate, mutinyAdmissions: compelledAdmissions);
             if (!saved.Succeeded) return saved;

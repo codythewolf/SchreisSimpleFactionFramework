@@ -78,8 +78,13 @@ public sealed class GuiDialogCoffer : GuiDialogBlockEntity
     }
     public override void OnGuiClosed()
     {
-        if (!ServerClosing && !string.IsNullOrEmpty(view.Session)) Send(new() { Action = "close" });
+        if (!ServerClosing) RequestSessionClose();
         foreach (var slot in viewInventory) slot.Itemstack = null;
         base.OnGuiClosed();
+    }
+
+    internal void RequestSessionClose()
+    {
+        if (!string.IsNullOrEmpty(view.Session)) Send(new() { Action = "close" });
     }
 }

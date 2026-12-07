@@ -114,7 +114,7 @@ internal sealed partial class JournalCurrencyPlanner
         {
             if (account.Coins.IsEmpty) continue;
             var replacement = after.Currencies[account.Currency];
-            var next = RevalueAccount(read, request, account, previous.Currencies[account.Currency], replacement, previous.SchemaVersion == 1 && after.SchemaVersion == 2);
+            var next = RevalueAccount(read, request, account, previous.Currencies[account.Currency], replacement);
             var mutations = Changes(account.LedgerId, account.Currency, account.Coins, next).ToArray();
             if (mutations.Length == 0) continue;
             long value = next.Values.Sum(coin => checked(coin.Quantity * coin.UnitValue));
@@ -134,7 +134,7 @@ internal sealed partial class JournalCurrencyPlanner
     }
 
     private ImmutableSortedDictionary<string, CoinState> RevalueAccount(JournalReadView read, string request, CurrencyAccount account,
-        CurrencyDefinition previous, CurrencyDefinition after, bool renumbered)
+        CurrencyDefinition previous, CurrencyDefinition after)
     {
         var next = Empty();
         long conversion = 0;
@@ -142,8 +142,7 @@ internal sealed partial class JournalCurrencyPlanner
         {
             ValidateCoin(read, account.Currency, group);
             var old = previous.Items.Single(i => i.Id == group.EntryId);
-            string id = renumbered ? after.LegacyItemIds.GetValueOrDefault(group.EntryId, group.EntryId) : group.EntryId;
-            var entry = after.Items.SingleOrDefault(i => i.Id == id);
+            var entry = after.Items.SingleOrDefault(i => i.Id == group.EntryId);
             if (entry == null)
             {
                 conversion = checked(conversion + group.Quantity * group.UnitValue);
@@ -152,7 +151,7 @@ internal sealed partial class JournalCurrencyPlanner
             Require(entry.BaseUnits is > 0, "A stored denomination still requires a positive value.");
             bool sameIdentity = old.ItemCode == entry.ItemCode && CurrencyCatalogue.SameAttributes(old.IdentityAttributes, entry.IdentityAttributes)
                 && CurrencyCatalogue.SameAttributes(old.OutputAttributes, entry.OutputAttributes);
-            var coin = group with { EntryId = id, UnitValue = entry.BaseUnits.Value };
+            var coin = group with { UnitValue = entry.BaseUnits.Value };
             if (!sameIdentity) coin = coin with { Template = CurrencyInventoryPlan.Encode(CurrencyService.CreateStack(world, entry))! };
             next = next.Add(coin.Id, coin);
         }

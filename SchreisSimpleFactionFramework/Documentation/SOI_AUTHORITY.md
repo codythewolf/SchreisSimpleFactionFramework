@@ -20,7 +20,7 @@ A valid owner choice survives while the final tied set stays identical, includin
 /parcel authority <parcel>
 /parcel authority <parcel> history
 /parcel authority <parcel> choose <faction>
-/parcel authority confirm <token>
+/parcel authority confirm <parcel> <governor>
 /parcel authority sync
 /parcel claim authority [<faction>]
 /parcel expand authority [<faction>]
@@ -30,7 +30,7 @@ Quote names containing spaces. Normal inspection explains continuity, coverage a
 
 For an existing parcel, its owner, owning faction's Leader or administrator may choose. Faction rank delegation uses the new parcel-management permission `ChooseAuthority` with existing direct-member exact-rank/minimum-rank rules. This permission does not confer expansion or other management rights. For acquisition, the prospective owner/Leader or administrator selects the temporary tie choice. Only final tied candidates may be selected.
 
-Choice, governing policy, authorization issuance and revocation return caller-bound confirmation commands valid for 60 seconds. Confirmation rechecks current rights and state. Existing claim/expand payment confirmations remain in use.
+Choice, governing policy, authorization issuance and revocation return caller-bound confirmation commands valid for 60 seconds. Each preview also prints a full-token confirmation. Confirmation rechecks current rights and state. Existing claim/expand payment confirmations remain in use.
 
 ## Establishment policy
 
@@ -38,7 +38,7 @@ Choice, governing policy, authorization issuance and revocation return caller-bo
 /faction establishment <governor> info
 /faction establishment <governor> neutral <true|false>
 /faction establishment <governor> player <unrestricted|fullmember>
-/faction establishment <governor> confirm <token>
+/faction establishment <governor> confirm <quoteCodeOrToken>
 ```
 
 `AllowForeignNeutralFactions` defaults false. A faction acquiring or expanding within another governor's jurisdiction must qualify through ancestry/descendancy, direct affiliation of the acquiring Association to that governor, an alliance, an explicitly open neutral policy, or a matching authorization. Hostility blocks automatic eligibility, including affiliation and the neutral policy; a scoped enemy exception requires the governing root's Leader or an administrator. Self-owned jurisdiction and ungoverned land use ordinary server requirements. Otherwise unrelated factions are neutral.
@@ -55,13 +55,13 @@ Governing faction rights are individually delegable through direct ranks: `Confi
 /faction establishment <governor> grant <player|faction> <owner> acquire <selectionRef> [expiry]
 /faction establishment <governor> grant <player|faction> <owner> expand <parcel> <selectionRef> [expiry]
 /faction establishment <governor> grants
-/faction establishment <governor> revoke <authorizationId>
-/faction establishment <governor> confirm <token>
+/faction establishment <governor> revoke <authorizationAliasOrId>
+/faction establishment <governor> confirm <quoteCodeOrToken>
 ```
 
-Prepare geometry with normal claim/expand tools. A governor may use their own `@selection`, or a live `selection:<id>` reference shared with them outside the mod. Selection references appear in claim/expand information; they do not reserve land or submit a request. There are no applicant authorization-request commands or approval queues.
+Prepare geometry with the claim or expansion tools. Share the `sel-` code shown by `info` with the governor. The full `selection:<id>` reference also works, and governors may use `@selection` for their own selection. The shared reference expires when the selection is cancelled, replaced, committed, or lost on disconnect or restart. Sharing gives the governor a reference for issuing a grant.
 
-The governing issuer previews the owner, operation and exact result, then confirms. Issuance takes no payment and cannot choose a governor on another owner's behalf. Resolve a genuine tie first through the rightful owner's tools. `grants` is private to authorized governing ranks/Leader and administrators.
+The governing issuer previews the owner, operation and exact result, then confirms. Issuance takes no payment and cannot choose a governor on another owner's behalf. Resolve a genuine tie first through the rightful owner's tools. `grants` is private to authorized governing ranks/Leader and administrators. It shows each grant's `eg-` alias and full ID. `revoke` accepts either for an unused, unexpired grant. Confirmation rechecks expiration.
 
 Approval binds stable owner identity, governor, operation and canonical geometry, not names, subplot IDs or temporary selection IDs. Expansion also binds the target parcel ID and its base geometry. A saved approval survives disconnect/restart: rebuilding the identical scope may use it. Optional expiry uses a positive real-time duration such as `2h`; omission means no expiry.
 
@@ -75,11 +75,11 @@ Subdivision clips each result's history to its own land and resolves authority i
 
 ## Persistence and recovery
 
-Faction world schema is now **9**, including retained territory outbox schema 1. Relevant faction/SoI/policy changes append ordered, checksummed source deltas in the same faction snapshot. Parcel world schema is **2**, including authority component schema 1 with spatial continuity, choices, grants, audit evidence and a checked source cursor. These records are independent of rotating audit files.
+The public faction register and its retained territory outbox both use schema 1. Relevant faction/SoI/policy changes append ordered, checksummed source deltas in the same faction snapshot. The public parcel register and its authority component also use schema 1 with spatial continuity, choices, grants, audit evidence and a checked source cursor. These records are independent of rotating audit files.
 
 Parcel changes and approval consumption share one verified parcel snapshot. Independent faction and parcel keys are not claimed to be one atomic write. Reconciliation replays retained source events in order, including intermediate changes that invalidate a choice, and is idempotent. Missing, altered, reversed or mismatched history blocks authority-sensitive operations instead of treating land as ungoverned. Native projection guards reject reentrant territorial/faction changes. Existing currency reservations and typed recovery remain in use.
 
-Legacy faction versions 2–8 and parcel versions 1–2 migrate with original-byte backups (`:backup-vN`). First-tracking provenance is saved once. Existing live JSON configuration is not rewritten into final boilerplate. Preserve matching world/player/journal backups. Administrator `sync` retries valid replay; it cannot resolve contradictory backups automatically.
+Closed-development registers are rejected and their bytes are preserved. Keep matching world, player and journal backups. Administrator synchronization retries valid replay and flags contradictory evidence for review.
 
 Geometry uses rectangle sweeps rather than per-block enumeration. Current safeguards are 100,000 geometry rectangles, 10 million sweep work steps and 64 MiB per retained territory/authority component. Exceeding a safeguard rejects the mutation and requires review; history is never silently discarded. Additional dimensions remain deferred.
 
@@ -97,6 +97,6 @@ Completed 2026-10-29: **140 distinct targeted test cases have passing latest res
 
 Counts overlap across reports; the distinct latest-outcome total above avoids double counting. Reports are in the sibling test project's `TestResults` directory. Debug/test compilation and Release build completed with **0 warnings and 0 errors**; `git diff --check` passed.
 
-Coverage includes the approved day-20 land-specific subdivision behavior, unique geometry/holes, current category/hierarchy filtering, valid/invalid choices, native quoted/delegated commands, grant-only admission, exact geometry scope, revocation/expiry, inventory/ledger payment, known/uncertain storage outcomes, original-byte migrations and corruption blocking. Actual server restarts verify retained source replay and grant outcomes, plus existing parcel ownership, gifts, subdivision, assembly and membership-maintenance deadlines.
+Coverage includes the approved day-20 land-specific subdivision behavior, unique geometry/holes, current category/hierarchy filtering, valid/invalid choices, native quoted/delegated commands, grant-only admission, exact geometry scope, revocation/expiry, inventory/ledger payment, known/uncertain storage outcomes, unsupported-data rejection and corruption blocking. Actual server restarts verify retained source replay and grant outcomes, plus existing parcel ownership, gifts, subdivision, assembly and membership-maintenance deadlines.
 
-No live user world or configuration was modified, and no commit/push was made. Real-client/multiplayer beta checks remain deferred under the existing testing agreement. Tax billing is documented in the [tax guide](TAX_OBLIGATION_SPECIFICATION.md). Final boilerplate initialization remains deferred. Diplomacy integration is described in FACTION-DIPLOMACY.md.
+No live user world or configuration was modified, and no commit/push was made. Real-client/multiplayer beta checks remain deferred under the existing testing agreement. Tax billing is documented in the [tax guide](TAX_OBLIGATION_SPECIFICATION.md). [Configuration initialization](CONFIGURATION.md) supplies functional first-run examples. [Diplomacy](FACTION-DIPLOMACY.md) documents alliance and hostility integration.

@@ -10,6 +10,16 @@ namespace FactionFramework;
 public sealed partial class FactionService
 {
     private const long DiplomaticProposalLifetime = 7 * 24 * 3600;
+    private static string ProposalAlias(string id) => RecordAlias.Format(RecordAlias.DiplomaticProposal, id);
+
+    private static DiplomaticProposal ResolveProposal(FactionWorldData world, string reference, long now)
+    {
+        var diplomacy = world.Diplomacy;
+        // Retired proposals participate in alias resolution so an old command cannot select a later proposal.
+        string id = RecordAlias.Resolve(RecordAlias.DiplomaticProposal, reference, diplomacy.Proposals.Select(p => p.Id));
+        return diplomacy.Proposals.SingleOrDefault(p => p.Id == id && diplomacy.Current(p, world.Factions, now))
+            ?? throw new InvalidOperationException("No current proposal with that ID or alias.");
+    }
     private static FactionRecord AdmissionTarget(FactionWorldData data, string reference)
         => data.Factions.FirstOrDefault(f => f.Id == reference || f.Name.Equals(reference, StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidOperationException("Unknown faction name or ID.");
@@ -60,15 +70,15 @@ public sealed partial class FactionService
             {
                 PruneDiplomacy(candidate, now);
                 return FactionOperationResult.Success("Current diplomatic proposals:\n" + string.Join("\n", data.Proposals.Where(p => data.Current(p, candidate.Factions, now) && (p.FromId == faction.Id || p.ToId == faction.Id))
-                    .Select(p => $"{p.Id}: {(p.Requested == DiplomaticStatus.Allied ? "Alliance" : "Peace")} | {AdmissionTarget(candidate, p.FromId).Name} -> {AdmissionTarget(candidate, p.ToId).Name} | Expires UTC: {DateTimeOffset.FromUnixTimeSeconds(p.ExpiresUtc):u}"))
+                    .Select(p => $"{p.Id}: {(p.Requested == DiplomaticStatus.Allied ? "Alliance" : "Peace")} | {AdmissionTarget(candidate, p.FromId).Name} -> {AdmissionTarget(candidate, p.ToId).Name} | Expires UTC: {DateTimeOffset.FromUnixTimeSeconds(p.ExpiresUtc):u} | Alias: {ProposalAlias(p.Id)}"))
                     + "\nCurrent hosting approvals:\n" + string.Join("\n", data.HostingApprovals.Where(a => a.State == "pending" && a.RootId == faction.Id)
-                        .Select(a => $"{a.Id}: {AdmissionTarget(candidate, a.ChildId).Name} -> {AdmissionTarget(candidate, a.ParentId).Name} | Expires UTC: {DateTimeOffset.FromUnixTimeSeconds(a.ExpiresUtc):u}")));
+                        .Select(a => $"{RecordAlias.Format(RecordAlias.HostingApproval, a.Id)} (ID={a.Id}): {AdmissionTarget(candidate, a.ChildId).Name} -> {AdmissionTarget(candidate, a.ParentId).Name} | Expires UTC: {DateTimeOffset.FromUnixTimeSeconds(a.ExpiresUtc):u}")));
             }
             PruneDiplomacy(candidate, now);
             string message;
             if (args.Length == 2 && args[0] is "withdraw" or "reject")
             {
-                var p = data.Proposals.SingleOrDefault(p => p.Id == args[1] && data.Current(p, candidate.Factions, now)) ?? throw new InvalidOperationException("No current proposal with that ID.");
+                var p = ResolveProposal(candidate, args[1], now);
                 if ((args[0] == "withdraw" ? p.FromId : p.ToId) != faction.Id) throw new InvalidOperationException("This faction cannot perform that action on this proposal.");
                 p.State = args[0] == "withdraw" ? "withdrawn" : "rejected"; p.Reason = "Explicit " + p.State;
                 message = "Proposal " + p.State + ".";
@@ -76,8 +86,8 @@ public sealed partial class FactionService
             else if (args.Length == 3 && args[0] is "alliance" or "peace" && args[1] == "accept")
             {
                 var requested = args[0] == "alliance" ? DiplomaticStatus.Allied : DiplomaticStatus.Neutral;
-                var p = data.Proposals.SingleOrDefault(p => p.Id == args[2] && p.Requested == requested && data.Current(p, candidate.Factions, now))
-                    ?? throw new InvalidOperationException("No current matching proposal with that ID.");
+                var p = ResolveProposal(candidate, args[2], now);
+                if (p.Requested != requested) throw new InvalidOperationException("No current matching proposal with that ID or alias.");
                 if (p.ToId != faction.Id) throw new InvalidOperationException("Only the addressed recipient may accept this proposal.");
                 FactionAuthorization.RequireAvailable(AdmissionTarget(candidate, p.FromId));
                 p.State = "accepted"; p.Reason = "Mutual acceptance.";
@@ -86,7 +96,9 @@ public sealed partial class FactionService
             }
             else if (args.Length == 3 && args[0] == "hosting" && args[1] == "revoke")
             {
-                var approval = data.HostingApprovals.SingleOrDefault(a => a.Id == args[2] && a.RootId == faction.Id && a.State == "pending")
+                var approvals = data.HostingApprovals.Where(a => a.RootId == faction.Id).ToArray();
+                string id = RecordAlias.Resolve(RecordAlias.HostingApproval, args[2], approvals.Select(a => a.Id));
+                var approval = approvals.SingleOrDefault(a => a.Id == id && a.State == "pending" && a.ExpiresUtc > now)
                     ?? throw new InvalidOperationException("No pending hosting approval with that ID.");
                 approval.State = "revoked"; message = "Hosting approval revoked.";
             }
@@ -108,7 +120,7 @@ public sealed partial class FactionService
                 var approval = new DiplomaticHostingApproval { RootId = faction.Id, RootLeader = faction.LeaderUid, ChildId = child.Id, ChildLeader = child.LeaderUid,
                     ParentId = parent.Id, ParentLeader = parent.LeaderUid, Basis = HostingBasis(candidate, child.Id, parent.Id, now), CreatedUtc = now, ExpiresUtc = checked(now + DiplomaticProposalLifetime) };
                 data.HostingApprovals.Add(approval);
-                message = $"Hosting approval recorded (ID={approval.Id}); expires UTC {DateTimeOffset.FromUnixTimeSeconds(approval.ExpiresUtc):u}. Admission will establish hostility with: "
+                message = $"Hosting approval recorded (ID={approval.Id}); alias {RecordAlias.Format(RecordAlias.HostingApproval, approval.Id)}; expires UTC {DateTimeOffset.FromUnixTimeSeconds(approval.ExpiresUtc):u}. Admission will establish hostility with: "
                     + string.Join(", ", enemies.Select(id => AdmissionTarget(candidate, id).Name)) + ". Existing alliances with them will end. Ordinary admission approval and restrictions still apply.";
             }
             else
@@ -116,7 +128,7 @@ public sealed partial class FactionService
                 bool hostility = args.Length == 2 && args[0] == "hostility";
                 bool end = args.Length == 3 && args[0] == "alliance" && args[1] == "end";
                 bool propose = args.Length == 3 && args[0] is "alliance" or "peace" && args[1] == "propose";
-                if (!hostility && !end && !propose) throw new InvalidOperationException("Use info [otherFaction]; proposals; alliance propose/accept/end <factionOrProposal>; hostility <faction>; peace propose/accept <factionOrProposal>; withdraw/reject <proposalId>; hosting approve <joiningFaction> <parentFaction>; hosting revoke <approvalId>.");
+                if (!hostility && !end && !propose) throw new InvalidOperationException("Use info [otherFaction]; proposals; alliance propose/end <faction>; hostility <faction>; peace propose <faction>; alliance/peace accept <proposalIdOrAlias>; withdraw/reject <proposalIdOrAlias>; hosting approve <joiningFaction> <parentFaction>; hosting revoke <approvalAliasOrId>.");
                 var other = AdmissionTarget(candidate, args[^1]); FactionAuthorization.RequireAvailable(other);
                 if (other.ParentResidenceId != null) throw new InvalidOperationException("Address the other hierarchy's topmost faction explicitly.");
                 if (other.Id == faction.Id) throw new InvalidOperationException("Diplomacy cannot be declared within the same hierarchy.");
@@ -143,7 +155,7 @@ public sealed partial class FactionService
                     var proposal = new DiplomaticProposal { FromId = faction.Id, ToId = other.Id, FromLeader = faction.LeaderUid, ToLeader = other.LeaderUid,
                         Requested = requested, CreatedUtc = now, ExpiresUtc = checked(now + DiplomaticProposalLifetime) };
                     data.Proposals.Add(proposal);
-                    message = $"{args[0]} proposal created (ID={proposal.Id}); expires UTC {DateTimeOffset.FromUnixTimeSeconds(proposal.ExpiresUtc):u}. The recipient must accept before diplomacy changes.";
+                    message = $"{args[0]} proposal created (ID={proposal.Id}) | Alias: {ProposalAlias(proposal.Id)} | Expires UTC {DateTimeOffset.FromUnixTimeSeconds(proposal.ExpiresUtc):u}. The recipient must accept before diplomacy changes.";
                 }
             }
             PruneDiplomacy(candidate, now);

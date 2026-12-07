@@ -36,16 +36,16 @@ public sealed class ParcelSubdivisionEvent
 
 public sealed partial class ParcelService
 {
-    internal (ParcelRecord Source, List<ParcelSubplot> Remaining, List<ParcelSubplot> Moved) ValidateSubdivision(Caller caller, string reference, string name, IReadOnlyList<string> subplotIds)
+    internal (ParcelRecord Source, List<ParcelSubplot> Remaining, List<ParcelSubplot> Moved) ValidateSubdivision(Caller caller, string reference, string name, IReadOnlyList<string> subplotRefs)
     {
         var source = Find(caller, reference);
         if (source.IsDraft) throw new InvalidOperationException("Subdivision requires a registered parcel.");
         RequireManagement(caller, source, ParcelManagementPermission.SubdivideParcel); RequireEditable(source.Id);
         RequireTaxRestructuringReady([source]);
         WildernessName(name);
-        if (subplotIds.Count == 0 || subplotIds.Count >= source.Subplots.Count || subplotIds.Distinct().Count() != subplotIds.Count)
-            throw new InvalidOperationException("Select unique whole subplot IDs, leaving at least one subplot in each parcel.");
-        if (subplotIds.Any(id => !source.Subplots.Any(s => s.Id == id))) throw new InvalidOperationException("Unknown subplot ID for this parcel.");
+        var subplotIds = subplotRefs.Select(reference => source.ResolveSubplot(reference).Id).ToHashSet(StringComparer.Ordinal);
+        if (subplotIds.Count == 0 || subplotIds.Count >= source.Subplots.Count || subplotIds.Count != subplotRefs.Count)
+            throw new InvalidOperationException("Select unique whole subplots, leaving at least one subplot in each parcel.");
         var moved = source.Subplots.Where(s => subplotIds.Contains(s.Id)).ToList();
         var remaining = source.Subplots.Where(s => !subplotIds.Contains(s.Id)).ToList();
         ParcelWorldData.ValidateGeometry(remaining, api.WorldManager.MapSizeX, api.WorldManager.MapSizeZ);
@@ -63,13 +63,15 @@ public sealed partial class ParcelService
             var previous = partition.Source;
             if (Fingerprint(previous) != expected) throw new InvalidOperationException("Parcel changed after preview. Request a new preview.");
             var candidate = Copy(data); var remaining = candidate.Parcels.Single(p => p.Id == id);
-            remaining.Subplots = Copy(partition.Remaining); remaining.PurchaseOffer = null; remaining.SaleOffer = null;
+            foreach (var moved in partition.Moved) remaining.RemoveSubplot(remaining.Subplots.Single(s => s.Id == moved.Id));
+            remaining.PurchaseOffer = null; remaining.SaleOffer = null;
             double day = api.World.Calendar.TotalDays; string actor = caller.Player?.PlayerUID ?? "server";
             var created = new ParcelRecord { Id = createdId, Name = ParcelWorldData.ValidateName(name), DimensionId = previous.DimensionId,
                 CreatedGameTotalDays = day, OwnerKind = previous.OwnerKind, OwnerId = previous.OwnerId, NativeOwnerAccessUid = previous.NativeOwnerAccessUid,
                 Subplots = Copy(partition.Moved), PrivilegeRules = Copy(previous.PrivilegeRules), LastAppliedPolicyId = previous.LastAppliedPolicyId,
                 NativeInteractionAccess = Copy(previous.NativeInteractionAccess),
                 OwnershipHistory = new() { new() { ActorUid = actor, GameTotalDays = day } } };
+            created.InitializeSubplotAliases();
             if (created.OwnerKind != "unowned") created.OwnershipHistory.Add(new() { ActorUid = actor, GameTotalDays = day, OwnerKind = created.OwnerKind, OwnerId = created.OwnerId });
             var change = new ParcelSubdivisionEvent { Id = operationId, SourceParcelId = id, CreatedParcelId = createdId, ActorUid = actor,
                 GameTotalDays = day, AreaBefore = previous.Area, RemainingArea = remaining.Area, CreatedArea = created.Area,

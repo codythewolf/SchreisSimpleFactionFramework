@@ -243,8 +243,8 @@ namespace FactionFramework
 
         internal static void ValidateConfiguration(FactionConfig candidate)
         {
-            if (candidate.SchemaVersion != 2)
-                throw new Exception("Unsupported faction configuration version. Migration is not supported; the file was preserved. Create a new version-2 configuration for a new world.");
+            if (candidate.Format != ReleaseDataFormat.Identifier || candidate.SchemaVersion != ReleaseDataFormat.InitialSchemaVersion)
+                throw new InvalidOperationException("Unsupported faction configuration. Use the v0.1.0 schema 1 configuration. The original file was preserved.");
             FactionHierarchyRules.ValidateTypes(candidate.Types);
             ValidateCharterTags(candidate.CharterTags);
 

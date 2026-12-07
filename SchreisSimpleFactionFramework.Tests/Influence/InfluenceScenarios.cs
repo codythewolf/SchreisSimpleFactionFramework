@@ -65,8 +65,14 @@ public sealed partial class InfluenceScenarios : StabilityScenarioBase
         string token=Preview(member,"Private Town","disable",id);await leader.Say("/faction rank \"Private Town\" permission officer DisableSoI false");Assert.False(Soi.Handle(As(member),"Private Town",["confirm",token]).Succeeded);Assert.True(Data.Records.Single().Active);NoEngineErrors();
     }
     [AtlasScenario(FreshWorld=true,TimeoutMs=120000)]
-    public async Task LegacyAgeTracksOnceAndMissingNewRegisterPreservesBytes()
+    public async Task NewFactionAgeIsRecordedAndCanBeCorrected()
     {
-        var p=await Ordinary("SoiAge");await Found(p,"town","Age Town");Assert.Equal("founded",Find("Age Town")!.Age!.Source);string key="schreissimplefactions:factiondata";var node=JsonSerializer.SerializeToNode(JsonSerializer.Deserialize<FactionWorldData>(World.Api.WorldManager.SaveGame.GetData(key)))!;node["SchemaVersion"]=7;node.AsObject().Remove("Territory");node.AsObject().Remove("Influence");foreach(var f in node["Factions"]!.AsArray())f!.AsObject().Remove("Age");byte[] old=JsonSerializer.SerializeToUtf8Bytes(node);World.Api.WorldManager.SaveGame.StoreData(key,old);Mod.Factions!.Load();Assert.True(Mod.Factions.IsLoaded,Mod.Factions.LoadError);Assert.Equal(old,World.Api.WorldManager.SaveGame.GetData(key+":backup-v7"));var age=Find("Age Town")!.Age!;Assert.Equal("tracked",age.Source);Mod.Factions.Load();Assert.Equal(age.SinceGameDays,Find("Age Town")!.Age!.SinceGameDays);Good(Soi.Handle(Admin,"Age Town",["age","0","Verified test date"]));Assert.Equal("corrected",Find("Age Town")!.Age!.Source);NoEngineErrors();
+        var founder = await Ordinary("SoiAge");
+        await Found(founder, "town", "Age Town");
+        Assert.Equal("founded", Find("Age Town")!.Age!.Source);
+        Assert.Equal(1, Mod.Factions!.InfluenceSnapshot().Influence.SchemaVersion);
+        Good(Soi.Handle(Admin, "Age Town", ["age", "0", "Verified test date"]));
+        Assert.Equal("corrected", Find("Age Town")!.Age!.Source);
+        NoEngineErrors();
     }
 }

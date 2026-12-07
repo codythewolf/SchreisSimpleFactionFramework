@@ -68,21 +68,17 @@ public sealed class ParcelTaxTests
     }
 
     [Fact]
-    public void MigrationKeepsAuthorityAndRejectsUnexpectedLegacyTaxData()
+    public void ReleaseParcelSchemaRequiresTaxAndAuthorityRegisters()
     {
-        var node = JsonSerializer.SerializeToNode(new ParcelWorldData())!;
-        node.AsObject().Remove("Taxes");
-        node["SchemaVersion"] = 2;
-        string authority = node["Authority"]!.ToJsonString();
-        Assert.Equal(2, ParcelService.UpgradeParcelRegister(node));
-        Assert.Equal(authority, node["Authority"]!.ToJsonString());
-        var migrated = node.Deserialize<ParcelWorldData>()!;
-        migrated.Validate(100, 100);
-        Assert.Empty(migrated.Taxes.Policies);
-        node["SchemaVersion"] = 2;
-        Assert.Throws<InvalidOperationException>(() => ParcelService.UpgradeParcelRegister(node));
+        var parcel = new ParcelWorldData();
+        Assert.Equal(1, parcel.SchemaVersion);
+        var missing = JsonSerializer.SerializeToNode(parcel)!;
+        missing.AsObject().Remove("Taxes");
+        Assert.Throws<JsonException>(() => missing.Deserialize<ParcelWorldData>());
+        missing = JsonSerializer.SerializeToNode(parcel)!;
+        missing.AsObject().Remove("Authority");
+        Assert.Throws<JsonException>(() => missing.Deserialize<ParcelWorldData>());
     }
-
     private static ParcelRecord MakeParcel() => new()
     {
         Id = Guid.NewGuid().ToString("N"),

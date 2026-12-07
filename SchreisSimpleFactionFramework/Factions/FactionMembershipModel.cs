@@ -108,10 +108,8 @@ namespace FactionFramework
         {
             var target = records[factionId];
             var result = new Dictionary<string, EffectiveFactionMember>(StringComparer.Ordinal);
-            foreach (var source in records.Values)
+            foreach (var source in MembershipSources(target))
             {
-                if (source.Id != target.Id && !(Category(source) == FactionCategory.Residence
-                    && Category(target) == FactionCategory.Residence && IsAncestor(target, source))) continue;
                 foreach (var uid in source.MemberUids)
                 {
                     if (!result.TryGetValue(uid, out var member)) result[uid] = member = new EffectiveFactionMember(uid);
@@ -120,6 +118,22 @@ namespace FactionFramework
                 }
             }
             return result;
+        }
+
+        private IEnumerable<FactionRecord> MembershipSources(FactionRecord target) => records.Values.Where(source =>
+            source.Id == target.Id || Category(source) == FactionCategory.Residence
+            && Category(target) == FactionCategory.Residence && IsAncestor(target, source));
+
+        internal (bool Effective, bool Benefits) MemberStanding(string factionId, string uid)
+        {
+            bool effective = false;
+            foreach (var source in MembershipSources(records[factionId]))
+            {
+                if (!source.MemberUids.Contains(uid)) continue;
+                effective = true;
+                if (FactionRanks.Full(source, uid)) return (true, true);
+            }
+            return (effective, false);
         }
 
         // Recorded membership and benefit eligibility are deliberately separate.

@@ -59,6 +59,7 @@ public sealed partial class EconomyService : IDisposable
     }
     internal static T Copy<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value))!;
     internal static string Actor(Caller caller) => caller.Player?.PlayerUID ?? (caller.HasPrivilege(Privilege.controlserver) ? "server" : throw new InvalidOperationException("An identified player or administrator is required."));
+    internal string DisplayActor(string? actor) => PlayerDisplayName.Actor(api, actor);
     internal EconomyWorldData Data() => factions.EconomySnapshot();
     public EconomyWorldData InspectRegister(Caller caller)
     { if (!caller.HasPrivilege(Privilege.controlserver)) throw new InvalidOperationException("Administrator privilege required."); return Data(); }
@@ -121,7 +122,6 @@ public sealed partial class EconomyService : IDisposable
             ValidateLoadedHoldings(Data()); initialized = true;
             transactions.ReconcileInterrupted();
             RecoverFees();
-            Require(currency.UpgradeCatalogueIds());
             StartHistoryMaintenance();
         }
         catch (Exception ex) { error = ex.Message; api.Logger.Error("{0}", "[FactionFramework] Economy requires review: " + ex); }
@@ -260,10 +260,10 @@ public sealed partial class EconomyService : IDisposable
         var rows = ledger.Currencies.SelectMany(c => c.Coins.Select(g => (Currency: c, Coin: g))).Skip(checked((page - 1) * 20)).Take(20).ToArray();
         long count = ledger.Currencies.Sum(c => (long)c.Coins.Count);
         string Clip(string s) => s.Length <= 240 ? s : s[..240] + "...";
-        return $"Ledger {ledger.Id} | Owner: {ledger.OwnerKind}:{ledger.OwnerId} | Frozen: {ledger.Frozen} | Closed: {ledger.Closed}\nPage {page}/{Math.Max(1, (count + 19) / 20)} | Coin groups: {count}\n"
+        return $"Ledger {ledger.Id} | Owner: {PlayerDisplayName.OwnerLabel(api, ledger.OwnerKind, ledger.OwnerId)} | Frozen: {ledger.Frozen} | Closed: {ledger.Closed}\nPage {page}/{Math.Max(1, (count + 19) / 20)} | Coin groups: {count}\n"
             + "Reserved parcel payments: " + (string.Join(", ", Read().ParcelReservations(ledger.Id)) is string pending && pending.Length > 0 ? pending : "none") + "\n"
             + (count == 0 ? "No stored coins." : string.Join("\n", rows.Select(r => r.Currency).Distinct().Select(c => c.Tag + ": " + currency.FormatAmount(c.Tag, c.Value))))
-            + "\n" + string.Join("\n", rows.Select(r => $"Group {r.Coin.Id} | Currency: {r.Currency.Tag} | Entry: {r.Coin.EntryId} | Quantity: {r.Coin.Quantity} | Item: {Template(r.Coin).GetName()} | Attributes: {Clip(Template(r.Coin).Attributes.ToJsonToken())}"));
+            + "\n" + string.Join("\n", rows.Select(r => $"Group {r.Coin.Id} | Alias: {RecordAlias.Format(RecordAlias.CoinGroup, r.Coin.Id)} | Currency: {r.Currency.Tag} | Entry: {r.Coin.EntryId} | Quantity: {r.Coin.Quantity} | Item: {Template(r.Coin).GetName()} | Attributes: {Clip(Template(r.Coin).Attributes.ToJsonToken())}"));
     }
     public FactionOperationResult Deposit(Caller caller, string reference, string tag, long? quantity = null)
     {
@@ -285,7 +285,9 @@ public sealed partial class EconomyService : IDisposable
         {
             if (quantity < 1 || quantity > CurrencyMath.MaxValue) throw new InvalidOperationException("Use a positive whole-number quantity within the technical limit.");
             var player = caller.Player ?? throw new InvalidOperationException("Withdrawal requires a player inventory."); var l = Resolve(caller, reference, EconomyRight.Withdraw);
-            var next = Data(); var h = Holdings(next.Ledgers.Single(x => x.Id == l.Id), tag); var group = h.Coins.SingleOrDefault(c => c.Id == groupId) ?? throw new InvalidOperationException("Unknown coin-group ID.");
+            var next = Data(); var h = Holdings(next.Ledgers.Single(x => x.Id == l.Id), tag);
+            string id = RecordAlias.Resolve(RecordAlias.CoinGroup, groupId, h.Coins.Select(c => c.Id));
+            var group = h.Coins.SingleOrDefault(c => c.Id == id) ?? throw new InvalidOperationException("Unknown coin-group ID or alias.");
             if (group.Quantity < quantity) throw new InvalidOperationException("Insufficient stored coins.");
             var plan = new CurrencyInventoryPlan(api.World); plan.Include(player); plan.Insert(player, Template(group), quantity);
             group.Quantity -= quantity; h.Coins.RemoveAll(g => g.Quantity == 0);

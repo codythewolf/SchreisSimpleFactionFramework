@@ -60,14 +60,14 @@ public sealed partial class StressProfilingScenarios : StabilityScenarioBase
         var players = new List<ITestPlayer>();
         for (int i=0;i<64;i++) players.Add(await World.JoinPlayer($"Profile{i:00}"));
         var random = new Random(220711 + layout);
-        var config = new FactionConfig { SchemaVersion=2 };
+        var config = new FactionConfig { SchemaVersion=1 };
         foreach (string type in new[]{"root","middle","leaf","independent","association"})
             config.Types[type] = new() { DisplayName=type, MaxMembers=128,
                 Category=type=="association"?FactionCategory.Association:FactionCategory.Residence,
                 AllowedParentTypeIds=type=="middle"?["root"]:type=="leaf"?["middle"]:[],
                 Influence=new() { Reach=192,MaximumOwned=6,Founding=[],Relocation=[],Upkeep=(focus is "paid" or "insufficient" or "held" or "sustained" || focus?.StartsWith("registry-billing-",StringComparison.Ordinal)==true) ? new("single",5,new(1,1)):null } };
         World.Api.StoreModConfig(config, "factionframework.json"); Mod.FactionTypes!.Load();
-        var world = new FactionWorldData { SchemaVersion=9 };
+        var world = new FactionWorldData { SchemaVersion=1 };
         FactionRecord Node(string type, FactionRecord? parent=null)
         {
             int n=world.Factions.Count;
@@ -204,7 +204,7 @@ public sealed partial class StressProfilingScenarios : StabilityScenarioBase
         int code=0;
         Good(Currency.Edit(c=>
         {
-            c.SchemaVersion=2;c.Currencies.Clear();c.FoundingCosts.Clear();
+            c.SchemaVersion=1;c.Currencies.Clear();c.FoundingCosts.Clear();
             void Add(string tag,long[] values,string[] names)
             {
                 var definition=new CurrencyDefinition{DisplayName=tag,BaseUnitName="unit",BaseUnitPluralName="units",Enabled=true,NextItemIndex=values.Length+1};

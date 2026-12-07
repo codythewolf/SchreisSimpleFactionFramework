@@ -11,9 +11,24 @@ public sealed partial class InfluenceScenarios
         using var selection=new SelectedMarker();var p=await Ordinary("SoiExpiry");await Found(p,"town","Expiry Town");Configure(new(){Reach=8,Founding=[Rule(InfluenceRuleKind.AdminAuthorization)]});Place(p);
         var time=DateTimeOffset.UtcNow;using var service=new InfluenceService(World.Api,Mod.FactionTypes!,Mod.Factions!,Mod.Parcels!,Mod.Currencies!,Mod.Economy!,()=>time);
         Good(service.Handle(Admin,"Expiry Town",["grant","1m"]));Good(service.Handle(Admin,"Expiry Town",["grant"]));time=time.AddSeconds(30);string token=Token(service.Handle(As(p),"Expiry Town",["found"]));time=time.AddSeconds(31);Assert.Contains("grant expired",service.Handle(As(p),"Expiry Town",["confirm",token]).Message);Assert.Empty(Data.Records);Assert.All(Data.Grants,g=>Assert.Equal("unused",g.State));
-        token=Token(service.Handle(As(p),"Expiry Town",["found"]));time=time.AddSeconds(61);Assert.False(service.Handle(As(p),"Expiry Town",["confirm",token]).Succeeded);Assert.Empty(Data.Records);
-        token=Token(service.Handle(As(p),"Expiry Town",["found"]));Good(service.Handle(As(p),"Expiry Town",["confirm",token]));Assert.Single(Data.Records);Assert.Single(Data.Grants,g=>g.State=="consumed"&&g.ExpiresUtc==null);NoEngineErrors();
+        string code = ShortCode(service.Handle(As(p), "Expiry Town", ["found"]));
+        time = time.AddSeconds(60);
+        Assert.False(service.Handle(As(p), "Expiry Town", ["confirm", code]).Succeeded);
+        Assert.Empty(Data.Records);
+        code = ShortCode(service.Handle(As(p), "Expiry Town", ["found"]));
+        Good(service.Handle(As(p), "Expiry Town", ["confirm", code]));
+        Assert.False(service.Handle(As(p), "Expiry Town", ["confirm", code]).Succeeded);
+        Assert.Single(Data.Records);Assert.Single(Data.Grants,g=>g.State=="consumed"&&g.ExpiresUtc==null);NoEngineErrors();
     }
+    private static string ShortCode(FactionOperationResult result)
+    {
+        Good(result);
+        const string prefix = "Confirm within 60 seconds by typing: ";
+        string code = result.Message.Split('\n').Single(line => line.StartsWith(prefix, StringComparison.Ordinal)).Split(' ')[^1];
+        Assert.StartsWith("q-", code);
+        return code;
+    }
+
     [AtlasScenario(FreshWorld=true,TimeoutMs=120000)]
     public async Task RelocationKeepsIdentityReachAndDisabledStateWhileForeignOriginsAndStaleConfigReject()
     {

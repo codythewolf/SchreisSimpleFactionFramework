@@ -1,5 +1,7 @@
 # Economy journal coordinator and incremental writer — 2026-11-22
 
+> Development milestone. This report preserves the activation state and measurements from its date. For the current default journal and operator procedures, see [backend selection](CONFIGURATION.md#economy-backend-for-development-worlds).
+
 This records the coordinator milestone. The subsequent [archive and retirement review](ECONOMY_JOURNAL_ARCHIVING_2026-11-22.md) supersedes the archive/storage-retirement status below; its original verification and measurements remain historical.
 
 ## Status and scope

@@ -204,7 +204,12 @@ internal sealed class JournalCofferBackend(ICoreServerAPI api, JournalCoordinato
         Require(!sessions.Values.Any(s => s.Id == id && s.Player.PlayerUID != player.PlayerUID), "This Coffer is being used by another player.");
         if (sessions.TryGetValue(player.PlayerUID, out var old)) Close(old);
         var session = new Session(player, id, pos); sessions.Add(player.PlayerUID, session);
-        try { View(session, 0, true); } catch { Close(session); throw; }
+        try
+        {
+            View(session, 0, true);
+            BlockEntityEconomyCoffer.SetLidOpen(api.World, pos, true);
+        }
+        catch { Close(session); throw; }
     }
     private string Fingerprint(JournalCofferDefinition link, LedgerDefinition ledger)
         => JournalPersistence.Hash(new { link.Revision, Ledger = ledger.Revision, ledger.Frozen, ledger.Closed,
@@ -281,6 +286,7 @@ internal sealed class JournalCofferBackend(ICoreServerAPI api, JournalCoordinato
     private void Close(Session session)
     {
         sessions.Remove(session.Player.PlayerUID);
+        BlockEntityEconomyCoffer.SetLidOpen(api.World, session.Pos, false);
         try { world.Send(session.Player, session.Pos, new() { Session = session.Token, Close = true }); } catch { /* Disconnect cannot retain a session lock. */ }
     }
     public void CloseAt(BlockPos pos) { foreach (var s in sessions.Values.Where(s => s.Pos.Equals(pos)).ToArray()) Close(s); }

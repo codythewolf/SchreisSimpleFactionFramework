@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 
@@ -11,22 +9,6 @@ namespace FactionFramework;
 
 public sealed partial class ParcelService
 {
-    internal static int? UpgradeParcelRegister(JsonNode node)
-    {
-        int? version = node["SchemaVersion"]?.GetValue<int>();
-        if (version is not (1 or 2)) return null;
-        if (node.AsObject().ContainsKey("Taxes"))
-            throw new InvalidOperationException("Unexpected tax data in legacy parcel register.");
-        if (version == 1)
-        {
-            if (node["Authority"] != null) throw new InvalidOperationException("Unexpected authority data in legacy parcel register.");
-            node["Authority"] = JsonSerializer.SerializeToNode(new ParcelAuthorityWorldData());
-        }
-        node["Taxes"] = JsonSerializer.SerializeToNode(new ParcelTaxData());
-        node["SchemaVersion"] = 3;
-        return version;
-    }
-
     internal void SaveTaxPolicy(string factionId, ParcelTaxPolicy policy)
     {
         EnsureProtection();

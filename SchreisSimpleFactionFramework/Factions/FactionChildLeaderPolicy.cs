@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -101,7 +102,7 @@ namespace FactionFramework
             parts[0] = parts[0].ToLowerInvariant();
             if (parts.Length is < 2 or > 3 || (parts[0] != "preview" && parts[0] != "set")
                 || (parts[0] == "set" && parts.Length != 3) || (parts[0] == "preview" && parts.Length != 2))
-                return FactionOperationResult.Error("Use childleader \"faction\" preview \"rank\"; or childleader \"faction\" set \"rank\" preview-token.");
+                return FactionOperationResult.Error("Use childleader \"faction\" preview \"rank\"; or childleader \"faction\" set \"rank\" quoteCodeOrToken.");
             var rank = FactionRanks.Resolve(parent, parts[1]);
             if (rank == null) return FactionOperationResult.Error("Unknown minimum rank name or ID.");
             var candidate = factionData.Copy();
@@ -120,16 +121,36 @@ namespace FactionFramework
             catch (InvalidOperationException ex) { return FactionOperationResult.Error("Policy unchanged: " + ex.Message); }
             string token = PolicyPreviewToken("minimum|" + parent.Id + "|" + rank.Id);
             if (parts[0] == "preview")
+            {
+                string command = $"/faction childleader {FactionCommandArguments.Quote(parent.Name)} set ";
                 return FactionOperationResult.Success($"Minimum: '{rank.Name}' [{rank.Id}]. Exact-rank grants: "
                     + (affected.Length == 0 ? "none" : string.Join(", ", affected.Select(uid => InspectionPlayerName(uid)
                         + " (from " + (parent.MemberUids.Contains(uid) ? FactionRanks.Rank(parent, uid).Name : "no direct membership") + ")")))
                     + ". Granted permissions: " + (rank.Permissions.Count == 0 ? "none" : string.Join(", ", rank.Permissions))
-                    + ". Equal or higher ranks are retained. Previous grants are retained when lowering the minimum.\n"
-                    + $"/faction childleader {FactionCommandArguments.Quote(parent.Name)} set {rank.Id} {token}");
-            if (!parts[2].Equals(token, StringComparison.OrdinalIgnoreCase)) return FactionOperationResult.Error("Policy preview is stale or missing. Preview again.");
+                    + ". Equal or higher ranks are retained. Previous grants are retained when lowering the minimum."
+                    + PolicyConfirmation(actor.PlayerUID, "minimum", command, FactionCommandArguments.Quote(rank.Name),
+                        $"{rank.Id} {token}", token));
+            }
+            if (!MatchesPolicyConfirmation(actor.PlayerUID, "minimum", token, parts[2])) return FactionOperationResult.Error("Policy preview is stale or missing. Preview again.");
             var saved = SaveAndActivate(candidate);
-            return !saved.Succeeded ? saved : WithSynchronization("Child-leader minimum and reviewed rank grants saved.");
+            if (!saved.Succeeded) return saved;
+            policyConfirmationCodes.Remove((actor.PlayerUID, "minimum"));
+            return WithSynchronization("Child-leader minimum and reviewed rank grants saved.");
         }
+
+        private sealed record PolicyConfirmationCode(string State, string Id);
+        private readonly Dictionary<(string Actor, string Operation), PolicyConfirmationCode> policyConfirmationCodes = new();
+
+        private string PolicyConfirmation(string actor, string operation, string command, string names, string full, string state)
+        {
+            string id = PreviewConfirmation.NewToken();
+            policyConfirmationCodes[(actor, operation)] = new(state, id);
+            return $"\nConfirm this preview: {command}{names} {PreviewConfirmation.Code(id)}\nFull-token confirmation:\n{command}{full}";
+        }
+
+        private bool MatchesPolicyConfirmation(string actor, string operation, string state, string supplied)
+            => supplied.Equals(state, StringComparison.OrdinalIgnoreCase)
+                || policyConfirmationCodes.TryGetValue((actor, operation), out var quote) && quote.State == state && PreviewConfirmation.MatchesCode(quote.Id, supplied);
 
         private string PolicyPreviewToken(string operation) => Convert.ToHexString(SHA256.HashData(
             Encoding.UTF8.GetBytes(JsonSerializer.Serialize(factionData) + "|" + operation))).Substring(0, 16);

@@ -43,8 +43,11 @@ public sealed class AdmissionScenarios : StabilityScenarioBase
         Assert.DoesNotContain(alice.Player.PlayerUID, Find("Town")!.MemberUids);
         Assert.Contains("already", await Reply(alice, "/faction apply Town"));
         Assert.Contains("permit", await Reply(alice, "/faction application Town list"));
-        Assert.Contains("AdmitAlice", await Reply(officer, "/faction application Town list"));
-        await officer.Say("/faction application Town approve AdmitAlice");
+        string alias = RecordAlias.Format(RecordAlias.Application, Assert.Single(Find("Town")!.Applications).Id);
+        string list = await Reply(officer, "/faction application Town list");
+        Assert.Contains("AdmitAlice", list);
+        Assert.Contains(alias, list);
+        await officer.Say("/faction application Town approve " + alias);
         Assert.Equal("initiate", FactionRanks.Rank(Find("Town")!, alice.Player.PlayerUID).Id);
         Assert.Null(alice.Player.GetGroup(Group("Town")));
         Assert.Equal("accepted", Assert.Single(Find("Town")!.Applications).State);
@@ -73,7 +76,8 @@ public sealed class AdmissionScenarios : StabilityScenarioBase
         Assert.Equal(1800, Assert.Single(Find("Town")!.Applications).ExpiresAtUnixSeconds - Assert.Single(Find("Town")!.Applications).SubmittedAtUnixSeconds);
         Seed(data => { var a = data.Factions.Single().Applications.Single(); a.SubmittedAtUnixSeconds = FactionAdmissions.Now - 60; a.ExpiresAtUnixSeconds = FactionAdmissions.Now - 1; });
         Assert.Contains("expired", await Reply(alice, "/faction application Town status"));
-        Assert.Contains("unexpired", await Reply(owner, "/faction application Town approve AppAlice"));
+        string alias = RecordAlias.Format(RecordAlias.Application, Assert.Single(Find("Town")!.Applications).Id);
+        Assert.Contains("unexpired", await Reply(owner, "/faction application Town approve " + alias));
         await alice.Say("/faction apply Town");
         await owner.Say("/faction admission Town mode open");
         Assert.Equal("cancelled", Assert.Single(Find("Town")!.Applications).State);

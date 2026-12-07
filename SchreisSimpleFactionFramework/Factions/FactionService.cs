@@ -16,10 +16,12 @@ namespace FactionFramework
         private FactionWorldData factionData = new FactionWorldData();
         private WorldRegisterSnapshot? publishedWorld;
         private bool factionDataLoaded;
+#if SSFF_DEVELOPER_DIAGNOSTICS
         private readonly HashSet<string> pendingCreationFailureTests =
             new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> pendingRemovalCompletionFailures =
             new HashSet<string>(StringComparer.Ordinal);
+#endif
         private readonly FactionTypeService types;
 
         private string? persistenceFault;
@@ -99,98 +101,14 @@ namespace FactionFramework
                     + $"stored bytes: {(stored == null ? "missing" : stored.Length.ToString())}"
                 );
 
-                FactionWorldData loaded;
-                bool influenceMigrated = false;
-
-                if (stored == null)
-                {
-                    loaded = new FactionWorldData { SchemaVersion = 9 };
-                }
-                else
-                {
-                    string json = Encoding.UTF8.GetString(stored);
-                    using (var diplomacyDocument = JsonDocument.Parse(json))
-                        if (diplomacyDocument.RootElement.TryGetProperty("DiplomacyVersion", out var diplomacyVersion)
-                            && (diplomacyVersion.GetInt32() != 1 || !diplomacyDocument.RootElement.TryGetProperty("Diplomacy", out _)))
-                            throw new InvalidOperationException("Diplomacy register is missing or unsupported; saved bytes preserved.");
-                    using (var document = JsonDocument.Parse(json))
-                    {
-                        if (document.RootElement.TryGetProperty("SchemaVersion", out var version) && version.GetInt32() >= 7
-                            && !document.RootElement.TryGetProperty("Economy", out _))
-                            throw new InvalidOperationException("Economy register is missing from version 7 data; saved bytes preserved.");
-                    }
-
-                    using (var document = JsonDocument.Parse(json))
-                        if (document.RootElement.GetProperty("SchemaVersion").GetInt32() >= 8
-                            && !document.RootElement.TryGetProperty("Influence", out _))
-                            throw new InvalidOperationException("SoI register is missing from version 8 data; saved bytes preserved.");
-
-                    json = InfluenceWorldData.UpgradeLegacyJson(json, out influenceMigrated);
-                    json = TerritoryOutboxData.UpgradeWorldJson(json);
-                    loaded = JsonSerializer.Deserialize<FactionWorldData>(json)
-                        ?? throw new Exception("Saved faction data was null.");
-                }
-
-                int originalVersion = loaded.SchemaVersion;
-                bool migrated = originalVersion is 2 or 3 or 4 or 5 or 6 or 7 or 8;
-                FactionWorldData? legacy = migrated ? loaded.Copy() : null;
-                if (originalVersion == 2)
-                {
-                    // Version 2 had no ranks; preserve every existing member's access.
-                    foreach (var faction in loaded.Factions)
-                    {
-                        if (faction.RankData != null) throw new Exception("Unexpected rank data in version 2; saved data preserved.");
-                        faction.RankData = FactionRankData.Create(faction, true);
-                    }
-                }
-                if (originalVersion is 2 or 3)
-                {
-                    long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                    foreach (var faction in loaded.Factions)
-                    {
-                        faction.MemberSinceUnixSeconds = faction.MemberUids.ToDictionary(uid => uid, _ => now);
-                        faction.PromotionPolicy = new();
-                    }
-                }
-                if (originalVersion is 2 or 3 or 4)
-                {
-                    foreach (var parent in loaded.Factions)
-                    {
-                        parent.ChildLeaderMinimumRankId = FactionRanks.Required(parent, FactionRankKind.Member).Id;
-                        parent.ChildFoundingApprovals.Clear();
-                        parent.ParentAdmissionApproval = null;
-                        parent.ChildLeaderApproval = null;
-                    }
-                    foreach (var child in loaded.Factions.Where(f => f.ParentResidenceId != null))
-                        GrantChildLeaderStanding(loaded.Factions.Single(f => f.Id == child.ParentResidenceId), child.LeaderUid);
-                }
-                if (originalVersion is 2 or 3 or 4 or 5 or 6 or 7)
-                {
-                    if (loaded.Influence == null || loaded.Influence.HasState) throw new InvalidOperationException("Legacy data contains unexpected SoI state; preserved for review.");
-                    foreach (var faction in loaded.Factions) faction.Age ??= new FactionAge { SinceGameDays = api.World.Calendar.TotalDays, Source = "tracked" };
-                    loaded.SchemaVersion = 9;
-                }
-                if (migrated)
-                {
-                    loaded.SchemaVersion = 9;
-                    loaded.Territory.Capture(new TerritorySourceState(), TerritorySourceState.Capture(loaded, types), api.World.Calendar.TotalDays);
-                }
+                var loaded = stored == null ? new FactionWorldData()
+                    : JsonSerializer.Deserialize<FactionWorldData>(stored) ?? throw new InvalidOperationException("Saved faction data was null.");
                 ValidateFactionData(loaded);
+                var custom = loaded.Factions.Where(f => f.CustomData != null).Select(f => f.CustomData!).ToArray();
+                foreach (var data in custom) data.Validate();
+                if (custom.Sum(JsonSize.Bytes) > FactionCustomData.WorldLimit)
+                    throw new InvalidOperationException("Faction custom data exceeds the world storage limit.");
                 WorldRegisterSnapshot? loadedSnapshot = stored == null ? null : new(stored);
-                if (migrated || influenceMigrated)
-                {
-                    string backupKey = FactionDataKey + (migrated ? ":backup-v" + originalVersion : ":backup-influence-v1");
-                    if (api.WorldManager.SaveGame.GetData(backupKey) == null)
-                        api.WorldManager.SaveGame.StoreData(backupKey, stored);
-                    byte[] migratedBytes = JsonSerializer.SerializeToUtf8Bytes(loaded);
-                    loadedSnapshot = new(migratedBytes);
-                    WorldRegisterCommit.Store(api, FactionDataKey, migratedBytes, stored!);
-                    string oldAction = auditAction;
-                    auditAction = "faction schema migration from v" + originalVersion;
-                    try { if (legacy != null) WriteAudit(legacy, loaded); if (influenceMigrated) api.Logger.Notification("[FactionFramework] Migrated SoI maintenance register to version 2; original bytes backed up."); }
-                    finally { auditAction = oldAction; }
-                }
-
                 factionData = loaded;
                 publishedWorld = loadedSnapshot;
                 factionDataLoaded = true;
@@ -296,6 +214,9 @@ namespace FactionFramework
                     if (economyCheck != null && !economyCheck.Succeeded) return economyCheck;
                 }
             }
+            long expectedCustomData = customDataGeneration;
+            var customByFaction = factionData.Factions.Where(f => f.CustomData != null).ToDictionary(f => f.Id, f => f.CustomData);
+            foreach (var next in candidate.Factions) next.CustomData = customByFaction.GetValueOrDefault(next.Id);
             var previousData = factionData.Copy();
             var previousBytes = publishedWorld?.CopyBytes() ?? JsonSerializer.SerializeToUtf8Bytes(previousData);
             WorldRegisterSnapshot publication;
@@ -322,6 +243,8 @@ namespace FactionFramework
                 ValidateFactionData(candidate);
                 var external = CheckExternalChanges?.Invoke(candidate);
                 if (external != null && !external.Succeeded) return external;
+                if (expectedCustomData != customDataGeneration)
+                    return FactionOperationResult.Error("Custom faction data changed during validation. Retry this operation.");
 
                 byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(candidate);
                 // Allocate the private restoration copy before StoreData can accept the write.
@@ -333,12 +256,12 @@ namespace FactionFramework
             }
             catch (TerritoryMutationConflictException exception)
             {
-                factionData = previousData;
+                if (expectedCustomData == customDataGeneration) factionData = previousData;
                 return FactionOperationResult.Error(exception.Message);
             }
             catch (Exception exception)
             {
-                factionData = previousData;
+                if (expectedCustomData == customDataGeneration) factionData = previousData;
                 if (RecoveryRequiredException.Contains(exception))
                 {
                     publishedWorld = null;
@@ -391,6 +314,7 @@ namespace FactionFramework
                     "Faction world data is unavailable.");
             }
 
+#if SSFF_DEVELOPER_DIAGNOSTICS
             if (record.NativeGroupId.HasValue
                 && pendingCreationFailureTests.Remove(record.LeaderUid))
             {
@@ -401,6 +325,8 @@ namespace FactionFramework
                 return FactionOperationResult.Error(
                     "Deliberate test failure: faction data was not stored.");
             }
+
+#endif
 
             //Constructs a faction candidate from factiontype framework
             var candidate = factionData.Copy();
@@ -735,7 +661,7 @@ namespace FactionFramework
                 return cleanup;
             }
 
-            //failure injection for debugging offline player record cleanup during group removal
+#if SSFF_DEVELOPER_DIAGNOSTICS
             if (pendingRemovalCompletionFailures.Remove(target.Id))
             {
                 api.Logger.Notification(
@@ -749,6 +675,8 @@ namespace FactionFramework
                     + "The faction remains pending removal. "
                     + "Run /faction remove again to finish.");
             }
+
+#endif
 
             InvalidateParentApprovals(candidate, target.Id, true);
             InvalidateAffiliationApprovals(candidate, target.Id);
@@ -1126,6 +1054,8 @@ namespace FactionFramework
         //Validation Services
         private void ValidateFactionData(FactionWorldData candidate, bool previewTerritorialChange = false)
         {
+            if (candidate.Format != ReleaseDataFormat.Identifier || candidate.SchemaVersion != ReleaseDataFormat.InitialSchemaVersion)
+                throw new InvalidOperationException("Unsupported faction register format. Closed-development saves are not supported. Saved data was preserved.");
             if (candidate.Diplomacy == null || candidate.DiplomacyVersion != 1) throw new InvalidOperationException("Missing or unsupported diplomacy register.");
             candidate.Diplomacy.Validate(candidate.Factions);
             if (candidate.Economy == null) throw new InvalidOperationException("Missing economy register. Data preserved.");
@@ -1140,13 +1070,6 @@ namespace FactionFramework
             candidate.Influence.Validate(candidate.Factions, api.WorldManager.MapSizeX, api.WorldManager.MapSizeY, api.WorldManager.MapSizeZ);
             ValidateInfluenceFinance(candidate);
             if (JsonSerializer.SerializeToUtf8Bytes(candidate.Influence).Length > 64 * 1024 * 1024) throw new InvalidOperationException("SoI register exceeds the 64 MiB technical safeguard.");
-            if (candidate.SchemaVersion != 9)
-            {
-                throw new Exception(
-                    $"Unsupported faction data version: {candidate.SchemaVersion}. Expected 9 (versions 2�8 migrate on load). Data was preserved."
-                );
-            }
-
             if (candidate.Factions == null)
             {
                 throw new Exception("The faction collection is missing.");
@@ -1372,6 +1295,7 @@ namespace FactionFramework
             }
         }
 
+#if SSFF_DEVELOPER_DIAGNOSTICS
         internal FactionOperationResult SetRemovalCompletionFailureTest(
             string requestedName,
             bool enabled)
@@ -1450,6 +1374,7 @@ namespace FactionFramework
                     : "No faction creation failure test was enabled.");
         }
 
+#endif
         //END METHODS
     }
 }

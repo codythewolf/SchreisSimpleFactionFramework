@@ -31,7 +31,7 @@ internal sealed class EconomyBenchmarkFixture(ICoreServerAPI api, IReadOnlyList<
 
     internal FactionConfig Types()
     {
-        var config = new FactionConfig { SchemaVersion = 2 };
+        var config = new FactionConfig { SchemaVersion = 1 };
         foreach (string type in new[] { "root", "middle", "leaf", "independent", "association" })
         {
             config.Types[type] = new()
@@ -50,7 +50,7 @@ internal sealed class EconomyBenchmarkFixture(ICoreServerAPI api, IReadOnlyList<
         string[] codes = ["gear-rusty", "gear-temporal", "ingot-copper", "ingot-tin", "ingot-iron", "ingot-gold",
             "ingot-silver", "ingot-lead", "ingot-zinc", "ingot-bismuth"];
         int code = 0;
-        var catalogue = new CurrencyCatalogue { SchemaVersion = 2 };
+        var catalogue = new CurrencyCatalogue { SchemaVersion = 1 };
         void Add(string tag, long[] values, string[] names)
         {
             var definition = new CurrencyDefinition { DisplayName = tag, BaseUnitName = "unit", BaseUnitPluralName = "units",
@@ -68,7 +68,7 @@ internal sealed class EconomyBenchmarkFixture(ICoreServerAPI api, IReadOnlyList<
 
     internal FactionWorldData Factions(FactionTypeService types, double day)
     {
-        var world = new FactionWorldData { SchemaVersion = 9 };
+        var world = new FactionWorldData { SchemaVersion = 1 };
         FactionRecord Add(string type, FactionRecord? parent = null)
         {
             int index = world.Factions.Count;

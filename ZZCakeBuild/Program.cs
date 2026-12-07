@@ -2,6 +2,7 @@ using Cake.Common;
 using Cake.Common.IO;
 using Cake.Common.Tools.DotNet;
 using Cake.Common.Tools.DotNet.Clean;
+using Cake.Common.Tools.DotNet.MSBuild;
 using Cake.Common.Tools.DotNet.Publish;
 using Cake.Core;
 using Cake.Frosting;
@@ -11,6 +12,8 @@ using Newtonsoft.Json.Linq;
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using Vintagestory.API.Common;
 
 namespace CakeBuild
@@ -80,14 +83,16 @@ namespace CakeBuild
             context.DotNetClean($"../{BuildContext.ProjectName}/{BuildContext.ProjectName}.csproj",
                 new DotNetCleanSettings
                 {
-                    Configuration = context.BuildConfiguration
+                    Configuration = context.BuildConfiguration,
+                    MSBuildSettings = new DotNetMSBuildSettings().WithProperty("EnableDeveloperDiagnostics", "false")
                 });
 
 
             context.DotNetPublish($"../{BuildContext.ProjectName}/{BuildContext.ProjectName}.csproj",
                 new DotNetPublishSettings
                 {
-                    Configuration = context.BuildConfiguration
+                    Configuration = context.BuildConfiguration,
+                    MSBuildSettings = new DotNetMSBuildSettings().WithProperty("EnableDeveloperDiagnostics", "false")
                 });
         }
     }
@@ -109,7 +114,15 @@ namespace CakeBuild
             try
             {
                 string source = $"../{BuildContext.ProjectName}";
-                context.CopyFiles($"{source}/bin/{context.BuildConfiguration}/Mods/mod/publish/*", staging.FullName);
+                string published = $"{source}/bin/{context.BuildConfiguration}/Mods/mod/publish";
+                using (var assembly = new PEReader(File.OpenRead(Path.Combine(published, BuildContext.ProjectName + ".dll"))))
+                {
+                    var metadata = assembly.GetMetadataReader();
+                    if (metadata.MethodDefinitions.Any(handle => metadata.StringComparer.Equals(
+                            metadata.GetMethodDefinition(handle).Name, "RegisterFactionDiagnostics")))
+                        throw new InvalidOperationException("The public package cannot contain developer diagnostics.");
+                }
+                context.CopyFiles($"{published}/*", staging.FullName);
                 if (context.DirectoryExists($"{source}/assets"))
                     context.CopyDirectory($"{source}/assets", Path.Combine(staging.FullName, "assets"));
                 context.CopyFile($"{source}/modinfo.json", Path.Combine(staging.FullName, "modinfo.json"));

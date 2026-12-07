@@ -24,20 +24,22 @@ Names containing spaces require double quotes; faction references may also be st
 /faction diplomacy <faction> info [otherFaction]
 /faction diplomacy <faction> proposals
 /faction diplomacy <faction> alliance propose <otherFaction>
-/faction diplomacy <faction> alliance accept <proposalId>
+/faction diplomacy <faction> alliance accept <proposalIdOrAlias>
 /faction diplomacy <faction> alliance end <otherFaction>
 /faction diplomacy <faction> hostility <otherFaction>
 /faction diplomacy <faction> peace propose <otherFaction>
-/faction diplomacy <faction> peace accept <proposalId>
-/faction diplomacy <faction> withdraw <proposalId>
-/faction diplomacy <faction> reject <proposalId>
+/faction diplomacy <faction> peace accept <proposalIdOrAlias>
+/faction diplomacy <faction> withdraw <proposalIdOrAlias>
+/faction diplomacy <faction> reject <proposalIdOrAlias>
 /faction diplomacy <root> hosting approve <joiningFaction> <destinationParent>
-/faction diplomacy <root> hosting revoke <approvalId>
+/faction diplomacy <root> hosting revoke <approvalAliasOrId>
 ```
 
 Public `info` supports descendant references and identifies the governing faction. `proposals` is restricted to the independent faction's Leader/admin and includes current hosting approvals. Changes confer no new delegated rank permissions.
 
-Alliance and peace proposals expire after seven real days, including downtime. The sender may withdraw; the recipient may reject. Acceptance rechecks the current relationship, both Leaders, independence and recovery state. Leadership changes, dissolution, loss of independence or incompatible relationship changes invalidate pending consent. One current diplomatic proposal per unordered faction pair is permitted. Pending proposals have no diplomatic effect.
+Proposal creation and `proposals` show the full ID and a short alias such as `p-a1b2c3d4e5f6`. Either reference works for acceptance, withdrawal and rejection. Use the full ID if an alias matches more than one proposal in the register. Hosting approvals display a `host-` alias and full ID. Use either with `hosting revoke` while the approval is unused and unexpired.
+
+Alliance and peace proposals and their aliases expire after seven real days, including downtime. The sender may withdraw and the recipient may reject. Acceptance rechecks the current relationship, both Leaders, independence and recovery state. Leadership changes, dissolution, loss of independence or incompatible relationship changes invalidate pending consent. One current diplomatic proposal per unordered faction pair is permitted. Pending proposals have no diplomatic effect.
 
 ## Joining a hierarchy
 

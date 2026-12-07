@@ -1,5 +1,7 @@
 # Recurring charge adapter for the replacement economy
 
+> Development milestone. This report preserves the activation state and measurements from its date. For the current default journal and operator procedures, see [backend selection](CONFIGURATION.md#economy-backend-for-development-worlds).
+
 The replacement journal accepts recurring bills from a trusted domain adapter. The feature supplies the original and current terms by the bill's stable ID. The journal keeps the original terms and records revisions or waivers before collection. Parcel ownership can reassign liability, an area release can reduce unpaid amounts, and a surviving parcel receivable can be reassigned to the server treasury. Assessment, due dates and eligibility are owned by the existing feature rules.
 
 Ledger collection deducts a full charge in a single journal commit using the same coin selection and change handling as ordinary payments. A separate credit uses those held funds. If the creditor is frozen or unavailable, the funds remain held under that bill's ID. A later attempt can deliver them without repeating the debit. An eligible creditor can receive a newly created ledger. A failed debit remains an unpaid charge with an audited attempt. The current server-treasury destination for parcel maintenance and SoI upkeep is preserved.

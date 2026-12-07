@@ -2,7 +2,7 @@
 
 This acquisition case purchases an existing, registered unowned parcel. It does not create parcels from wilderness (use the separate [wilderness workflow](PARCEL_WILDERNESS.md)) and does not implement sales by existing owners. Administrators create the parcel and its boundaries, configure its own offer, then explicitly enable that offer.
 
-Currency and consumed items are server acquisition fees: they are removed rather than credited to a player, faction or treasury. Retained requirements are kept. Buyers pay from their own hotbar and bag-provided storage, including when buying for a faction. Equipped bags/equipment and nested container contents are excluded, matching existing currency/founding rules.
+Currency and consumed items are server acquisition fees: they are removed rather than credited to a player, faction or treasury. Retained requirements are kept. Carried payments use the buyer's hotbar and bag-provided storage. Equipped bag slots, equipment slots, and nested container contents are excluded. Buyers can explicitly choose a ledger for the currency portion.
 
 ## Administrator configuration
 
@@ -27,6 +27,7 @@ Disabled offers retain their configured terms. Currency deletion is blocked whil
 ```text
 /parcel buy <parcel> [inventory | ledger <sourceLedger>]
 /parcel buy <parcel> faction <factionNameOrId> [inventory | ledger <sourceLedger>]
+/parcel buy confirm "<parcelName>" <buy-code>
 /parcel buy confirm <token>
 ```
 
@@ -34,7 +35,7 @@ Omitting the faction option purchases for the invoking player. Faction purchases
 
 Preview checks availability, protection, retained/consumed items, affordability and space for change without changing inventory or ownership. It identifies the recipient, named currency cost, equivalent denomination breakdown, actual value to deduct, change value, item requirements and the recipient's default policy. Equivalent coin text describes the value, not a requirement to pay with those exact coins.
 
-Confirm within 60 real seconds using the same player. Only the latest preview for that buyer is retained; disconnect/restart clears previews. Confirmation rechecks offer/parcel data, currency catalogue, faction authority/leadership, default policy, inventory and protection. Changed terms, lost authority, expired/replayed tokens, insufficient inventory or a competing purchase reject. Inventory may change between preview and confirmation provided the newly prepared plan can still satisfy the current quoted terms.
+Confirm within 60 real seconds with the printed parcel name and short `buy-` code, or the full token. One active purchase preview is retained per buyer across unowned offers and listed sales. Disconnecting or restarting clears previews. Confirmation rechecks the parcel, price, currency, quoted payment source, carried item requirements, disclosed obligations, faction authority, default policy and native protection. If the available inventory would change the displayed deduction or change, request a new preview. A full token for a recorded purchase can retrieve its result without charging again.
 
 Parcel arguments accept `@held` for a valid held parcel document. Confirmation retains the selected stable parcel ID even if a different document is selected afterward. Unrelated recalculation of the per-player access projection does not change the quoted terms; authoritative changes, current authorization and native protection still validate.
 
@@ -44,11 +45,9 @@ On success, the shared transfer service preserves parcel/subplot IDs, geometry, 
 
 One virtual inventory plan handles consumed items, retained reservations, currency deduction and change. Retained coins cannot also pay the currency fee. No items are silently dropped when capacity is insufficient. Highest-denomination payment/change behavior and equal-value catalogue ordering remain unchanged.
 
-Purchases use the existing currency journal with kind `parcelpurchase`. Their completion IDs are stored in the same parcel-register write as ownership/history and retained independently of later ownership changes. Native protection failure or an ordinary failed transfer restores the original claim/register and inventory. Failed or uncertain rollback blocks further purchases until reviewed.
+The parcel register writes the completion marker with ownership and history, and retains it through later ownership changes. The default journal checks the marker against its prepared transaction and provider evidence before completing or reversing funding. The legacy backend uses its `parcelpurchase` inventory journal and the corresponding parcel marker. Both require recognized inventory snapshots to recover carried funds. When the evidence cannot establish whether ownership committed, recovery preserves the funds and records for review.
 
-On restart, a prepared journal with a saved completion marker commits its recorded inventory result; without a marker it rolls back. Inventory recovery still requires exact known before/after images and persistent receipts, preventing double application. A committed journal whose completion evidence is absent is flagged for review. A prepared purchase with an advanced player receipt but no saved action evidence also requires review rather than silently skipping its refund. If parcel evidence is unavailable/uncertain, the system does not refund independently of a possibly completed ownership transfer. Review transactions block the affected payer; diagnostics remain available through `/currency transactions` and `/currency transaction <id>`.
-
-This is conservative recovery, not a guarantee of universal atomicity across arbitrary world/player backups or process termination. Restore inconsistent backups together and inspect transactions rather than editing completion IDs or receipts independently. The current command set inspects review records; it does not automatically resolve ambiguous transactions.
+Inspect a recorded purchase with `/currency transaction <transactionAliasOrId>` or `/ledger transaction <transactionAliasOrId>` where authorized. An administrator can run `/ledger reconcilepayments` to resume recognized parcel outcomes. Restore matching world, player and journal evidence together. [Payment recovery](PARCEL_SALES_LEDGER.md#payment-recovery)
 
 ## Example
 

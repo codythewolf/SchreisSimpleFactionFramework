@@ -1,5 +1,7 @@
 # Economy replacement: record model and persistence contract — 2026-11-22
 
+> Development milestone. This report preserves the activation state and measurements from its date. For the current default journal and operator procedures, see [backend selection](CONFIGURATION.md#economy-backend-for-development-worlds).
+
 This records phase-one verification. The subsequent [coordinator/writer review](ECONOMY_JOURNAL_COORDINATOR_2026-11-22.md) supersedes the implementation status below; the measurements here remain historical.
 
 ## Scope and result

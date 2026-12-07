@@ -1,5 +1,7 @@
 # Economy journal carried payments and withdrawals — 2026-11-22
 
+> Development milestone. This report preserves the activation state and measurements from its date. For the current default journal and operator procedures, see [backend selection](CONFIGURATION.md#economy-backend-for-development-worlds).
+
 ## Result and activation boundary
 
 The inactive replacement now orchestrates carried wallet payments and exact-group ledger withdrawals with the real caller policy, native currency planner and [inventory provider](ECONOMY_JOURNAL_INVENTORY_2026-11-22.md). The central journal authorizes and records every debit, held balance, delivery and withdrawal refund. Provider files remain native inventory evidence.

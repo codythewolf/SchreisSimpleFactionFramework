@@ -10,9 +10,11 @@ Paths below are relative to the production project directory. Edit these sources
 |---|---|
 | `Client/Coffers/CofferDialogLayout.cs` | Window size, padding, content positions, grid dimensions and footer bounds. |
 | `Client/Coffers/GuiDialogCoffer.cs` | UI composition, fonts, buttons, centred page text and click requests. |
-| `Economy/Coffers/EconomyCoffers.cs` | Server-provided title and balance summary; currently the title is the currency tag followed by ` Coffer`. |
+| `Economy/Journal/JournalCofferBackend.cs` and `Economy/Coffers/EconomyCoffers.cs` | The journal and legacy server backends provide the title and balance summary. The title is the currency tag followed by ` Coffer`. |
 | `assets/schreissimplefactionframework/blocktypes/coffer.json` | Block class, model/texture references, physical properties, collision and selection boxes. |
-| `assets/schreissimplefactionframework/shapes/block/coffer.json` | The body's and lid's cuboids, faces and texture coordinates. |
+| `Art/Coffer_WIP.json` | The original Vintage Story Model Creator project. |
+| `assets/schreissimplefactionframework/shapes/block/coffer.json` | The in-game model, texture coordinates and lid animation. |
+| `assets/schreissimplefactionframework/textures/block/coffer.png` | The packaged Coffer texture. |
 | `assets/schreissimplefactionframework/lang/en.json` | The block's displayed item name. |
 
 ## How the window is arranged
@@ -64,22 +66,11 @@ The block type points to the model with:
 "shape": { "base": "schreissimplefactionframework:block/coffer" }
 ```
 
-This resolves to the shape file listed above. The shape contains two named elements: `body` and `lid`. Each is a cuboid with `from` and `to` coordinates. Model coordinates use a 16-unit block:
+This resolves to the in-game shape. `CofferBase` carries the two handles and `CofferLid`. `CofferLatch` is a child of the lid and follows its motion. The `lidopen` clip rotates the lid around its local X axis from 0° at frame 0 to −70° at frame 12. The clip holds when fully open and rewinds from its current frame when the inventory session ends. Nearby clients receive the lid state from the server.
 
-- Body: `[1, 0, 1]` to `[15, 9, 15]`.
-- Lid: `[1, 9, 1]` to `[15, 11, 15]`.
-- The full model is 14 units wide/deep and 11 units tall.
+Face UVs select part of the packaged texture through `#coffer-texturedraftv1`. The in-game shape and block type both resolve that alias to `schreissimplefactionframework:block/coffer`. When exporting a revision from Model Creator, retain that asset path in the in-game JSON.
 
-A face entry chooses a texture alias, such as `#wood`, and a UV rectangle. UV values describe the part of the texture to map onto that face using the shape's declared texture-coordinate dimensions. They are separate from the cuboid's world position.
-
-The current model reuses the game's oak-plank texture. It has no custom artwork or lid animation. You can change cuboid dimensions by editing `from`/`to`, or add another element for a latch. A later visual-editor workflow can export the same shape structure; we can choose that workflow once you decide the appearance you want.
-
-The collision and selection boxes live in the **block type** file and use fractions of one block. Divide the shape's outer coordinates by 16:
-
-- X/Z: `1/16 = 0.0625` through `15/16 = 0.9375`.
-- Y: `0` through `11/16 = 0.6875`.
-
-If you raise the model to 14 units tall, set the corresponding box height to `14/16 = 0.875`. Changing the model alone does not automatically update these boxes. Collision controls physical obstruction; selection controls the region the player targets.
+The collision and selection box is defined in the block type in fractions of one block. It follows the closed model's footprint and stays fixed during the lid motion. When changing the model's dimensions, account for the base rotation before dividing its outer coordinates by 16.
 
 ## Build and review loop
 
@@ -87,7 +78,7 @@ If you raise the model to 14 units tall, set the corresponding box height to `14
 2. Edit the source layout or JSON model files.
 3. Build the project; its asset-copy rule puts model/texture definitions in the mod output.
 4. Launch the debug game, place or inspect a Coffer, and open its window.
-5. Check the title, close button, side/bottom padding, grid edges, footer alignment and your normal GUI scale.
+5. Check the texture, lid travel and how the latch follows the lid. Close the window before the lid finishes opening and check that it reverses cleanly. Check the title, close button, padding, grid edges and footer alignment at your normal GUI scale.
 6. After presentation changes, briefly deposit/withdraw a stack and verify that the balance still updates.
 
 The automated bounds tests check geometric relationships, and server tests check transactions and message parsing. They do not replace the final rendered check in your game. A screenshot of the resulting window is useful for the next design iteration.

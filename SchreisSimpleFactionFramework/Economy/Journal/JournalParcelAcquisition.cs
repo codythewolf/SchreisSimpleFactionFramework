@@ -24,7 +24,7 @@ internal sealed partial class JournalParcelAdapter
         {
             Requirements = offer.Requirements.Select(r => new JournalItemRequirement(r.ItemCode, r.Quantity, r.Consume)).ToImmutableArray()
         };
-        return StoreAcquisitionQuote(caller, order, utc);
+        return StoreAcquisitionQuote(caller, order, utc, parcel.Name);
     }
 
     internal JournalParcelQuote PreviewLand(Caller caller, JournalLandKind kind, TerritoryLandSelection selection, string name,
@@ -32,27 +32,30 @@ internal sealed partial class JournalParcelAdapter
         => Run(caller, () =>
         {
             Require(caller.Player != null && utc.Offset == TimeSpan.Zero, "Land acquisition requires a player and a UTC preview time.");
-            return StoreAcquisitionQuote(caller, domain.LandOffer(caller, kind, selection, name, source, utc), utc);
+            return StoreAcquisitionQuote(caller, domain.LandOffer(caller, kind, selection, name, source, utc), utc, null);
         });
 
-    private JournalParcelQuote StoreAcquisitionQuote(Caller caller, JournalParcelOrder order, DateTimeOffset utc)
+    private JournalParcelQuote StoreAcquisitionQuote(Caller caller, JournalParcelOrder order, DateTimeOffset utc, string? parcelName)
     {
         var read = bank.Read();
         var buyer = Online(order.Buyer);
-        string id = Guid.NewGuid().ToString("N");
+        string id = parcelName == null ? PreviewConfirmation.NewToken() : parcels.NewAliasedId(RecordAlias.ParcelBuy);
         policy.AuthorizeRequest(read, JournalParcelPayments.Opening(id, order));
         var plan = rules.AcquisitionPlan(read, order, out var payment);
         order = order with { InventoryAmounts = planner.ConditionalInventoryValues(read, plan) };
         if (plan.Records().Count != 0) inventory.RequireReadyForNew(buyer);
         if (order.Source is { } source) _ = planner.ParcelReservation(read, id, source, order.Currency, order.Amount);
-        return RememberQuote(id, order, payment, utc);
+        return RememberQuote(id, order, payment, utc, parcelName);
     }
 
-    private JournalParcelResult ConfirmAcquisition(Caller caller, string id, JournalParcelOrder order, JournalRequest opening, DateTimeOffset utc)
+    private JournalParcelResult ConfirmAcquisition(Caller caller, JournalParcelQuote quote, JournalRequest opening, DateTimeOffset utc)
     {
+        var order = quote.Order;
+        string id = quote.Id;
         var read = bank.Read();
         var events = rules.AcquisitionOpening(read, id, order);
-        var plan = rules.AcquisitionPlan(read, order);
+        var plan = rules.AcquisitionPlan(read, order, out var payment);
+        if (order.Land == null) ParcelBuyConfirmation.RequireSameTender(quote.CarriedPayment, payment);
         var buyer = Online(order.Buyer);
         if (plan.Records().Count != 0) inventory.RequireReadyForNew(buyer);
         capacity(7);

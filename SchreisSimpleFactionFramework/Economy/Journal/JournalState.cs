@@ -128,6 +128,8 @@ internal sealed class JournalReadView
     internal bool RecurringChargeFunded(string id) => Transaction(id) is { Terms.Kind: JournalTransactionKind.Charge } charge
         && charge.Terms.Origin == new FeatureReference("billing", id) && charge.Currencies.Values.Any(p => p.Collected > 0);
     internal TransactionSummary? Transaction(string id) => state.Transactions.GetValueOrDefault(id);
+    internal string ResolveTransactionReference(string reference)
+        => RecordAlias.Resolve(RecordAlias.Transaction, reference, state.Transactions.Keys);
     internal IEnumerable<TransactionSummary> Transactions => state.Transactions.Values;
     internal IEnumerable<TransactionSummary> RecentCurrencyTransactions => state.Transactions.Values
         .Where(t => t.Terms.Origin.Service is "catalogue" or "gameplay-fee" or "parcelsale" or "parcelpurchase"

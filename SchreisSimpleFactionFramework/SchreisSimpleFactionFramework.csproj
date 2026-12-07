@@ -7,6 +7,16 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(EnableDeveloperDiagnostics)' == 'true'">
+    <DefineConstants>$(DefineConstants);SSFF_DEVELOPER_DIAGNOSTICS</DefineConstants>
+    <OutputPath>bin\$(Configuration)\DeveloperDiagnostics\Mods\mod</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)\DeveloperDiagnostics</IntermediateOutputPath>
+  </PropertyGroup>
+
+  <Target Name="RejectDeveloperDiagnosticsPublish" BeforeTargets="PrepareForPublish">
+    <Error Condition="'$(EnableDeveloperDiagnostics)' == 'true'" Text="Developer diagnostics are source-build only. Publish with EnableDeveloperDiagnostics=false." />
+  </Target>
+
   <ItemGroup>
     <!-- Isolated architecture experiments have their own projects and are never shipped. -->
     <Compile Remove="Prototypes/**/*.cs" />

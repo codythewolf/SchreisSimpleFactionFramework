@@ -70,12 +70,16 @@ internal sealed partial class ParcelTaxCreditorLog
             var now = DateTimeOffset.UtcNow;
             string actor = EconomyService.Actor(caller);
             forgivenessPreviews.Prune(now);
-            if (args is ["confirm", var token])
+            if (args is ["confirm", _] or ["confirm", _, _])
             {
-                if (journal?.Billing!.RecordedForgiveness(caller, token, out string? recordedBill) is { } recorded)
+                string token = args[1];
+                if (args.Length == 2 && journal?.Billing!.RecordedForgiveness(caller, token, out string? recordedBill) is { } recorded)
                     return FactionOperationResult.Success($"Forgiveness already recorded for bill {recordedBill}. Receipt ID={recorded.Id}.");
-                if (!forgivenessPreviews.TryMatch(actor, token, actor, now, out var preview))
-                    throw new InvalidOperationException("Request a fresh forgiveness preview.");
+                if (!forgivenessPreviews.TryGetValue(actor, out var preview)
+                    || (args.Length == 2 ? preview.Token != token
+                        : !BillReference.Matches(preview.Bill.CycleId, args[1]) || !PreviewConfirmation.MatchesCode(preview.Token, args[2])))
+                    throw new InvalidOperationException("Confirmation must match your current bill and quote. Request a fresh forgiveness preview.");
+                token = preview.Token;
                 if (journal == null) forgivenessPreviews.Remove(actor);
                 var bill = ReadTaxForForgiveness(preview.Bill.CycleId);
                 factions.RequireForgivenessPermission(caller, bill.CreditorId);
@@ -90,8 +94,10 @@ internal sealed partial class ParcelTaxCreditorLog
                 if (journal != null) forgivenessPreviews.Remove(actor);
                 return FactionOperationResult.Success($"Forgave {Amount(bill.Currency, bill.Amount)} on bill {bill.CycleId}.");
             }
-            if (args is not [var billId, var reason] || !ParcelTaxData.IsId(billId) || !ParcelTaxData.ValidForgivenessReason(reason))
-                throw new InvalidOperationException("Use /faction taxforgive <billId> <reason> or /faction taxforgive confirm <token>. Quote reasons containing spaces.");
+            string? billId = args.Length == 2 ? BillReference.Resolve(args[0], factions, parcels) : null;
+            if (billId == null || !ParcelTaxData.IsId(billId) || !ParcelTaxData.ValidForgivenessReason(args[1]))
+                throw new InvalidOperationException("Use /faction taxforgive <billIdOrAlias> <reason> or /faction taxforgive confirm <billAliasOrId> <quoteCode> or <token>. Quote reasons containing spaces.");
+            string reason = args[1];
             var unpaid = ReadTaxForForgiveness(billId);
             factions.RequireForgivenessPermission(caller, unpaid.CreditorId);
             if (journal != null) journal.Billing!.RequireForgivable(unpaid.CycleId);
@@ -100,9 +106,9 @@ internal sealed partial class ParcelTaxCreditorLog
             forgivenessPreviews[actor] = new(confirmation, unpaid, reason, now.AddSeconds(60));
             string creditor = unpaid.CreditorId == "server" ? "Server treasury" : factions.ParcelOwnerRecord(unpaid.CreditorId)?.Name ?? unpaid.CreditorId;
             string payer = parcels.OwnerDescription(new() { OwnerKind = unpaid.PayerKind, OwnerId = unpaid.PayerId });
-            return FactionOperationResult.Success($"Forgive bill {billId} | Creditor: {creditor} | Current payer: {payer}\n"
+            return FactionOperationResult.Success($"Forgive bill {billId} | Creditor: {creditor} | Current payer: {payer} | Alias: {BillReference.Alias(billId)}\n"
                 + $"Outstanding amount: {Amount(unpaid.Currency, unpaid.Amount)} | Reason: {reason}\n"
-                + $"Confirm within 60 seconds.\n/faction taxforgive confirm {confirmation}");
+                + PreviewConfirmation.Prompt("/faction taxforgive confirm ", confirmation, BillReference.Alias(billId)));
         }
         catch (Exception ex)
         {

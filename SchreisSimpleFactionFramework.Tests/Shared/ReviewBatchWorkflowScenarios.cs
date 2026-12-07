@@ -165,7 +165,7 @@ public sealed partial class ReviewBatchScenarios
     [AtlasScenario(FreshWorld = true, TimeoutMs = 180000)]
     public async Task FoundingRecoveryRejectsReverseMarkersAdvancedReceiptsAndUnavailableEvidence()
     {
-        Coins(); byte[] baseline = World.Api.WorldManager.SaveGame.GetData(FactionKey) ?? JsonSerializer.SerializeToUtf8Bytes(new FactionWorldData { SchemaVersion = 6 });
+        Coins(); byte[] baseline = World.Api.WorldManager.SaveGame.GetData(FactionKey) ?? JsonSerializer.SerializeToUtf8Bytes(new FactionWorldData { SchemaVersion = 1 });
         try
         {
             for (int mode = 0; mode < 3; mode++)

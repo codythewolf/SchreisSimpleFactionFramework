@@ -41,10 +41,11 @@ public sealed partial class ParcelService
             if (kind is not ("player" or "faction") || !Guid.TryParseExact(transactionId, "N", out _) || HasCompletedPurchaseTransaction(transactionId))
                 throw new InvalidOperationException("Invalid or completed wilderness acquisition.");
             if (ResolveOwnerAccess(kind, ownerId) != accessUid) throw new InvalidOperationException("Recipient leadership changed.");
-            ValidateSelection(dimension, plots); name = WildernessName(name);
+            ValidateWildernessSelection(dimension, plots); name = WildernessName(name);
             var candidate = Copy(data); double day = api.World.Calendar.TotalDays;
             var parcel = new ParcelRecord { Id = id, Name = name, DimensionId = dimension, CreatedGameTotalDays = day, Subplots = Copy(plots.ToList()),
                 OwnershipHistory = new() { new() { ActorUid = actorUid, GameTotalDays = day } } };
+            parcel.InitializeSubplotAliases();
             candidate.Parcels.Add(parcel); AssignRecipient(candidate, parcel, kind, ownerId, accessUid, actorUid, transactionId);
             if (journalReceipt != null) CompleteJournalTransfer(candidate, transactionId, journalReceipt);
             Validate(candidate); CommitProjection(null, parcel, candidate);

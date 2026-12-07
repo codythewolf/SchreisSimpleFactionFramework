@@ -1,5 +1,7 @@
 # Faction dissolution in the replacement economy
 
+> Development milestone. This report preserves the activation state and measurements from its date. For the current default journal and operator procedures, see [backend selection](CONFIGURATION.md#economy-backend-for-development-worlds).
+
 The replacement host stages treasury distribution, ledger closure, Coffer invalidation and the disposition of unpaid parcel taxes in one journal commit. Final removal waits for the native world database to confirm that commit. Retrying with the same pending faction reuses the recorded distribution.
 
 The approved split uses the existing rank and effective-membership rules. Moving funds to the server treasury preserves their stored coin identities. Splitting distributes equivalent base-unit amounts. Destroying funds records a debit and a system sink. A frozen beneficiary blocks the entire distribution. An empty, unassigned ledger can close without a separate approval. Ledger closure leaves settlement history available to audit.

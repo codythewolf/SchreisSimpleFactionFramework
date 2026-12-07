@@ -24,7 +24,7 @@ public sealed class WorldSavePreparationTests
             Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(text).LongLength, JsonSize.Bytes(text));
         var data = EconomyDeepCopyTests.Populated();
         Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(data).LongLength, JsonSize.Bytes(data));
-        var world = new FactionWorldData { Economy = data, SchemaVersion = 9 };
+        var world = new FactionWorldData { Economy = data, SchemaVersion = 1 };
         Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(world).LongLength, JsonSize.Bytes(world));
     }
 

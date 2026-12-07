@@ -86,7 +86,7 @@ public sealed class ParcelDocumentService
             var current = parcels.Snapshot().Parcels.SingleOrDefault(p => p.Id == reference.ParcelId);
             string state = current == null ? "parcel no longer registered" : Snapshot(current) == reference.Snapshot ? "current reference" : "outdated reference";
             string live = current == null ? "No current parcel exists for this ID." : $"Current parcel: {current.Name} | Owner: {parcels.OwnerDescription(current)} | Area: {current.Area} square blocks\nInspect the live record with /parcel info @held.";
-            return FactionOperationResult.Success($"Parcel document {reference.DocumentId}\nStatus: {state}\nParcel ID: {reference.ParcelId}\nIssued for: {reference.ParcelName} | Recorded owner: {reference.OwnerKind}/{reference.OwnerId ?? "none"}\nIssued: in-game day {reference.IssuedGameDay:0.###} | Issuer: {reference.IssuerUid}\n{live}\nPossession grants no ownership or permissions.");
+            return FactionOperationResult.Success($"Parcel document {reference.DocumentId}\nStatus: {state}\nParcel ID: {reference.ParcelId}\nIssued for: {reference.ParcelName} | Recorded owner: {parcels.OwnerDescription(reference.OwnerKind, reference.OwnerId)}\nIssued: in-game day {reference.IssuedGameDay:0.###} | Issuer: {PlayerDisplayName.Resolve(api, reference.IssuerUid)}\n{live}\nPossession grants no ownership or permissions.");
         }
         catch (Exception ex) { return FactionOperationResult.Error("Document inspection unavailable: " + ex.Message); }
     }
@@ -111,7 +111,7 @@ public sealed class ParcelDocumentService
             {
                 var start = new BlockPos(subplot.MinX, 0, subplot.MinZ, parcel.DimensionId).ToLocalPosition(api);
                 var end = new BlockPos(subplot.MaxX, 0, subplot.MaxZ, parcel.DimensionId).ToLocalPosition(api);
-                text += $"{subplot.Id}: Start [X: {start.X}, Z: {start.Z}] End [X: {end.X}, Z: {end.Z}] | {subplot.Area} square blocks\n";
+                text += $"{parcel.SubplotLabel(subplot)}: Start [X: {start.X}, Z: {start.Z}] End [X: {end.X}, Z: {end.Z}] | {subplot.Area} square blocks\n";
             }
             text += "This is a reference copy. Possession grants no ownership or permissions.\nSelect this document and run /parcel document inspect for its current status.";
             text = Safe(text);

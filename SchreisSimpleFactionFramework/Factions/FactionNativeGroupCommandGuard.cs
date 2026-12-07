@@ -13,6 +13,7 @@ namespace FactionFramework
 
         private bool registered;
         private bool disposed;
+        private readonly NativeCommandPreconditions preconditions = new();
 
         public FactionNativeGroupCommandGuard(
             ICoreServerAPI api,
@@ -114,17 +115,15 @@ namespace FactionFramework
                 switch (command.Name)
                 {
                     case "leave":
-                        command.WithPreCondition(CheckLeave);
+                        preconditions.Add(command, CheckLeave);
                         break;
 
                     case "join":
-                        command.WithPreCondition(
-                            args => CheckEntry(args, false));
+                        preconditions.Add(command, args => CheckEntry(args, false));
                         break;
 
                     case "acceptinvite":
-                        command.WithPreCondition(
-                            args => CheckEntry(args, true));
+                        preconditions.Add(command, args => CheckEntry(args, true));
                         break;
 
                     case "invite":
@@ -132,18 +131,18 @@ namespace FactionFramework
                     case "op":
                     case "deop":
                     case "rename":
-                        command.WithPreCondition(CheckNamedOrCurrentGroup);
+                        preconditions.Add(command, CheckNamedOrCurrentGroup);
                         break;
 
                     case "joinpolicy":
-                        command.WithPreCondition(CheckJoinPolicy);
+                        preconditions.Add(command, CheckJoinPolicy);
                         break;
 
                     case "disband":
                     case "confirmdisband":
                     case "addplayer":
                     case "removeplayer":
-                        command.WithPreCondition(CheckFrameworkControlledChange);
+                        preconditions.Add(command, CheckFrameworkControlledChange);
                         break;
                 }
             }
@@ -627,6 +626,7 @@ namespace FactionFramework
         public void Dispose()
         {
             disposed = true;
+            preconditions.Dispose();
             activePermits.Clear();
         }
     }

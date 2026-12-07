@@ -101,12 +101,13 @@ internal sealed class ParcelTaxNotebookService
         this.log = log;
         this.requireInventoryReady = requireInventoryReady;
     }
-    internal void RegisterNetwork()
+    internal void RegisterNetwork(Func<bool>? isAvailable = null)
     {
         var channel = api.Network.RegisterChannel(ChannelName)
             .RegisterMessageType<TaxNotebookOpenRequest>().RegisterMessageType<TaxNotebookPage>();
         channel.SetMessageHandler<TaxNotebookOpenRequest>((player, request) =>
         {
+            if (isAvailable?.Invoke() == false) return;
             try { channel.SendPacket(Read(player, request.Page), player); }
             catch (Exception ex)
             {

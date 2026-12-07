@@ -5,6 +5,27 @@ using System.Text.Json.Serialization;
 
 namespace FactionFramework;
 
+internal static class BillReference
+{
+    internal static string Alias(string id) => RecordAlias.Format(RecordAlias.Bill, id);
+
+    internal static bool Matches(string id, string reference)
+        => reference == id || string.Equals(reference, Alias(id), StringComparison.OrdinalIgnoreCase);
+
+    internal static bool MatchesResolution(string[] args, string token, string bill, TaxPaymentDisposition disposition)
+        => args switch
+        {
+            ["confirm", var full] => full == token,
+            ["confirm", var reference, var action, var code] => Matches(bill, reference)
+                && action == (disposition == TaxPaymentDisposition.Treasury ? "treasury" : "refund")
+                && PreviewConfirmation.MatchesCode(token, code),
+            _ => false
+        };
+
+    internal static string Resolve(string reference, FactionService factions, ParcelService? parcels, IEnumerable<string>? recorded = null)
+        => RecordAlias.Resolve(RecordAlias.Bill, reference, (parcels?.IssuedParcelBillIds ?? []).Concat(factions.IssuedFactionBillIds).Concat(recorded ?? []));
+}
+
 public sealed partial class ParcelTaxData
 {
     [JsonIgnore] internal IReadOnlySet<string>? SettledCycles { get; set; }
@@ -15,6 +36,7 @@ public sealed partial class ParcelService
     internal double CurrentTaxGameDay => api.World.Calendar.TotalDays;
     internal long TaxIssuanceCount => data.Taxes.Obligations.Count;
     internal long TaxRevision => data.Taxes.Revision;
+    internal IEnumerable<string> IssuedParcelBillIds => data.Taxes.Obligations.Select(bill => bill.CycleId);
 
     internal (ParcelTaxCycle Cycle, ParcelTaxObligation Bill)[] TaxBills(string parcelId)
     {

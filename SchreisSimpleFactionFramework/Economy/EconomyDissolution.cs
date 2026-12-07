@@ -135,13 +135,15 @@ public sealed partial class EconomyService
             string token = PreviewConfirmation.NewToken(); dissolutionPreviews[Actor(caller)] = new(token, l.Id, plan.Basis, disposition, DateTimeOffset.UtcNow.AddSeconds(60));
             return FactionOperationResult.Success($"Dissolve '{Faction(l.OwnerId).Name}' | Policy: {l.Disposal}\n"
                 + string.Join("\n", l.Currencies.Select(c => currency.FormatAmount(c.Tag, c.Value)))
-                + "\n" + string.Join("\n", plan.Allocations.Select(a => $"Player {a.PlayerUid}: {currency.FormatAmount(a.Currency, a.Amount)}"))
+                + "\n" + string.Join("\n", plan.Allocations.Select(a => $"Player {PlayerDisplayName.Resolve(api, a.PlayerUid)}: {currency.FormatAmount(a.Currency, a.Amount)}"))
                 + (InfluenceDissolutionSummary?.Invoke(l.OwnerId) ?? "")
                 + factions.DescribeMembershipTaxDissolution(l.OwnerId)
                 + (bills.Length == 0 ? "" : $"\n{bills.Length} unpaid parcel tax bill(s) to {(disposition == TaxReceivableDisposition.Forgive ? "forgive" : "reassign to the server treasury")}\n"
                     + string.Join("\n", bills.Take(12).Select(b => $"{b.CycleId} | Parcel {b.ParcelId} | {b.Amount} {b.Currency} base units | Due day {b.DueDay}"))
                     + (bills.Length > 12 ? "\nSee /faction taxlog for more bills." : ""))
-                + "\nSettings, holdings, leadership and eligible membership must remain unchanged. Confirm within 60 seconds:\n/ledger dissolve " + l.Id + " confirm " + token);
+                + "\nSettings, holdings, leadership and eligible membership must remain unchanged."
+                + $"\nConfirm within 60 seconds by typing: /ledger dissolve {FactionCommandArguments.Quote("faction:" + Faction(l.OwnerId).Name)} confirm {PreviewConfirmation.Code(token)}"
+                + $"\nFull-token confirmation:\n/ledger dissolve {l.Id} confirm {token}");
         }
         catch (Exception ex) { return FactionOperationResult.Error(ex.Message); }
     }
@@ -150,7 +152,7 @@ public sealed partial class EconomyService
         return Attempt(() =>
         {
             var l = Resolve(caller, reference, EconomyRight.View, false); RequireFactionAvailable(l, EconomyRight.Pay, true); Owner(caller, l);
-            if (!dissolutionPreviews.TryMatch(Actor(caller), token, Actor(caller), DateTimeOffset.UtcNow, out var quote) || quote.LedgerId != l.Id) throw new InvalidOperationException("Dissolution preview missing or expired.");
+            if (!dissolutionPreviews.TryMatchShort(Actor(caller), token, Actor(caller), DateTimeOffset.UtcNow, out var quote) || quote.LedgerId != l.Id) throw new InvalidOperationException("Dissolution preview missing or expired.");
             dissolutionPreviews.Remove(Actor(caller));
             if (TaxParcels?.TaxScheduler?.Synchronize() == false)
                 throw new RecoveryRequiredException("Tax cutoffs are awaiting processing before dissolution.");

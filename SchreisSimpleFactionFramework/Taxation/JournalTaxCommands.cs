@@ -9,10 +9,10 @@ namespace FactionFramework.EconomyJournal;
 internal sealed record JournalTaxCommandQuote(string Token, string Bill, string? Ledger, string? Basis, string Source);
 internal sealed record JournalTaxDisplay(long Amount, string Status);
 
-internal sealed class JournalTaxCommands(ICoreServerAPI api, FactionService factions, JournalRuntime runtime)
+internal sealed class JournalTaxCommands(ICoreServerAPI api, FactionService factions, ParcelService parcels, JournalRuntime runtime)
 {
-    private sealed record UpkeepQuote(string Faction, JournalTaxCommandQuote Payment, DateTimeOffset Expires);
-    private readonly PreviewStore<UpkeepQuote> upkeepQuotes = new(q => q.Expires, q => q.Payment.Token);
+    private sealed record UpkeepQuote(InfluenceUpkeepCycle Bill, JournalTaxCommandQuote Payment, BillPaymentConfirmation Confirmation, DateTimeOffset Expires);
+    private readonly PreviewStore<UpkeepQuote> upkeepQuotes = new(q => q.Expires);
     private JournalRecurringCharges Charges => runtime.Billing!;
     private JournalBillingInventory Inventory => runtime.BillingInventory ?? throw new InvalidOperationException("Carried bill payments are unavailable.");
     private JournalBillingResolution Resolution => runtime.BillingResolution!;
@@ -49,7 +49,10 @@ internal sealed class JournalTaxCommands(ICoreServerAPI api, FactionService fact
         var ledger = Ledger(caller, source);
         string token = PreviewConfirmation.NewToken();
         string basis = Charges.PreviewLedger(caller, bill.CycleId, token, ledger.Id, utc);
-        return new(token, bill.CycleId, ledger.Id, basis, $"ledger {ledger.Owner.Kind.ToString().ToLowerInvariant()}:{ledger.Owner.Id} (ID={ledger.Id})");
+        string kind = ledger.Owner.Kind.ToString().ToLowerInvariant();
+        string owner = ledger.Owner.Kind == PartyKind.Faction ? parcels.OwnerDescription(kind, ledger.Owner.Id)
+            : PlayerDisplayName.OwnerLabel(api, kind, ledger.Owner.Id);
+        return new(token, bill.CycleId, ledger.Id, basis, $"ledger {owner} (ID={ledger.Id})");
     }
 
     internal FactionOperationResult Confirm(Caller caller, JournalTaxCommandQuote quote, DateTimeOffset utc)
@@ -86,41 +89,47 @@ internal sealed class JournalTaxCommands(ICoreServerAPI api, FactionService fact
     }
 
     internal static string LedgerHelp(Caller caller)
-        => "Use /ledger billing status|pause|resume or /ledger taxrefund [billId]."
+        => "Use /ledger billing status|pause|resume or /ledger taxrefund [billIdOrAlias]."
             + (caller.HasPrivilege(Privilege.controlserver)
-                ? " Held payments: /ledger taxresolve list|info|confirm, or <billId> treasury|refund <reason>." : "");
+                ? " Held payments: /ledger taxresolve list|info|confirm, or <billIdOrAlias> treasury|refund <reason>." : "");
 
     internal FactionOperationResult Upkeep(Caller caller, string reference, string[] args)
     {
         try
         {
             var faction = FindFaction(reference);
-            if (args is not ["upkeep", ..]) throw new InvalidOperationException("Use /faction soi <faction> upkeep [info|pay <billId> [ledger <source>]|confirm <token>].");
+            if (args is not ["upkeep", ..]) throw new InvalidOperationException("Use /faction soi <faction> upkeep info or upkeep pay <billIdOrAlias> [ledger <source>].");
             if (args is ["upkeep"] or ["upkeep", "info"])
             {
                 FactionAuthorization.RequirePermission(faction, caller, FactionPermission.LedgerView, changing: false);
-                var rows = factions.OutstandingUpkeep(faction.Id).Select(b => $"{b.Id} | {b.Name} | {Amount(b.Currency, b.Amount)} | Due day {b.DueDay}").ToArray();
+                var rows = factions.OutstandingUpkeep(faction.Id).Select(b => $"{b.Id} | {b.Name} | {Amount(b.Currency, b.Amount)} | Due day {b.DueDay} | Alias: {BillReference.Alias(b.Id)}").ToArray();
                 return FactionOperationResult.Success("Unpaid SoI upkeep\n" + (rows.Length > 0 ? string.Join("\n", rows) : "None."));
             }
             FactionAuthorization.RequirePermission(faction, caller, FactionPermission.LedgerPay);
             string actor = EconomyService.Actor(caller);
             var now = DateTimeOffset.UtcNow;
             upkeepQuotes.Prune(now);
-            if (args is ["upkeep", "confirm", var token])
+            if (args is ["upkeep", "confirm", _] or ["upkeep", "confirm", _, _])
             {
-                if (!upkeepQuotes.TryMatch(actor, token, actor, now, out var quote) || quote.Faction != faction.Id)
-                    throw new InvalidOperationException("Request a new upkeep payment preview.");
+                if (!upkeepQuotes.TryGetValue(actor, out var quote) || quote.Bill.FactionId != faction.Id)
+                    throw new InvalidOperationException("Upkeep payment preview is missing or expired. Request a new preview.");
+                if (!quote.Confirmation.Matches(args[1..]))
+                    throw new InvalidOperationException("The bill and quote code or full token must match your current upkeep payment preview.");
                 upkeepQuotes.Remove(actor);
+                factions.RequireQuotedUpkeep(quote.Bill);
                 return Confirm(caller, quote.Payment, now);
             }
             if (args is not ["upkeep", "pay", _, ..] || args.Length is not (3 or 5) || args.Length == 5 && args[3] != "ledger")
-                throw new InvalidOperationException("Use /faction soi <faction> upkeep pay <billId> [ledger <source>].");
-            var fee = factions.OutstandingUpkeep(faction.Id).SingleOrDefault(b => b.Id == args[2])
+                throw new InvalidOperationException("Use /faction soi <faction> upkeep pay <billIdOrAlias> [ledger <source>], then follow the printed confirmation.");
+            string billId = BillReference.Resolve(args[2], factions, parcels);
+            var fee = factions.OutstandingUpkeep(faction.Id).SingleOrDefault(b => b.Id == billId)
                 ?? throw new InvalidOperationException("Choose an unpaid upkeep bill for this faction.");
             var payment = Preview(caller, EconomyService.UpkeepBill(fee), args.Length == 5 ? args[4] : "faction:" + faction.Id, now);
-            upkeepQuotes[actor] = new(faction.Id, payment, now.AddSeconds(60));
-            return FactionOperationResult.Success($"Pay SoI upkeep for '{fee.Name}' | {Amount(fee.Currency, fee.Amount)} | {payment.Source}. Confirm within 60 seconds:\n"
-                + $"/faction soi {FactionCommandArguments.Quote(faction.Name)} upkeep confirm {payment.Token}");
+            var confirmation = new BillPaymentConfirmation(parcels, fee.Id, payment.Token);
+            upkeepQuotes[actor] = new(fee, payment, confirmation, now.AddSeconds(60));
+            return FactionOperationResult.Success($"Pay SoI upkeep for '{fee.Name}' | Faction: {faction.Name} | Bill: {BillReference.Alias(fee.Id)}\n"
+                + $"Amount: {Amount(fee.Currency, fee.Amount)} | Source: {payment.Source}"
+                + confirmation.Prompt($"/faction soi {FactionCommandArguments.Quote(faction.Name)} upkeep"));
         }
         catch (Exception error) { return Failed(error); }
     }
@@ -141,30 +150,36 @@ internal sealed class JournalTaxCommands(ICoreServerAPI api, FactionService fact
     private FactionOperationResult Resolve(Caller caller, string[] args, DateTimeOffset utc)
     {
         RequireAdministrator(caller);
-        if (args is ["confirm", var token])
+        if (args is ["confirm", _] or ["confirm", _, _, _])
         {
-            var receipt = Resolution.Confirm(caller, token, utc);
+            var receipt = Resolution.Confirm(caller, args.Length == 2 ? args[1] : Resolution.ConfirmCode(caller, args, utc), utc);
             var result = runtime.Read().Transaction(receipt.TransactionId)!;
             return FactionOperationResult.Success(result.Terms.Kind != JournalTransactionKind.Refund ? "Held tax payment transferred to the server treasury."
                 : result.FinalizedUtc != null ? "Held tax payment returned to the original funding ledger."
                 : "Tax refund approved for the original payer to claim.");
         }
-        var held = runtime.Read().RecurringCharges.Where(t => t.Currencies.Values.Any(p => p.AvailableHeld > 0));
+        var charges = runtime.Read().RecurringCharges;
+        var held = charges.Where(t => t.Currencies.Values.Any(p => p.AvailableHeld > 0));
         if (args is ["list"])
         {
             var rows = held.OrderBy(t => t.LastSequence).ThenBy(t => t.Id, StringComparer.Ordinal).Take(20).Select(DescribeHeld).ToArray();
             return FactionOperationResult.Success(rows.Length == 0 ? "No held tax payments." : "Held tax payments (up to 20)\n" + string.Join("\n", rows));
         }
-        if (args is ["info", var id])
+        if (args is ["info", var reference])
+        {
+            string id = BillReference.Resolve(reference, factions, parcels, charges.Select(t => t.Id));
             return FactionOperationResult.Success(DescribeHeld(held.SingleOrDefault(t => t.Id == id) ?? throw new InvalidOperationException("Unknown held payment.")));
-        if (args is not [var bill, var action, var reason] || action is not ("treasury" or "refund"))
-            throw new InvalidOperationException("Use /ledger taxresolve list, info <billId>, or <billId> treasury|refund <reason>.");
+        }
+        if (args is not [var billReference, var action, var reason] || action is not ("treasury" or "refund"))
+            throw new InvalidOperationException("Use /ledger taxresolve list, info <billIdOrAlias>, or <billIdOrAlias> treasury|refund <reason>.");
+        string bill = BillReference.Resolve(billReference, factions, parcels, charges.Select(t => t.Id));
         var quote = Resolution.Preview(caller, bill, action == "treasury" ? TaxPaymentDisposition.Treasury : TaxPaymentDisposition.Refund, reason, utc);
         var charge = Charges.Read(bill)!;
         string destination = action == "treasury" ? "server treasury"
             : charge.FundingSource is { Kind: EndpointKind.Ledger } ledger ? $"original ledger {ledger.Id}"
-            : $"original payer {charge.FundingSource!.Id}, who can claim the refund with /ledger taxrefund {bill}";
-        return FactionOperationResult.Success(DescribeHeld(charge) + $"\nDisposition: {destination}\nReason: {reason}\nThe bill stays settled. Confirm within 60 seconds.\n/ledger taxresolve confirm {quote.Id}");
+            : $"original payer {charge.FundingSource!.Id}, who can claim the refund with /ledger taxrefund {BillReference.Alias(bill)}";
+        return FactionOperationResult.Success(DescribeHeld(charge) + $"\nDisposition: {destination}\nReason: {reason}\nThe bill stays settled."
+            + PreviewConfirmation.Prompt("/ledger taxresolve confirm ", quote.Id, $"{BillReference.Alias(bill)} {action}"));
     }
 
     private FactionOperationResult Refund(Caller caller, string[] args, DateTimeOffset utc)
@@ -175,11 +190,12 @@ internal sealed class JournalTaxCommands(ICoreServerAPI api, FactionService fact
             && read.Transaction(t.Terms.OriginalTransactionId!)?.FundingSource == new Endpoint(EndpointKind.Inventory, uid));
         if (args.Length == 0)
         {
-            var rows = pending.OrderBy(t => t.LastSequence).Select(t => $"{t.Terms.OriginalTransactionId} | {t.Terms.Amounts.Select(p => Amount(p.Key, p.Value)).Single()}").ToArray();
+            var rows = pending.OrderBy(t => t.LastSequence).Select(t => $"{t.Terms.OriginalTransactionId} | {t.Terms.Amounts.Select(p => Amount(p.Key, p.Value)).Single()} | Alias: {BillReference.Alias(t.Terms.OriginalTransactionId!)}").ToArray();
             return FactionOperationResult.Success(rows.Length == 0 ? "No pending inventory tax refunds." : "Pending inventory tax refunds\n" + string.Join("\n", rows));
         }
-        if (args.Length != 1) throw new InvalidOperationException("Use /ledger taxrefund [billId].");
-        var refund = pending.SingleOrDefault(t => t.Terms.OriginalTransactionId == args[0])
+        if (args.Length != 1) throw new InvalidOperationException("Use /ledger taxrefund [billIdOrAlias].");
+        string bill = BillReference.Resolve(args[0], factions, parcels, read.RecurringCharges.Select(t => t.Id));
+        var refund = pending.SingleOrDefault(t => t.Terms.OriginalTransactionId == bill)
             ?? throw new InvalidOperationException("No pending inventory tax refund with that ID belongs to you.");
         var result = Inventory.ClaimRefund(caller, refund.Id, utc);
         return result.FinalizedUtc == null ? FactionOperationResult.RecoveryRequired("Tax refund is awaiting inventory recovery.")
@@ -187,7 +203,7 @@ internal sealed class JournalTaxCommands(ICoreServerAPI api, FactionService fact
     }
 
     private string DescribeHeld(TransactionSummary charge)
-        => $"Bill {charge.Id} | {charge.Currencies.Select(p => Amount(p.Key, p.Value.AvailableHeld)).Single()} | Creditor {charge.Terms.Payee.Id}";
+        => $"Bill {charge.Id} | {charge.Currencies.Select(p => Amount(p.Key, p.Value.AvailableHeld)).Single()} | Creditor {charge.Terms.Payee.Id} | Alias: {BillReference.Alias(charge.Id)}";
 
     private LedgerDefinition Ledger(Caller caller, string reference)
     {

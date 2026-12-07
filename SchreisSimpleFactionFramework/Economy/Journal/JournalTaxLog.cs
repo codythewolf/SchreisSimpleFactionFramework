@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Vintagestory.API.Server;
 
 namespace FactionFramework.EconomyJournal;
 
@@ -10,7 +11,7 @@ internal sealed record JournalTaxLogEntry(string Bill, string Text, DateTimeOffs
 internal static class JournalTaxLog
 {
     internal static IReadOnlyList<JournalTaxLogEntry> Read(JournalRuntime runtime, string creditor, IReadOnlySet<string> bills, bool incomingOnly,
-        Func<string, long, string> formatAmount)
+        Func<string, long, string> formatAmount, ICoreServerAPI api)
     {
         var read = runtime.Read();
         var ids = bills.Where(id => read.Transaction(id) != null).ToHashSet(StringComparer.Ordinal);
@@ -20,12 +21,12 @@ internal static class JournalTaxLog
 
         // Resolve each event against the creditor in effect when it posted. A
         // receivable can be reassigned before funding, and old attempts stay with its former creditor.
-        return runtime.ReadAudit(history => Project(history.OrderBy(commit => commit.Receipt.FirstSequence), creditor, incomingOnly, formatAmount),
+        return runtime.ReadAudit(history => Project(history.OrderBy(commit => commit.Receipt.FirstSequence), creditor, incomingOnly, formatAmount, api),
             transactions: ids);
     }
 
     private static List<JournalTaxLogEntry> Project(IEnumerable<JournalCommit> history, string creditor, bool incomingOnly,
-        Func<string, long, string> formatAmount)
+        Func<string, long, string> formatAmount, ICoreServerAPI api)
     {
         var terms = new Dictionary<string, TransactionTerms>(StringComparer.Ordinal);
         var entries = new List<JournalTaxLogEntry>();
@@ -55,7 +56,7 @@ internal static class JournalTaxLog
                         break;
                     case ChargeWaived { Forgiveness: { } forgiveness } when !incomingOnly:
                         entries.Add(new(bill, $"Bill forgiven | {formatAmount(currency, forgiveness.Amount)} | Day {forgiveness.GameDay:0.##}"
-                            + $" | Actor: {forgiveness.Actor} | Reason: {forgiveness.Reason} | Forgiveness ID={forgiveness.Id}"));
+                            + $" | Actor: {PlayerDisplayName.Actor(api, forgiveness.Actor)} | Reason: {forgiveness.Reason} | Forgiveness ID={forgiveness.Id}"));
                         break;
                     case TransactionOpened when refund && !incomingOnly && !commit.Events.Any(e => e.Payload is FundingCommitted):
                         entries.Add(new(bill, $"Refund approved, awaiting claim | {formatAmount(currency, units)} | {utc} | Resolution ID={entry.RequestId}"));

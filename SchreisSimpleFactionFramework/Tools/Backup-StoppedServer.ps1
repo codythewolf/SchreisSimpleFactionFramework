@@ -48,7 +48,7 @@ function Get-CleanShutdownWorld([string] $Path) {
             '\] Entering runphase Shutdown$' { $shuttingDown = $true }
             '\] Saved savegamedata\.\.\.2$' { $saved = $shuttingDown }
             '\] Stopped the server!$' { $stopped = $saved }
-            '\] \[FactionFramework\] (Economy startup refused|Journal startup refused|Journal save requires review|Final journal publication requires review|Could not save parcel register):' { $fault = $true }
+            '\] \[FactionFramework\] (Economy startup refused|Journal startup refused|Journal save requires review|Final journal publication requires review|Could not save parcel register)[:.]' { $fault = $true }
             '\[(Server )?Error\]' { if ($shuttingDown) { $fault = $true } }
         }
     }

@@ -40,35 +40,6 @@ public sealed class SeparationScenarios : StabilityScenarioBase
         .Single(s => s.StartsWith("/faction " + operation + " ", StringComparison.Ordinal));
 
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
-    public async Task VersionFiveMigrationPreservesExistingRankFloorClocksAndAdmissionConsent()
-    {
-        var alice = await Ordinary("SecAlice");
-        var bob = await Ordinary("SecBob");
-        await Found(alice, "province", "Province");
-        await SetChildMinimum(alice, "Province", "officer");
-        await Found(bob, "town", "Town");
-        await alice.Say("/faction approveparent Town Province");
-        var data = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        string beforeRecords = JsonSerializer.Serialize(data.Factions);
-        data.SchemaVersion = 5; data.Territory = new();
-        byte[] original = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(data));
-        World.Api.WorldManager.SaveGame.StoreData("schreissimplefactions:factiondata", original);
-        var types = new FactionTypeService(World.Api, new FactionRequirementService(World.Api));
-        Assert.True(types.Load());
-        var service = new FactionService(World.Api, types);
-        service.Load();
-        Assert.True(service.IsLoaded, service.LoadError);
-        var loaded = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        Assert.Equal(9, loaded.SchemaVersion);
-        Assert.Equal(beforeRecords, JsonSerializer.Serialize(loaded.Factions));
-        Assert.Equal(original, World.Api.WorldManager.SaveGame.GetData("schreissimplefactions:factiondata:backup-v5"));
-        var audit = Directory.GetFiles(World.Api.GetOrCreateDataPath("FactionFrameworkAudit"), "audit-*.jsonl", SearchOption.AllDirectories)
-            .SelectMany(File.ReadLines).Select(line => JsonSerializer.Deserialize<FactionAuditEntry>(line)!);
-        Assert.Contains(audit, e => e.SchemaVersionBefore == 5 && e.SchemaVersionAfter == 9);
-        NoEngineErrors();
-    }
-
-    [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
     public async Task SaveFailureChangesNoMembershipRelationshipOrTagAndSameConfirmationCanRetry()
     {
         var admin = await World.JoinPlayer("SecAdmin");
@@ -77,7 +48,10 @@ public sealed class SeparationScenarios : StabilityScenarioBase
         var bob = await Ordinary("SecBob");
         await Found(alice, "province", "Province");
         await Attach(alice, bob, "town", "Town", "Province");
-        string command = Confirmation(await Reply(bob, "/faction secede Town"), "secede");
+        string preview = await Reply(bob, "/faction secede Town");
+        const string prefix = "Confirm within five minutes by typing: ";
+        string command = preview.Split('\n').Single(line => line.StartsWith(prefix, StringComparison.Ordinal))[prefix.Length..];
+        Assert.StartsWith("/faction secede \"Town\" q-", command);
         byte[] before = Data();
         var method = AccessTools.Method(typeof(WorldRegisterCommit), nameof(WorldRegisterCommit.Store));
         var harmony = new Harmony("factionframework.tests.separation-storage-failure");

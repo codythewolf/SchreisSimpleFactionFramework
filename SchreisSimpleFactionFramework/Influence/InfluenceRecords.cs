@@ -94,7 +94,7 @@ public sealed class InfluencePaymentEvidence
 
 public sealed class InfluenceWorldData
 {
-    [JsonRequired] public int SchemaVersion { get; set; } = 2;
+    [JsonRequired] public int SchemaVersion { get; set; } = 1;
     [JsonRequired] public long Revision { get; set; }
     [JsonRequired] public long Sequence { get; set; }
     [JsonRequired] public List<InfluenceRecord> Records { get; set; } = new();
@@ -104,20 +104,9 @@ public sealed class InfluenceWorldData
     public InfluenceUpkeepData Upkeep { get; set; } = new();
     public InfluenceWorldData Copy() => JsonSerializer.Deserialize<InfluenceWorldData>(JsonSerializer.Serialize(this))!;
     [JsonIgnore] public bool HasState => Records.Count != 0 || Grants.Count != 0 || Operations.Count != 0 || Shortages.Count != 0 || Revision != 0 || Sequence != 0;
-    internal static string UpgradeLegacyJson(string json, out bool migrated)
-    {
-        var root = System.Text.Json.Nodes.JsonNode.Parse(json)!;
-        migrated = root["Influence"] is System.Text.Json.Nodes.JsonObject component && component["SchemaVersion"]?.GetValue<int>() == 1;
-        if (!migrated) return json;
-        var influence = root["Influence"]!.AsObject();
-        if (influence.ContainsKey("Shortages")) throw new InvalidOperationException("Unexpected maintenance data in a version 1 SoI register; saved bytes preserved.");
-        influence["SchemaVersion"] = 2;
-        influence["Shortages"] = new System.Text.Json.Nodes.JsonArray();
-        return root.ToJsonString();
-    }
     public void Validate(IReadOnlyList<FactionRecord> factions, int x, int y, int z)
     {
-        if (SchemaVersion != 2 || Revision < 0 || Sequence < 0 || Records == null || Grants == null || Operations == null || Shortages == null) throw new InvalidOperationException("Invalid SoI register.");
+        if (SchemaVersion != 1 || Revision < 0 || Sequence < 0 || Records == null || Grants == null || Operations == null || Shortages == null) throw new InvalidOperationException("Invalid SoI register.");
         var ids = new HashSet<string>(); var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var origins = new HashSet<string>(); var sequences = new HashSet<long>();
         foreach (var r in Records)
         {

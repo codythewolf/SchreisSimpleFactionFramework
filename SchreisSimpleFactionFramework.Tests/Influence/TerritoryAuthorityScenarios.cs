@@ -37,7 +37,12 @@ public sealed partial class InfluenceScenarios
     public async Task AuthorityTieRequiresOwnerChoiceAndLosingCoverageCannotRestoreOldPriority()
     {
         using var selection=new SelectedMarker();var a=await Ordinary("TieRuleA");var b=await Ordinary("TieRuleB");var owner=await Ordinary("TieRuleOwner");await Found(a,"town","Rule Alpha");await Found(b,"town","Rule Beta");Configure(new(){Reach=16,Founding=[]});Place(a);Commit(a,"Rule Alpha",Preview(a,"Rule Alpha","found"));Place(b,105);Commit(b,"Rule Beta",Preview(b,"Rule Beta","found"));LandFees();string id=ClaimSelection(owner,"Tie Land",null);Assert.False(Mod.Wilderness!.Claim(As(owner),["preview"]).Succeeded);Good(Mod.Wilderness.Claim(As(owner),["authority","Rule Alpha"]));Good(Mod.Wilderness.Claim(As(owner),["confirm",ClaimPreview(owner)]));Assert.Equal(Find("Rule Alpha")!.Id,ParcelAuthorityResolver.Resolve(Authority.Inspect(Admin).Parcels[id],Authority.Inspect(Admin).Source).GovernorId);
-        Assert.False(Authority.HandleAuthority(As(a),[id,"choose","Rule Beta"]).Succeeded);string old=Confirmation(Authority.HandleAuthority(As(owner),[id,"choose","Rule Beta"]),"/parcel authority confirm ");Good(Authority.HandleAuthority(Admin,["confirm",Confirmation(Authority.HandleAuthority(Admin,[id,"choose","Rule Beta"]),"/parcel authority confirm ")]));Assert.False(Authority.HandleAuthority(As(owner),["confirm",old]).Succeeded);
+        Assert.False(Authority.HandleAuthority(As(a), [id, "choose", "Rule Beta"]).Succeeded);
+        string old = Confirmation(Authority.HandleAuthority(As(owner), [id, "choose", "Rule Beta"]), "/parcel authority confirm ");
+        Good(Authority.HandleAuthority(Admin, [id, "choose", "Rule Beta"]));
+        Assert.False(Authority.HandleAuthority(Admin, ["confirm", "Tie Land", "Rule Alpha"]).Succeeded);
+        Good(Authority.HandleAuthority(Admin, ["confirm", "Tie Land", "Rule Beta"]));
+        Assert.False(Authority.HandleAuthority(As(owner), ["confirm", old]).Succeeded);
         string soi=Data.Records.Single(r=>r.FactionId==Find("Rule Alpha")!.Id).Id;Commit(a,"Rule Alpha",Preview(a,"Rule Alpha","disable",soi));Commit(a,"Rule Alpha",Preview(a,"Rule Alpha","activate",soi));var data=Authority.Inspect(Admin);Assert.Equal(Find("Rule Beta")!.Id,ParcelAuthorityResolver.Resolve(data.Parcels[id],data.Source).GovernorId);Assert.Null(data.Parcels[id].ChosenFactionId);NoEngineErrors();
     }
     [AtlasScenario(FreshWorld=true,TimeoutMs=120000)]
@@ -60,7 +65,14 @@ public sealed partial class InfluenceScenarios
     public async Task AuthorityNativeGrantCommandsRecheckSeparatelyDelegatedDirectRankRights()
     {
         using var selection=new SelectedMarker();var gov=await Ordinary("GrantRuleGov");var officer=await Ordinary("GrantRuleClerk");var owner=await Ordinary("GrantRuleOwner");await Found(gov,"town","Grant Government");await Found(owner,"town","Grant Foreign");await Join(gov,officer,"Grant Government");await gov.Say("/faction setrank \"Grant Government\" GrantRuleClerk officer");Configure(new(){Reach=16,Founding=[]});Place(gov);Commit(gov,"Grant Government",Preview(gov,"Grant Government","found"));LandFees();string id=ClaimSelection(owner,"Delegated Approval","Grant Foreign");Assert.False(Authority.HandleEstablishment(As(officer),"Grant Government",["grant","faction","Grant Foreign","acquire","selection:"+id]).Succeeded);await gov.Say("/faction rank \"Grant Government\" permission officer IssueEstablishmentAuthorization true");Assert.False(Authority.HandleEstablishment(As(officer),"Grant Government",["neutral","true"]).Succeeded);
-        async Task<string> PreviewGrant(){int start=officer.Client.ChatLines().Count();await officer.Say("/faction establishment \"Grant Government\" grant faction \"Grant Foreign\" acquire selection:"+id);return officer.Client.ChatLines().Skip(start).SelectMany(line=>line.Split('\n')).Single(line=>line.StartsWith("/faction establishment ",StringComparison.Ordinal));}
+        async Task<string> PreviewGrant()
+        {
+            const string prefix = "Confirm within 60 seconds by typing: ";
+            int start = officer.Client.ChatLines().Count();
+            await officer.Say("/faction establishment \"Grant Government\" grant faction \"Grant Foreign\" acquire selection:" + id);
+            return officer.Client.ChatLines().Skip(start).SelectMany(line => line.Split('\n'))
+                .Single(line => line.StartsWith(prefix, StringComparison.Ordinal))[prefix.Length..];
+        }
         string first=await PreviewGrant();await gov.Say("/faction rank \"Grant Government\" permission officer IssueEstablishmentAuthorization false");await officer.Say(first);Assert.Empty(Authority.Inspect(Admin).Authorizations);await gov.Say("/faction rank \"Grant Government\" permission officer IssueEstablishmentAuthorization true");await officer.Say(await PreviewGrant());Assert.Single(Authority.Inspect(Admin).Authorizations);Assert.False(Authority.HandleEstablishment(As(owner),"Grant Government",["grants"]).Succeeded);Assert.False(Authority.HandleEstablishment(As(officer),"Grant Government",["revoke",Authority.Inspect(Admin).Authorizations.Single().Id]).Succeeded);NoEngineErrors();
     }
 

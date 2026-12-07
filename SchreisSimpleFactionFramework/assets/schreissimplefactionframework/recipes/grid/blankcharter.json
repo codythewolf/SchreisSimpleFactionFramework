@@ -1,0 +1,13 @@
+{
+    "ingredientPattern": "CP",
+    "width": 2,
+    "height": 1,
+    "shapeless": true,
+    "copyAttributesFrom": "C",
+    "averageDurability": false,
+    "ingredients": {
+        "C": { "type": "item", "code": "blankcharter", "quantity": 1, "consume": false, "durabilityChange": 0 },
+        "P": { "type": "item", "code": "game:paper-parchment", "quantity": 1 }
+    },
+    "output": { "type": "item", "code": "blankcharter", "quantity": 1 }
+}

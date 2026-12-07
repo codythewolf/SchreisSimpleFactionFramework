@@ -12,18 +12,22 @@ public sealed class CommandRegistrationScenarios : StabilityScenarioBase
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
     public async Task ConsolidatedCommandsRegisterAndDispatchWithOriginalPermissions()
     {
-        foreach (string root in new[] { "faction", "factiontype", "factiontag", "factiongroupdebug", "factionsync", "parcel", "currency", "ledger", "coffer" })
+        foreach (string root in new[] { "faction", "factiontype", "factiontag", "factionsync", "parcel", "currency", "ledger", "coffer" })
             Assert.Contains(World.Api.ChatCommands, command => command.Key == root);
 
         CheckChildren("faction", "create", "rank", "secede", "parcelpolicy", "soi", "establishment", "tax", "taxlog", "taxforgive",
-            "taxnotebook", "membertax", "membertaxbills", "membertaxpay", "diplomacy", "admission", "application", "apply", "block", "blocks", "join", "unblock");
+            "taxnotebook", "membertax", "membertaxbills", "membertaxpay", "diplomacy", "admission", "application", "apply", "block", "blocks", "join", "unblock", "recovermembership");
         CheckChildren("parcel", "addsubplot", "wilderness", "claim", "document", "sale", "gift", "authority", "expand", "release",
             "subdivide", "assemble", "taxnotice", "maintenance", "taxbills", "taxpay", "taxnotebook");
         CheckChildren("currency", "info", "capture", "ledger");
         Assert.DoesNotContain(World.Api.ChatCommands.Get("currency").Subcommands, c => c.Name == "collect");
         CheckChildren("factiontype", "requirement", "list");
         CheckChildren("factiontag", "list", "bind");
-        CheckChildren("factiongroupdebug", "testmembership");
+#if SSFF_DEVELOPER_DIAGNOSTICS
+        CheckChildren("factiongroupdebug", "testmembership", "failnextcreation");
+#else
+        Assert.DoesNotContain(World.Api.ChatCommands, command => command.Key is "factiongroupdebug" or "fgd" or "fgdebug");
+#endif
         var subplot = World.Api.ChatCommands.Get("parcel")["addsubplot"];
         foreach (string child in new[] { "start", "end", "info", "confirm", "cancel" })
             Assert.Equal(child, subplot[child].Name);
@@ -31,6 +35,8 @@ public sealed class CommandRegistrationScenarios : StabilityScenarioBase
         var player = await Ordinary("CommandPlayer");
         var admin = await World.JoinPlayer("CommandAdmin");
         Assert.True(admin.Player.HasPrivilege(Privilege.controlserver));
+        Assert.True(admin.Player.HasPrivilege(Privilege.manageotherplayergroups));
+        Assert.Contains("no saved membership recovery", await Reply(admin, "/faction recovermembership 1"));
 
         Assert.Contains("No factions", await Reply(player, "/faction list"));
         Assert.Equal(await Reply(player, "/faction requirements town"), await Reply(player, "/faction reqs town"));

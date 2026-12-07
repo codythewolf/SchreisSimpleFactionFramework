@@ -1,8 +1,8 @@
 # Economy history archival
 
-Implemented 2026-11-21 for Vintage Story 1.22.7. Current balances, attributed coin groups, open charges, held funds, catalogue intents and financial recovery state remain in the native faction world-save register. Finalized transaction detail can move to immutable JSON batches; a compact receipt and batch checkpoint remain in that register. Consolidation does not replay payments or rebuild balances from historical records.
+Both economy backends can archive finalized transaction detail. The live save retains balances, open obligations, recovery evidence and the references needed to find and verify archived detail. Current settings are shared. Use the storage instructions for the backend recorded by the world. [Backend selection](CONFIGURATION.md#economy-backend-for-development-worlds)
 
-## Configuration and commands
+## Shared archive settings
 
 The economy configuration, `ModConfig/factionframework-economy.json`, accepts:
 
@@ -14,7 +14,21 @@ The economy configuration, `ModConfig/factionframework-economy.json`, accepts:
 
 Use `/ledger reload` after editing. Existing configuration files are not overwritten; omitted properties receive these defaults. Normal configuration initialization includes the new settings in generated files.
 
-All three new commands require `controlserver`:
+## Default journal
+
+The journal archives eligible finalized transaction commits after they are checkpointed. It publishes a verified JSON batch and updates the native history index. Retirement of the old native pages is separate and verifies the archive before removing those pages. Live balances and transaction identity remain available. Audit lookups verify the archive by world, identity, length and checksum.
+
+`/ledger archive info` and `preview` show the next batch from checkpointed history. `run` archives one batch or starts an incremental checkpoint. If it starts a checkpoint, run the command again when the checkpoint finishes. The server starts checking shortly after startup, can process further batches on minute checks, and waits a real day after an empty pass. Disabling automatic archives leaves these commands available.
+
+Journal batches are stored in `FactionFrameworkJournalArchives/<world-hash>/<batch-id>.json` beneath the server data directory. `/ledger transaction` and `/ledger export` accept a `tx-` alias or the full transaction ID. Back up the archives with the native world, player data, configuration and journal recovery files. [Backup and restore procedure](CONFIGURATION.md#optional-backup-during-a-dedicated-server-restart)
+
+## Legacy economy
+
+The following implementation details apply to worlds using the older faction-register economy. Its live faction register retains the compact transaction receipts and batch checkpoints.
+
+### Commands
+
+All three archive commands require `controlserver`.
 
 | Command | Function |
 |---|---|
@@ -24,7 +38,7 @@ All three new commands require `controlserver`:
 
 The server checks maintenance once a minute. A successful batch with remaining eligible history schedules another batch at the next minute check, draining a backlog gradually. When caught up, empty or unsuccessful, the next automatic attempt is 24 real hours later during that server run. Restarting the server allows a new check. Maintenance runs on the server thread and may still pause it while copying, validating and saving a large register. This is a record/byte bound, not a millisecond budget. Explicit runs do not advance the automatic timer.
 
-## Eligibility
+### Eligibility
 
 Retention starts when a known final outcome is committed. A pending transaction's old request date cannot make it immediately eligible on completion. Review clears finalization; resolving review starts a new retention interval. Existing records without a finalization timestamp acquire one on their next successful publication, rather than inferring completion from creation time.
 
@@ -32,7 +46,7 @@ Successful ledger/inventory payments, administrative adjustments, catalogue chan
 
 Per batch, selected transaction detail is capped at approximately 8 MiB and the complete JSON file at 16 MiB. An individual detail record larger than 8 MiB remains live. Oversized records do not prevent selecting later ordinary records. No automatic deletion of archive files or inventory recovery journals is introduced.
 
-## Checkpoint and failure handling
+### Checkpoint and failure handling
 
 1. Select finalized records from one current economy snapshot.
 2. Serialize a batch containing world identity, source revision, timestamps, a current-holdings hash and full transactions.
@@ -50,7 +64,7 @@ Native `StoreData` updates the savegame's in-memory mod-data collection; it does
 
 If an archived inventory operation later needs review, the verified full record is restored to the live transaction list before changing its recovery state. If its detail is unavailable, recovery is deferred rather than guessing. Ordinary current holdings and compact duplicate protection do not require the archive file.
 
-## History and backups
+### History and backups
 
 `/ledger history <ledger> [page]`, `/ledger transaction <id>`, `/ledger export <id>`, `/currency ledger <id>` and carried-payment inspection include archive-aware detail. Existing view/administrator restrictions remain. Queries load only the referenced batches; no full archive import occurs at startup. Ledger pages sort by descending request timestamp and then stable ID.
 
@@ -64,7 +78,7 @@ FactionFrameworkEconomyArchives/<SHA-256 of serialized savegame identifier>/<bat
 
 Back up this directory with the matching world and existing `FactionFrameworkCurrency` inventory journal/player data. `/ledger archive info` prints the actual archive directory. A world backup alone retains balances and operational receipts but cannot provide archived full audit detail. Retained archive JSON also prevents missing configuration files from being silently regenerated as a fresh setup. Do not open an archived world with an older build that lacks receipt support. CSV export, automatic orphan cleanup and external database storage are not part of this implementation.
 
-## Performance limits
+### Performance limits
 
 Performance priorities distinguish operational records from full audit detail. Normal balances, payments, billing and saves should not open full archive files. Their compact retained evidence remains operational data and still contributes to the live-register footprint. Archive inspection and exceptional recovery may take longer; they are maintenance/audit work, rather than ordinary interactive payment paths.
 

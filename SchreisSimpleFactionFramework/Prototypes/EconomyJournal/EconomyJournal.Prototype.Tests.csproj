@@ -7,6 +7,11 @@
     <IsTestProject>true</IsTestProject>
     <RestorePackagesPath>$(MSBuildThisFileDirectory)../../../SchreisSimpleFactionFramework.Tests/.local/packages</RestorePackagesPath>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(EnableDeveloperDiagnostics)' == 'true'">
+    <DefineConstants>$(DefineConstants);SSFF_DEVELOPER_DIAGNOSTICS</DefineConstants>
+    <OutputPath>bin\$(Configuration)\DeveloperDiagnostics</OutputPath>
+    <IntermediateOutputPath>obj\$(Configuration)\DeveloperDiagnostics</IntermediateOutputPath>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
@@ -18,10 +23,18 @@
     <Reference Include="Microsoft.Data.Sqlite" Condition="'$(PackagedJournalCheck)' == 'true'"><HintPath>$(VINTAGE_STORY)/Lib/Microsoft.Data.Sqlite.dll</HintPath><Private>false</Private></Reference>
     <ProjectReference Include="../../SchreisSimpleFactionFramework.csproj" />
     <Compile Remove="PackagedJournalStartupScenarios.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
+    <Compile Remove="PackagedJournalStartupFailureScenarios.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
     <Compile Remove="PackagedEconomyBenchmarkScenarios.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
     <Compile Remove="PackagedSaveTimingProbe.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
     <Compile Remove="PackagedBackupProbe.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
     <Compile Remove="PackagedBackupRestoreScenarios.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
+    <Compile Remove="PackagedIntegrationApiScenarios.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
+    <Compile Remove="PackagedParcelBoundaryPreviewScenarios.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
+    <Compile Remove="PackagedParcelOwnershipConfirmationScenarios.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
+    <Compile Remove="PackagedTerritoryMapScenarios.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
+    <Compile Remove="PackagedBlankCharterScenarios.cs" Condition="'$(PackagedJournalCheck)' != 'true'" />
+    <Compile Remove="PackagedFactionCustomDataScenarios.cs" Condition="'$(PackagedJournalCheck)' != 'true' Or '$(FactionCustomDataCheck)' != 'true'" />
+    <Compile Remove="Fixtures/CustomFactionData/**/*.cs" />
     <Compile Remove="PackagedJournalForcedStopScenarios.cs" Condition="'$(PackagedJournalCheck)' != 'true' Or '$(ForcedStopCheck)' != 'true'" />
   </ItemGroup>
   <ItemGroup>
@@ -34,6 +47,7 @@
   </Target>
   <!-- With a shared OutDir, the Atlas project-reference stager would include the test runner's own DLLs. -->
   <Target Name="StagePackagedJournalMod" AfterTargets="Build" Condition="'$(PackagedJournalCheck)' == 'true'">
+    <Error Condition="'$(EnableDeveloperDiagnostics)' == 'true'" Text="Packaged journal checks require a build without developer diagnostics." />
     <PropertyGroup>
       <PackagedModDir>$(TargetDir)packaged-mod/SchreisSimpleFactionFramework</PackagedModDir>
     </PropertyGroup>
@@ -43,6 +57,7 @@
       <PackagedModFile Include="$(TargetDir)SchreisSimpleFactionFramework.pdb" Condition="Exists('$(TargetDir)SchreisSimpleFactionFramework.pdb')" />
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)PackagedJournalSeeds;$(TargetDir)PackagedBenchmarkSeeds/serverdata;$(TargetDir)PackagedBenchmarkSeeds/restartdata;$(TargetDir)PackagedBackupRestoreSeed/data" />
+    <MakeDir Directories="$(TargetDir)FactionCustomDataSeeds" Condition="'$(FactionCustomDataCheck)' == 'true'" />
     <Copy SourceFiles="@(PackagedModFile)" DestinationFolder="$(PackagedModDir)" />
     <Copy SourceFiles="@(PackagedModAsset)" DestinationFiles="@(PackagedModAsset->'$(PackagedModDir)/assets/%(RecursiveDir)%(Filename)%(Extension)')" />
     <WriteLinesToFile File="$(TargetDir)atlas-mods.generated.txt" Lines="$(PackagedModDir)" Overwrite="true" />

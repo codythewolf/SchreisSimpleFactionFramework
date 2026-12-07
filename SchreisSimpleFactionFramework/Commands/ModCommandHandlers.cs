@@ -32,12 +32,19 @@ internal sealed class ModCommandHandlers(
 
     #region Shared lifecycle and responses
 
+    private static readonly JsonSerializerOptions AuditJson = new() { WriteIndented = true };
+
     private readonly ParcelProtectionRepairService repairs = new(api, parcels);
+    private long boundaryHighlightListener;
 
     public void Dispose()
     {
         api.Event.PlayerDisconnect -= OnCurrencyDisconnect;
         api.Event.PlayerDisconnect -= OnPlayerDisconnect;
+        api.Event.CanPlaceOrBreakBlock -= parcels.CanModifySurveyMarker;
+        parcels.FenceSurvey.Stop();
+        if (boundaryHighlightListener != 0) api.Event.UnregisterGameTickListener(boundaryHighlightListener);
+        parcels.BoundaryHighlight.ClearRegistered();
         currencyQuotes.Clear();
         workspaces.Clear();
         discards.Clear();
@@ -58,13 +65,16 @@ internal sealed class ModCommandHandlers(
     {
         api.Event.PlayerDisconnect += OnCurrencyDisconnect;
         api.Event.PlayerDisconnect += OnPlayerDisconnect;
+        api.Event.CanPlaceOrBreakBlock += parcels.CanModifySurveyMarker;
+        parcels.FenceSurvey.Start();
+        boundaryHighlightListener = api.Event.RegisterGameTickListener(_ => parcels.RefreshBoundaryHighlights(), 1000);
     }
 
     #endregion
 
     #region Coffer
 
-    private const string CofferHelp = "Use /coffer create; bind <ledger> <currency>; info; unbind; invalidate <ledger> <currency>; confirm <token>.";
+    private const string CofferHelp = "Use /coffer create; bind <ledger> <currency>; info; unbind; invalidate <ledger> <currency>; confirm <quoteCodeOrToken>.";
 
     internal TextCommandResult OnCoffer(TextCommandCallingArgs args, EconomyService service)
     {
@@ -143,7 +153,7 @@ internal sealed class ModCommandHandlers(
     {
         try
         {
-            var p = Enumerable.Range(0, args.Parsers.Count).Select(i => (string)args[i]).ToArray();
+            var p = operation == "confirm" ? (string[])args[0] : Enumerable.Range(0, args.Parsers.Count).Select(i => (string)args[i]).ToArray();
             var player = args.Caller.Player;
             IPlayer Player() => player ?? throw new InvalidOperationException("This command requires a player.");
             long Number(int index) => PositiveAmount(p[index], "Use a positive whole-number base-unit amount.");
@@ -163,36 +173,46 @@ internal sealed class ModCommandHandlers(
                     currencyQuotes.RemoveWhere(q => q.Payer == Player().PlayerUID);
                     string id = PreviewConfirmation.NewToken();
                     currencyQuotes[id] = new CurrencyQuote(Player().PlayerUID, recipient.PlayerUID, cost, currency.Fingerprint, DateTimeOffset.UtcNow.AddSeconds(60));
-                    result = FactionOperationResult.Success($"Pay {currency.FormatAmount(cost.CurrencyId, cost.BaseUnits)} to {recipient.PlayerName}. Deduct value {currency.FormatAmount(cost.CurrencyId, selection.Paid)}; change value {currency.FormatAmount(cost.CurrencyId, selection.Change)}. Expires in 60 seconds.\n/currency confirm {id}");
+                    result = FactionOperationResult.Success($"Pay {currency.FormatAmount(cost.CurrencyId, cost.BaseUnits)} to {recipient.PlayerName}. Deduct value {currency.FormatAmount(cost.CurrencyId, selection.Paid)}; change value {currency.FormatAmount(cost.CurrencyId, selection.Change)}. Expires in 60 seconds."
+                        + PreviewConfirmation.Prompt("/currency confirm ", id, FactionCommandArguments.Quote(recipient.PlayerName)));
                     break;
                 case "confirm":
-                    if (!currencyQuotes.TryGetValue(p[0], out var quote))
+                    string confirmed = WalletConfirmation.Resolve(api, currencyQuotes, p, Player().PlayerUID, DateTimeOffset.UtcNow,
+                        q => q.Payer, q => q.Recipient);
+                    if (!currencyQuotes.TryGetValue(confirmed, out var quote))
                     {
-                        result = currency.TransactionEconomy?.RecordedWalletPayment(p[0], Player().PlayerUID)
+                        result = currency.TransactionEconomy?.RecordedWalletPayment(confirmed, Player().PlayerUID)
                             ?? FactionOperationResult.Error("Payment preview is missing or expired. Request a new preview.");
                         break;
                     }
-                    if (!currencyQuotes.TryMatch(p[0], p[0], Player().PlayerUID, DateTimeOffset.UtcNow, out quote))
+                    if (!currencyQuotes.TryMatch(confirmed, confirmed, Player().PlayerUID, DateTimeOffset.UtcNow, out quote))
                         throw new InvalidOperationException("Payment preview is missing or expired. Request a new preview.");
-                    currencyQuotes.Remove(p[0]);
+                    currencyQuotes.Remove(confirmed);
                     var target = api.World.AllOnlinePlayers.SingleOrDefault(pl => pl.PlayerUID == quote.Recipient) ?? throw new InvalidOperationException("Recipient is no longer online.");
-                    result = currency.Pay(Player(), target, quote.Cost, p[0], quote.Fingerprint);
+                    result = currency.Pay(Player(), target, quote.Cost, confirmed, quote.Fingerprint);
                     break;
                 case "transactions":
                     var walletPayments = currency.TransactionEconomy?.Data().TransactionEvidence.Where(t => t.WalletPayment != null) ?? [];
                     var walletLines = walletPayments.Select(t =>
-                        (t.Utc, Line: $"{t.Id}: {t.State}; {t.Operation}; payer={t.Actor}; destination={t.WalletPayment!.RecipientUid}; {t.WalletPayment.Amount} {t.WalletPayment.Currency}; {t.Utc}"));
+                        (t.Utc, Line: $"{t.Id}: {t.State}; {t.Operation}; payer={PlayerDisplayName.Actor(api, t.Actor)}; destination={PlayerDisplayName.Resolve(api, t.WalletPayment!.RecipientUid)}; {t.WalletPayment.Amount} {t.WalletPayment.Currency}; {t.Utc}{RecordAlias.TransactionHint(t.Id)}"));
                     var journalLines = currency.Journal.Transactions.Where(t => !t.EvidenceOnly).Select(t =>
-                        (Utc: t.CreatedUtc, Line: $"{t.Id}: {t.State}; {t.Kind}; payer={t.PayerUid}; destination={t.RecipientUid ?? "consumed server fee"}; {(t.Costs == null ? $"{t.Cost?.BaseUnits ?? 0} {t.Cost?.CurrencyId}" : string.Join(", ", t.Costs.Select(c => $"{c.BaseUnits} {c.CurrencyId}")))}; {t.CreatedUtc}"));
-                    result = FactionOperationResult.Success(string.Join("\n", walletLines.Concat(journalLines).OrderByDescending(t => t.Utc).Take(20).Select(t => t.Line)));
+                        (Utc: t.CreatedUtc, Line: $"{t.Id}: {t.State}; {t.Kind}; payer={PlayerDisplayName.Actor(api, t.PayerUid)}; destination={(t.RecipientUid == null ? "consumed server fee" : PlayerDisplayName.Resolve(api, t.RecipientUid))}; {(t.Costs == null ? $"{t.Cost?.BaseUnits ?? 0} {t.Cost?.CurrencyId}" : string.Join(", ", t.Costs.Select(c => $"{c.BaseUnits} {c.CurrencyId}")))}; {t.CreatedUtc}{RecordAlias.TransactionHint(t.Id)}"));
+                    result = FactionOperationResult.Success(NativeChatText.Escape(string.Join("\n", walletLines.Concat(journalLines).OrderByDescending(t => t.Utc).Take(20).Select(t => t.Line))));
                     break;
                 case "transaction":
-                    var wallet = currency.TransactionEconomy?.Transaction(p[0]);
+                    string reference = p[0];
+                    if (RecordAlias.IsAlias(RecordAlias.Transaction, reference))
+                    {
+                        var wallets = currency.TransactionEconomy?.Data().TransactionEvidence.Where(t => t.WalletPayment != null).Select(t => t.Id) ?? [];
+                        reference = RecordAlias.Resolve(RecordAlias.Transaction, reference,
+                            wallets.Concat(currency.Journal.Transactions.Where(t => !t.EvidenceOnly).Select(t => t.Id)));
+                    }
+                    var wallet = currency.TransactionEconomy?.Transaction(reference);
                     if (wallet?.WalletPayment == null) wallet = null;
-                    var transaction = currency.Journal.Transactions.SingleOrDefault(t => t.Id == p[0] && !t.EvidenceOnly);
+                    var transaction = currency.Journal.Transactions.SingleOrDefault(t => t.Id == reference && !t.EvidenceOnly);
                     object available = (object?)wallet ?? transaction
                         ?? throw new InvalidOperationException("Unknown currency transaction ID. For ledger transactions, use /ledger transaction.");
-                    result = FactionOperationResult.Success(System.Text.Json.JsonSerializer.Serialize(available, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+                    result = FactionOperationResult.Success(JsonSerializer.Serialize(available, AuditJson));
                     break;
                 default:
                     result = OnCurrencyCatalogue(api, args.Caller, operation, p, currency.Snapshot, currency.Edit, currency.Load,
@@ -371,7 +391,7 @@ internal sealed class ModCommandHandlers(
             {
                 "pay" => service.PreviewWallet(caller, (string)args[0], (string)args[1],
                     PositiveAmount((string)args[2], "Use a positive whole-number base-unit amount."), now),
-                "confirm" => service.ConfirmWallet(caller, (string)args[0], now),
+                "confirm" => service.ConfirmWalletCommand(caller, (string[])args[0], now),
                 "transaction" => service.Administration.Inspect(caller, (string)args[0]),
                 "transactions" => service.RecentCurrencyTransactions(caller),
                 _ => OnCurrencyCatalogue(api, caller, operation,
@@ -390,8 +410,7 @@ internal sealed class ModCommandHandlers(
 
     internal TextCommandResult OnCurrencyLedger(TextCommandCallingArgs a, CurrencyLedgerService service)
     {
-        var r = service.Inspect(a.Caller, (string[])a[0]);
-        return r.Succeeded ? TextCommandResult.Success(r.Message) : TextCommandResult.Error(r.Message);
+        return EscapedResponse(service.Inspect(a.Caller, (string[])a[0]));
     }
 
     internal static TextCommandResult OnJournalCurrencyLedger(TextCommandCallingArgs args, EconomyJournal.JournalHistoryCommands history)
@@ -411,7 +430,7 @@ internal sealed class ModCommandHandlers(
 
     #region Faction
 
-    private static string CharterPreview(string text) => System.Security.SecurityElement.Escape(text.Length > 240 ? text.Substring(0, 240) + "…" : text) ?? "";
+    private static string CharterPreview(string text) => text.Length > 240 ? text[..240] + "…" : text;
     private string DefaultCharter(FactionRecord faction, bool title) => types.TryGetType(faction.TypeId, out var type) ? title ? type.CharterTitle : type.CharterText : "Unavailable";
     internal static string DescribeDirectChildren(IEnumerable<FactionRecord> records, string parentId)
     {
@@ -426,22 +445,22 @@ internal sealed class ModCommandHandlers(
             return TextCommandResult.Error("This command must be run by a player.");
         }
 
-        return ToChat(invitations.Accept(player, (string)args[0]));
+        return EscapedResponse(invitations.Accept(player, (string)args[0]));
     }
 
-    internal TextCommandResult OnAcceptLeader(TextCommandCallingArgs args) => ToChat(factions.TransferLeadership(args.Caller.Player.PlayerUID, args.Caller.Player.HasPrivilege(Privilege.controlserver), (string)args[0]));
+    internal TextCommandResult OnAcceptLeader(TextCommandCallingArgs args) => EscapedResponse(factions.TransferLeadership(args.Caller.Player.PlayerUID, args.Caller.Player.HasPrivilege(Privilege.controlserver), (string)args[0]));
     internal TextCommandResult OnAffiliate(TextCommandCallingArgs args) => OnAffiliationOperation(args, "affiliate");
     internal TextCommandResult OnAffiliationOperation(TextCommandCallingArgs args, string operation)
     {
         if (args.Caller.Player is not IServerPlayer player)
             return TextCommandResult.Error("This command must be run by a player.");
-        return ToChat(factions.ChangeAffiliation(player.PlayerUID, player.HasPrivilege(Privilege.controlserver), ((string)args[0]).Trim(), ((string)args[1]).Trim(), operation));
+        return EscapedResponse(factions.ChangeAffiliation(player.PlayerUID, player.HasPrivilege(Privilege.controlserver), ((string)args[0]).Trim(), ((string)args[1]).Trim(), operation));
     }
 
     internal TextCommandResult OnApproveAffiliation(TextCommandCallingArgs args) => OnAffiliationOperation(args, "approve");
-    internal TextCommandResult OnApproveChildFounding(TextCommandCallingArgs args) => ToChat(factions.ApproveChildFounding(args.Caller.Player, (string)args[0], ((string)args[1]).ToLowerInvariant(), (string)args[2]));
+    internal TextCommandResult OnApproveChildFounding(TextCommandCallingArgs args) => EscapedResponse(factions.ApproveChildFounding(args.Caller.Player, (string)args[0], ((string)args[1]).ToLowerInvariant(), (string)args[2]));
     internal TextCommandResult OnApproveParent(TextCommandCallingArgs args) => OnParentOperation(args, "approve");
-    internal TextCommandResult OnCancelNomination(TextCommandCallingArgs args) => ToChat(factions.CancelNomination(args.Caller.Player.PlayerUID, args.Caller.Player.HasPrivilege(Privilege.controlserver), (string)args[0]));
+    internal TextCommandResult OnCancelNomination(TextCommandCallingArgs args) => EscapedResponse(factions.CancelNomination(args.Caller.Player.PlayerUID, args.Caller.Player.HasPrivilege(Privilege.controlserver), (string)args[0]));
     internal TextCommandResult OnChangeParent(TextCommandCallingArgs args) => OnParentOperation(args, "change");
     internal TextCommandResult OnCheckInvitation(TextCommandCallingArgs args)
     {
@@ -450,7 +469,7 @@ internal sealed class ModCommandHandlers(
             return TextCommandResult.Error("This command must be used by a player.");
         }
 
-        return ToChat(invitations.CheckAcceptance(player, (string)args[0]));
+        return EscapedResponse(invitations.CheckAcceptance(player, (string)args[0]));
     }
 
     internal TextCommandResult OnCheckLeave(TextCommandCallingArgs args)
@@ -460,7 +479,7 @@ internal sealed class ModCommandHandlers(
             return TextCommandResult.Error("This command must be run by a player.");
         }
 
-        return ToChat(membership.CheckLeave(player, args[0] as string));
+        return EscapedResponse(membership.CheckLeave(player, args[0] as string));
     }
 
     internal TextCommandResult OnCheckPlayerRequirements(TextCommandCallingArgs args)
@@ -482,18 +501,18 @@ internal sealed class ModCommandHandlers(
         string id = (string)args[0];
         if (!types.TryGetType(id, out var type))
         {
-            return TextCommandResult.Error($"Faction type '{id}' does not exist.");
+            return TextCommandResult.Error(NativeChatText.Escape($"Faction type '{id}' does not exist."));
         }
 
         //If checks pass, runs faction requirements checker and sends its output to chat.
-        return ToChat(requirements.CheckPlayerRequirements(player, id, type, creation.GameplayFees));
+        return EscapedResponse(requirements.CheckPlayerRequirements(player, id, type, creation.GameplayFees));
     }
 
     internal TextCommandResult OnCreateChildFaction(TextCommandCallingArgs args)
     {
         if (args.Caller.Player is not IServerPlayer player)
             return TextCommandResult.Error("This command requires a server player.");
-        creation.Create(args, ((string)args[0]).ToLowerInvariant(), ((string)args[1]).Trim(), result => player.SendMessage(GlobalConstants.GeneralChatGroup, result.Message, EnumChatType.Notification), ((string)args[2]).Trim());
+        creation.Create(args, ((string)args[0]).ToLowerInvariant(), ((string)args[1]).Trim(), result => player.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(result.Message), EnumChatType.Notification), ((string)args[2]).Trim());
         return TextCommandResult.Deferred;
     }
 
@@ -508,7 +527,7 @@ internal sealed class ModCommandHandlers(
         string name = (string)args[1];
         creation.Create(args, typeId, name, result =>
         {
-            player.SendMessage(GlobalConstants.GeneralChatGroup, result.Message, EnumChatType.Notification);
+            player.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(result.Message), EnumChatType.Notification);
         });
         return TextCommandResult.Deferred;
     }
@@ -520,7 +539,7 @@ internal sealed class ModCommandHandlers(
             return TextCommandResult.Error("This command must be run by a player.");
         }
 
-        return ToChat(invitations.Decline(player, (string)args[0]));
+        return EscapedResponse(invitations.Decline(player, (string)args[0]));
     }
 
     internal TextCommandResult OnFactionInfo(TextCommandCallingArgs args)
@@ -538,18 +557,57 @@ internal sealed class ModCommandHandlers(
 
         var selection = factions.SelectInspectionFaction(player, args[0] as string, out var faction);
         if (!selection.Succeeded || faction == null)
-            return ToChat(selection);
-        string typeDescription = faction.TypeId;
-        if (types.IsLoaded && types.TryGetType(faction.TypeId, out FactionTypeDefinition definition))
-        {
-            typeDescription = $"{definition.DisplayName} ({faction.TypeId})";
-        }
+            return EscapedResponse(selection);
+        var definitions = types.GetTypes();
+        var records = factions.GetFactions();
+        var membershipModel = new FactionMembershipModel(records, definitions);
+        definitions.TryGetValue(faction.TypeId, out var definition);
+
+        string FactionName(string? id) => records.Find(record => record.Id == id)?.Name ?? "None";
 
         bool isLeader = faction.LeaderUid == player.PlayerUID;
-        string leaderDescription = isLeader ? $"{player.PlayerName} (you)" : $"Player UID: {faction.LeaderUid}";
-        string roleDescription = faction.MemberUids.Contains(player.PlayerUID) ? FactionRanks.Rank(faction, player.PlayerUID).Name + (isLeader ? "" : " (direct)") : factions.MembershipModel().Beneficiaries(faction.Id).ContainsKey(player.PlayerUID) ? FactionRanks.Required(faction, FactionRankKind.Member).Name + " (inherited)" : "Administrator; no membership";
-        string statusDescription = faction.RemovalPending ? "Removal pending" : "Active";
-        return TextCommandResult.Success($"Faction: {faction.Name}\n" + $"Status: {statusDescription}\n" + $"Description: {System.Security.SecurityElement.Escape(faction.Description)}\n" + $"Charter title: {CharterPreview(faction.CharterTitle ?? DefaultCharter(faction, true))}\n" + $"Charter text: {CharterPreview(faction.CharterText ?? DefaultCharter(faction, false))}\n" + $"Admission mode: {faction.Admission.Mode}\n" + $"Entry rank: {FactionRanks.Resolve(faction, faction.RankData!.EntryRankId)!.Name}\n" + $"Child-leader minimum: {FactionService.ChildLeaderMinimum(faction).Name} [{faction.ChildLeaderMinimumRankId}]\n" + $"Invitation lifetime: {faction.InvitationLifetimeMinutes ?? types.GetTypes()[faction.TypeId].InvitationLifetimeMinutes} minutes\n" + $"Type: {typeDescription}\n" + $"Parent: {factions.GetFactions().Find(f => f.Id == faction.ParentResidenceId)?.Name ?? "None"}\n" + $"Direct children: {DescribeDirectChildren(factions.GetFactions(), faction.Id)}\n" + factions.DescribeSeparation(faction) + "\n" + factions.DescribeAffiliations(faction.Id) + "\n" + $"Leader: {leaderDescription}\n" + $"Direct members: {faction.MemberUids.Count}\n" + $"Effective members: {factions.MembershipModel().Effective(faction.Id).Count}\n" + $"Principal residence: {factions.MembershipModel().PrincipalResidence(player.PlayerUID)?.Name ?? "None"}\n" + $"Your role: {roleDescription}\n" + $"Leadership nominee: {(faction.LeadershipNomination == null ? "None" : (api.PlayerData.GetPlayerDataByUid(faction.LeadershipNomination.NomineeUid)?.LastKnownPlayername ?? faction.LeadershipNomination.NomineeUid) + (faction.LeadershipNomination.ExpiresAtUnixSeconds <= DateTimeOffset.UtcNow.ToUnixTimeSeconds() ? " (expired)" : " (pending acceptance)"))}\n" + $"Native ownership recovery: {(faction.OwnershipTransition == null ? "None" : "Pending; use /factionsync")}\n" + $"Parent admission approval: {(faction.ParentAdmissionApproval == null ? "None" : factions.GetFactions().Find(f => f.Id == faction.ParentAdmissionApproval.ParentId)?.Name + (faction.ParentAdmissionApproval.ExpiresAtUnixSeconds <= DateTimeOffset.UtcNow.ToUnixTimeSeconds() ? " (expired)" : " (approved)"))}");
+        string leader = PlayerDisplayName.Resolve(api, faction.LeaderUid) + (isLeader ? " (you)" : "");
+        string role = faction.MemberUids.Contains(player.PlayerUID)
+            ? FactionRanks.Rank(faction, player.PlayerUID).Name + (isLeader ? "" : " (direct)")
+            : membershipModel.Beneficiaries(faction.Id).ContainsKey(player.PlayerUID)
+                ? FactionRanks.Required(faction, FactionRankKind.Member).Name + " (inherited)"
+                : "Administrator; no membership";
+        long utc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        string nominee = faction.LeadershipNomination is { } nomination
+            ? PlayerDisplayName.Resolve(api, nomination.NomineeUid) + (nomination.ExpiresAtUnixSeconds <= utc ? " (expired)" : " (pending acceptance)")
+            : "None";
+        string parentApproval = faction.ParentAdmissionApproval is { } approval
+            ? FactionName(approval.ParentId) + (approval.ExpiresAtUnixSeconds <= utc ? " (expired)" : " (approved)")
+            : "None";
+        string type = definition == null ? faction.TypeId : $"{definition.DisplayName} ({faction.TypeId})";
+        string invitationLifetime = (faction.InvitationLifetimeMinutes ?? definition?.InvitationLifetimeMinutes) is { } minutes
+            ? $"{minutes} minutes" : "Unavailable";
+
+        return EscapedResponse(FactionOperationResult.Success(string.Join("\n",
+        [
+            $"Faction: {faction.Name}",
+            $"Status: {(faction.RemovalPending ? "Removal pending" : "Active")}",
+            $"Description: {faction.Description}",
+            $"Charter title: {CharterPreview(faction.CharterTitle ?? DefaultCharter(faction, true))}",
+            $"Charter text: {CharterPreview(faction.CharterText ?? DefaultCharter(faction, false))}",
+            $"Admission mode: {faction.Admission.Mode}",
+            $"Entry rank: {FactionRanks.Resolve(faction, faction.RankData!.EntryRankId)!.Name}",
+            $"Child-leader minimum: {FactionService.ChildLeaderMinimum(faction).Name} [{faction.ChildLeaderMinimumRankId}]",
+            $"Invitation lifetime: {invitationLifetime}",
+            $"Type: {type}",
+            $"Parent: {FactionName(faction.ParentResidenceId)}",
+            $"Direct children: {DescribeDirectChildren(records, faction.Id)}",
+            factions.DescribeSeparation(faction),
+            factions.DescribeAffiliations(faction.Id),
+            $"Leader: {leader}",
+            $"Direct members: {faction.MemberUids.Count}",
+            $"Effective members: {membershipModel.Effective(faction.Id).Count}",
+            $"Principal residence: {membershipModel.PrincipalResidence(player.PlayerUID)?.Name ?? "None"}",
+            $"Your role: {role}",
+            $"Leadership nominee: {nominee}",
+            $"Native ownership recovery: {(faction.OwnershipTransition == null ? "None" : "Pending; use /factionsync")}",
+            $"Parent admission approval: {parentApproval}"
+        ])));
     }
 
     internal TextCommandResult OnFactionInspection(TextCommandCallingArgs args, bool tree)
@@ -561,14 +619,14 @@ internal sealed class ModCommandHandlers(
 
         var parsed = FactionService.ParseInspectionRequest(args[0] as string, args[1] as string, out var name, out int page);
         if (!parsed.Succeeded)
-            return ToChat(parsed);
-        return ToChat(tree ? factions.DescribeTree(player, name, page) : factions.ListMembers(player, name, page));
+            return EscapedResponse(parsed);
+        return EscapedResponse(tree ? factions.DescribeTree(player, name, page) : factions.ListMembers(player, name, page));
     }
 
     internal TextCommandResult OnFactionParcelPolicy(TextCommandCallingArgs args)
-        => ToChat(factions.ConfigureParcelPolicy(args.Caller, (string)args[0], (string[])args[1]));
+        => EscapedResponse(factions.ConfigureParcelPolicy(args.Caller, (string)args[0], (string[])args[1]));
 
-    internal TextCommandResult OnFactionSync(TextCommandCallingArgs args) => ToChat(synchronization.Reconcile());
+    internal TextCommandResult OnFactionSync(TextCommandCallingArgs args) => EscapedResponse(synchronization.Reconcile());
 
     internal TextCommandResult OnFactionTree(TextCommandCallingArgs args) => OnFactionInspection(args, true);
     internal TextCommandResult OnInvitePlayer(TextCommandCallingArgs args)
@@ -578,7 +636,23 @@ internal sealed class ModCommandHandlers(
             return TextCommandResult.Error("This command must be used by a player.");
         }
 
-        return ToChat(invitations.Invite(player, (string)args[0], args[1] as string));
+        return EscapedResponse(invitations.Invite(player, (string)args[0], args[1] as string));
+    }
+
+    internal TextCommandResult OnIssueBlankCharter(TextCommandCallingArgs args)
+    {
+        if (args.Caller.Player is not IServerPlayer player || !player.HasPrivilege(Privilege.controlserver))
+            return TextCommandResult.Error("Only an in-game server administrator can issue Blank Charters.");
+        string typeId = ((string)args[0]).ToLowerInvariant();
+        if (!types.IsLoaded || !types.TryGetType(typeId, out var type) || !type.Enabled)
+            return TextCommandResult.Error("Choose a known, enabled faction type.");
+        if (api.World.GetItem(new AssetLocation(ItemBlankFactionCharter.ItemCode)) is not ItemBlankFactionCharter item)
+            return TextCommandResult.Error("The Blank Charter item is unavailable.");
+        var stack = new ItemStack(item, 1);
+        stack.Attributes.SetString(ItemBlankFactionCharter.TypeAttribute, typeId);
+        if (!player.InventoryManager.TryGiveItemstack(stack, slotNotifyEffect: true))
+            return TextCommandResult.Error("Make room in your inventory to receive the Blank Charter.");
+        return TextCommandResult.Success($"Issued a Blank Charter for {NativeChatText.Escape(type.DisplayName)} ({typeId}).");
     }
 
     internal TextCommandResult OnKickDescendants(TextCommandCallingArgs args) => OnKickMember(args, true);
@@ -587,7 +661,7 @@ internal sealed class ModCommandHandlers(
     {
         if (args.Caller.Player is not IServerPlayer player)
             return TextCommandResult.Error("This command must be run by a player.");
-        return ToChat(factions.KickMember(player, (string)args[0], (string)args[1], includeDescendants));
+        return EscapedResponse(factions.KickMember(player, (string)args[0], (string)args[1], includeDescendants));
     }
 
     internal TextCommandResult OnLeaderNomination(TextCommandCallingArgs args, bool force)
@@ -600,7 +674,7 @@ internal sealed class ModCommandHandlers(
         string? leaveOption = force ? null : args[2] as string;
         if (leaveOption != null && !leaveOption.Equals("leave", StringComparison.OrdinalIgnoreCase))
             return TextCommandResult.Error("Use /faction nominateleader \"player\" \"faction\" [leave].");
-        return ToChat(force ? factions.TransferLeadership(player.PlayerUID, admin, (string)args[1], target.PlayerUID) : factions.NominateLeader(player.PlayerUID, admin, (string)args[1], target.PlayerUID, leaveOption != null));
+        return EscapedResponse(force ? factions.TransferLeadership(player.PlayerUID, admin, (string)args[1], target.PlayerUID) : factions.NominateLeader(player.PlayerUID, admin, (string)args[1], target.PlayerUID, leaveOption != null));
     }
 
     internal TextCommandResult OnLeaveFaction(TextCommandCallingArgs args)
@@ -611,7 +685,7 @@ internal sealed class ModCommandHandlers(
         }
 
         FactionOperationResult result = membership.Leave(player, args[0] as string);
-        player.SendMessage(GlobalConstants.GeneralChatGroup, result.Message, EnumChatType.Notification);
+        player.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(result.Message), EnumChatType.Notification);
         return TextCommandResult.Deferred;
     }
 
@@ -634,7 +708,7 @@ internal sealed class ModCommandHandlers(
             lines.Add($"{faction.Name} | Type: {faction.TypeId}" + $" | Members: {faction.MemberUids.Count}");
         }
 
-        return TextCommandResult.Success(string.Join("\n", lines));
+        return TextCommandResult.Success(NativeChatText.Escape(string.Join("\n", lines)));
     }
 
     internal TextCommandResult OnListInvitations(TextCommandCallingArgs args)
@@ -644,7 +718,7 @@ internal sealed class ModCommandHandlers(
             return TextCommandResult.Error("This command must be used by a player.");
         }
 
-        return ToChat(invitations.ListInvitations(player));
+        return EscapedResponse(invitations.ListInvitations(player));
     }
 
     internal TextCommandResult OnListMembers(TextCommandCallingArgs args) => OnFactionInspection(args, false);
@@ -655,7 +729,7 @@ internal sealed class ModCommandHandlers(
             return TextCommandResult.Error("This command must be run by a player.");
         }
 
-        return ToChat(invitations.ListOutgoingInvitations(player, args[0] as string));
+        return EscapedResponse(invitations.ListOutgoingInvitations(player, args[0] as string));
     }
 
     internal TextCommandResult OnNominateLeader(TextCommandCallingArgs args) => OnLeaderNomination(args, false);
@@ -663,7 +737,7 @@ internal sealed class ModCommandHandlers(
     {
         var player = args.Caller.Player;
         bool admin = player.HasPrivilege(Privilege.controlserver);
-        return ToChat(operation == "change" ? factions.ChangeParent(player.PlayerUID, admin, ((string)args[0]).Trim(), ((string)args[1]).Trim()) : factions.ApproveParent(player.PlayerUID, admin, ((string)args[0]).Trim(), ((string)args[1]).Trim(), operation == "revoke"));
+        return EscapedResponse(operation == "change" ? factions.ChangeParent(player.PlayerUID, admin, ((string)args[0]).Trim(), ((string)args[1]).Trim()) : factions.ApproveParent(player.PlayerUID, admin, ((string)args[0]).Trim(), ((string)args[1]).Trim(), operation == "revoke"));
     }
 
     internal TextCommandResult OnRecoverDeparture(TextCommandCallingArgs args)
@@ -674,7 +748,7 @@ internal sealed class ModCommandHandlers(
         }
 
         FactionOperationResult result = membership.RecoverDeparture(player);
-        player.SendMessage(GlobalConstants.GeneralChatGroup, result.Message, EnumChatType.Notification);
+        player.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(result.Message), EnumChatType.Notification);
         return TextCommandResult.Deferred;
     }
 
@@ -686,7 +760,7 @@ internal sealed class ModCommandHandlers(
         }
 
         FactionOperationResult result = invitations.RecoverAcceptance(player);
-        player.SendMessage(GlobalConstants.GeneralChatGroup, result.Message, EnumChatType.Notification);
+        player.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(result.Message), EnumChatType.Notification);
         return TextCommandResult.Deferred;
     }
 
@@ -697,7 +771,7 @@ internal sealed class ModCommandHandlers(
             return TextCommandResult.Error("This command must be run by a player.");
         }
 
-        return ToChat(synchronization.ReconcileForAuthorizedFaction(player, args[0] as string));
+        return EscapedResponse(synchronization.ReconcileForAuthorizedFaction(player, args[0] as string));
     }
 
     internal TextCommandResult OnRemoveFaction(TextCommandCallingArgs args)
@@ -711,14 +785,14 @@ internal sealed class ModCommandHandlers(
         removal.Remove(args, name, result =>
         {
             api.Logger.Notification("[FactionFramework] Removal chat callback reached. " + $"Success: {result.Succeeded} | " + $"Message: {result.Message}");
-            player.SendMessage(GlobalConstants.GeneralChatGroup, result.Message, EnumChatType.Notification);
+            player.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(result.Message), EnumChatType.Notification);
             api.Logger.Notification("[FactionFramework] Removal SendMessage returned.");
         });
         return TextCommandResult.Deferred;
     }
 
     internal TextCommandResult OnRevokeAffiliation(TextCommandCallingArgs args) => OnAffiliationOperation(args, "revoke");
-    internal TextCommandResult OnRevokeChildFounding(TextCommandCallingArgs args) => ToChat(factions.ApproveChildFounding(args.Caller.Player, (string)args[0], ((string)args[1]).ToLowerInvariant(), (string)args[2], true));
+    internal TextCommandResult OnRevokeChildFounding(TextCommandCallingArgs args) => EscapedResponse(factions.ApproveChildFounding(args.Caller.Player, (string)args[0], ((string)args[1]).ToLowerInvariant(), (string)args[2], true));
     internal TextCommandResult OnRevokeInvitation(TextCommandCallingArgs args)
     {
         if (args.Caller.Player is not IServerPlayer player)
@@ -726,38 +800,49 @@ internal sealed class ModCommandHandlers(
             return TextCommandResult.Error("This command must be run by a player.");
         }
 
-        return ToChat(invitations.Revoke(player, (string)args[0], args[1] as string));
+        return EscapedResponse(invitations.Revoke(player, (string)args[0], args[1] as string));
     }
 
     internal TextCommandResult OnRevokeParent(TextCommandCallingArgs args) => OnParentOperation(args, "revoke");
     internal TextCommandResult OnSetLeader(TextCommandCallingArgs args) => OnLeaderNomination(args, true);
     internal TextCommandResult OnUnaffiliate(TextCommandCallingArgs args) => OnAffiliationOperation(args, "unaffiliate");
-    private static TextCommandResult ToChat(FactionOperationResult result)
-    {
-        return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
-    }
-
     #endregion
 
     #region Faction Admissions
 
     internal TextCommandResult OnAdmission(TextCommandCallingArgs args)
-        => ToChat(factions.AdmissionCommand(args.Caller.Player, (string)args[0], (string[])args[1]));
+        => EscapedResponse(factions.AdmissionCommand(args.Caller.Player, (string)args[0], (string[])args[1]));
     internal TextCommandResult OnApplication(TextCommandCallingArgs args)
-        => ToChat(factions.ApplicationCommand(args.Caller.Player, (string)args[0], (string[])args[1]));
+        => EscapedResponse(factions.ApplicationCommand(args.Caller.Player, (string)args[0], (string[])args[1]));
     internal TextCommandResult OnApply(TextCommandCallingArgs args)
-        => ToChat(factions.ApplyForMembership(args.Caller.Player, (string)args[0]));
+        => EscapedResponse(factions.ApplyForMembership(args.Caller.Player, (string)args[0]));
     internal TextCommandResult OnBlockAdmission(TextCommandCallingArgs args)
-        => ToChat(factions.BlockAdmissionCommand(args.Caller.Player, (string)args[0], new[] { "block" }.Concat((string[])args[1]).ToArray()));
+        => EscapedResponse(factions.BlockAdmissionCommand(args.Caller.Player, (string)args[0], new[] { "block" }.Concat((string[])args[1]).ToArray()));
     internal TextCommandResult OnJoinOpen(TextCommandCallingArgs args)
-        => ToChat(factions.JoinOpenFaction(args.Caller.Player, (string)args[0]));
+        => EscapedResponse(factions.JoinOpenFaction(args.Caller.Player, (string)args[0]));
     internal TextCommandResult OnListAdmissionBlocks(TextCommandCallingArgs args)
-        => ToChat(factions.BlockAdmissionCommand(args.Caller.Player, (string)args[0], new[] { "list" }.Concat((string[])args[1]).ToArray()));
+        => EscapedResponse(factions.BlockAdmissionCommand(args.Caller.Player, (string)args[0], new[] { "list" }.Concat((string[])args[1]).ToArray()));
     internal TextCommandResult OnUnblockAdmission(TextCommandCallingArgs args)
-        => ToChat(factions.BlockAdmissionCommand(args.Caller.Player, (string)args[0], new[] { "unblock" }.Concat((string[])args[1]).ToArray()));
+        => EscapedResponse(factions.BlockAdmissionCommand(args.Caller.Player, (string)args[0], new[] { "unblock" }.Concat((string[])args[1]).ToArray()));
 
     #endregion
 
+    internal TextCommandResult OnRecoverRemovalMembership(TextCommandCallingArgs args)
+    {
+        if (args.Caller.Player is not IServerPlayer player)
+        {
+            return TextCommandResult.Error("This command must be used by a player.");
+        }
+
+        int groupId = (int)args[0];
+        groups.RecoverRemovalMembership(args, groupId, result =>
+        {
+            player.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(result.Message), EnumChatType.Notification);
+        });
+        return TextCommandResult.Deferred;
+    }
+
+#if SSFF_DEVELOPER_DIAGNOSTICS
     #region Faction Diagnostics
 
     private readonly Dictionary<string, FactionGroupService.RemovalMembershipSnapshot> membershipSnapshots = new();
@@ -910,22 +995,7 @@ internal sealed class ModCommandHandlers(
             lines.Add($"  Registered name: {group.Name}" + $" | Owner is you: {callerIsOwner}" + $" | Join policy: {group.JoinPolicy}");
         }
 
-        return TextCommandResult.Success(string.Join("\n", lines));
-    }
-
-    internal TextCommandResult OnRecoverRemovalMembership(TextCommandCallingArgs args)
-    {
-        if (args.Caller.Player is not IServerPlayer player)
-        {
-            return TextCommandResult.Error("This command must be used by a player.");
-        }
-
-        int groupId = (int)args[0];
-        groups.RecoverRemovalMembership(args, groupId, result =>
-        {
-            player.SendMessage(GlobalConstants.GeneralChatGroup, result.Message, EnumChatType.Notification);
-        });
-        return TextCommandResult.Deferred;
+        return TextCommandResult.Success(NativeChatText.Escape(string.Join("\n", lines)));
     }
 
     internal TextCommandResult OnRemoveTestGroup(TextCommandCallingArgs args, bool confirm)
@@ -944,7 +1014,8 @@ internal sealed class ModCommandHandlers(
         groups.DisbandOwnedGroup(args, group.Uid, confirm, result =>
         {
             string status = result.Succeeded ? "SUCCESS" : "ERROR";
-            player.SendMessage(GlobalConstants.GeneralChatGroup, $"{status}: {result.Message}", EnumChatType.Notification);
+            string next = result.Succeeded && !confirm ? " Use /factiongroupdebug confirmremove to confirm." : "";
+            player.SendMessage(GlobalConstants.GeneralChatGroup, $"{status}: {result.Message}{next}", EnumChatType.Notification);
         });
         return TextCommandResult.Deferred;
     }
@@ -969,7 +1040,7 @@ internal sealed class ModCommandHandlers(
                 membershipSnapshots.Remove(player.PlayerUID);
             }
 
-            player.SendMessage(GlobalConstants.GeneralChatGroup, result.Message, EnumChatType.Notification);
+            player.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(result.Message), EnumChatType.Notification);
         });
         return TextCommandResult.Deferred;
     }
@@ -999,7 +1070,7 @@ internal sealed class ModCommandHandlers(
         }
 
         FactionOperationResult result = invitations.TestAcceptanceRecovery(player);
-        player.SendMessage(GlobalConstants.GeneralChatGroup, result.Message, EnumChatType.Notification);
+        player.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(result.Message), EnumChatType.Notification);
         return TextCommandResult.Deferred;
     }
 
@@ -1011,7 +1082,7 @@ internal sealed class ModCommandHandlers(
         }
 
         FactionOperationResult result = membership.TestDepartureRollback(player, simulateRestorationFailure: true);
-        player.SendMessage(GlobalConstants.GeneralChatGroup, result.Message, EnumChatType.Notification);
+        player.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(result.Message), EnumChatType.Notification);
         return TextCommandResult.Deferred;
     }
 
@@ -1023,7 +1094,7 @@ internal sealed class ModCommandHandlers(
         }
 
         FactionOperationResult result = membership.TestDepartureRollback(player);
-        player.SendMessage(GlobalConstants.GeneralChatGroup, result.Message, EnumChatType.Notification);
+        player.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(result.Message), EnumChatType.Notification);
         return TextCommandResult.Deferred;
     }
 
@@ -1097,7 +1168,7 @@ internal sealed class ModCommandHandlers(
         EnumPlayerGroupMemberShip? requestedLevel = access == -1 ? null : (EnumPlayerGroupMemberShip)access;
         groups.SetRemovalCallerMembership(args, group.Uid, requestedLevel, result =>
         {
-            player.SendMessage(GlobalConstants.GeneralChatGroup, result.Message, EnumChatType.Notification);
+            player.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(result.Message), EnumChatType.Notification);
         });
         return TextCommandResult.Deferred;
     }
@@ -1219,7 +1290,7 @@ internal sealed class ModCommandHandlers(
         EnumPlayerGroupMemberShip? requestedLevel = access == -1 ? null : (EnumPlayerGroupMemberShip)access;
         groups.SetRemovalCallerMembership(args, group.Uid, requestedLevel, result =>
         {
-            player.SendMessage(GlobalConstants.GeneralChatGroup, result.Message, EnumChatType.Notification);
+            player.SendMessage(GlobalConstants.GeneralChatGroup, NativeChatText.Escape(result.Message), EnumChatType.Notification);
         });
         return TextCommandResult.Deferred;
     }
@@ -1292,6 +1363,7 @@ internal sealed class ModCommandHandlers(
     }
 
     #endregion
+#endif
 
     #region Faction Ranks
 
@@ -1371,14 +1443,14 @@ internal sealed class ModCommandHandlers(
                 return TextCommandResult.Error($"Invalid arguments for /faction {operation}. Quote each name or value containing spaces and use the documented argument order.");
         }
 
-        return ToChat(result);
+        return EscapedResponse(result);
     }
 
     #endregion
 
     #region Faction Tags
 
-    internal TextCommandResult OnCreateFactionTag(TextCommandCallingArgs args) => TagResponse(types.SetCharterTagText((string)args[0], (string)args[1]));
+    internal TextCommandResult OnCreateFactionTag(TextCommandCallingArgs args) => EscapedResponse(types.SetCharterTagText((string)args[0], (string)args[1]));
     internal TextCommandResult OnListTags(TextCommandCallingArgs args)
     {
         if (!types.IsLoaded)
@@ -1410,16 +1482,11 @@ internal sealed class ModCommandHandlers(
             }
         }
 
-        return TextCommandResult.Success(string.Join("\n", lines));
+        return TextCommandResult.Success(NativeChatText.Escape(string.Join("\n", lines)));
     }
 
-    internal TextCommandResult OnRemoveFactionTag(TextCommandCallingArgs args) => TagResponse(types.RemoveCharterTag((string)args[0]));
-    internal TextCommandResult OnSetFactionTag(TextCommandCallingArgs args) => TagResponse(types.BindCharterTagSource((string)args[0], (string)args[1]));
-    private static TextCommandResult TagResponse(FactionOperationResult result)
-    {
-        return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
-    }
-
+    internal TextCommandResult OnRemoveFactionTag(TextCommandCallingArgs args) => EscapedResponse(types.RemoveCharterTag((string)args[0]));
+    internal TextCommandResult OnSetFactionTag(TextCommandCallingArgs args) => EscapedResponse(types.BindCharterTagSource((string)args[0], (string)args[1]));
     #endregion
 
     #region Faction Types
@@ -1434,13 +1501,13 @@ internal sealed class ModCommandHandlers(
         string id = (string)args[0];
         if (!types.TryGetType(id, out var type))
         {
-            return TextCommandResult.Error($"Faction type '{id}' does not exist.");
+            return TextCommandResult.Error(NativeChatText.Escape($"Faction type '{id}' does not exist."));
         }
 
-        return TypeResponse(requirements.CheckConfiguredItems(id, type));
+        return EscapedResponse(requirements.CheckConfiguredItems(id, type));
     }
 
-    internal TextCommandResult OnCreateFactionType(TextCommandCallingArgs args) => TypeResponse(types.CreateType((string)args[0]));
+    internal TextCommandResult OnCreateFactionType(TextCommandCallingArgs args) => EscapedResponse(types.CreateType((string)args[0]));
     internal TextCommandResult OnListTypes(TextCommandCallingArgs args)
     {
         if (!types.IsLoaded)
@@ -1462,13 +1529,13 @@ internal sealed class ModCommandHandlers(
             lines.Add($"{entry.Key}: {type.DisplayName}" + $" | Max members: {type.MaxMembers}" + $" | {status}");
         }
 
-        return TextCommandResult.Success(string.Join("\n", lines));
+        return TextCommandResult.Success(NativeChatText.Escape(string.Join("\n", lines)));
     }
 
-    internal TextCommandResult OnReloadFactionTypes(TextCommandCallingArgs args) => TypeResponse(types.Reload());
-    internal TextCommandResult OnRemoveFactionRequirement(TextCommandCallingArgs args) => TypeResponse(types.RemoveRequirement((string)args[0], (string)args[1]));
-    internal TextCommandResult OnSetFactionRequirement(TextCommandCallingArgs args) => TypeResponse(types.SetRequirement((string)args[0], (string)args[1], (int)args[2], (string)args[3] == "consume"));
-    internal TextCommandResult OnSetFactionType(TextCommandCallingArgs args) => TypeResponse(types.SetProperty((string)args[0], (string)args[1], (string)args[2]));
+    internal TextCommandResult OnReloadFactionTypes(TextCommandCallingArgs args) => EscapedResponse(types.Reload());
+    internal TextCommandResult OnRemoveFactionRequirement(TextCommandCallingArgs args) => EscapedResponse(types.RemoveRequirement((string)args[0], (string)args[1]));
+    internal TextCommandResult OnSetFactionRequirement(TextCommandCallingArgs args) => EscapedResponse(types.SetRequirement((string)args[0], (string)args[1], (int)args[2], (string)args[3] == "consume"));
+    internal TextCommandResult OnSetFactionType(TextCommandCallingArgs args) => EscapedResponse(types.SetProperty((string)args[0], (string)args[1], (string)args[2]));
     internal TextCommandResult OnShowType(TextCommandCallingArgs args)
     {
         if (!types.IsLoaded)
@@ -1479,7 +1546,7 @@ internal sealed class ModCommandHandlers(
         string id = (string)args[0];
         if (!types.TryGetType(id, out var type))
         {
-            return TextCommandResult.Error($"Faction type '{id}' does not exist. " + "Use /factiontype list to see available IDs.");
+            return TextCommandResult.Error(NativeChatText.Escape($"Faction type '{id}' does not exist. Use /factiontype list to see available IDs."));
         }
 
         var lines = new List<string>
@@ -1518,12 +1585,7 @@ internal sealed class ModCommandHandlers(
         var currencyCost = fees == null ? requirements.Currency?.FoundingCost(id) : fees.FoundingCost(id);
         if (currencyCost != null)
             lines.Add($"Currency founding cost: {(fees == null ? requirements.Currency!.FormatAmount(currencyCost.CurrencyId, currencyCost.BaseUnits) : fees.FormatAmount(currencyCost.CurrencyId, currencyCost.BaseUnits))} (consumed).");
-        return TextCommandResult.Success(string.Join("\n", lines));
-    }
-
-    private static TextCommandResult TypeResponse(FactionOperationResult result)
-    {
-        return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
+        return TextCommandResult.Success(NativeChatText.Escape(string.Join("\n", lines)));
     }
 
     #endregion
@@ -1532,8 +1594,7 @@ internal sealed class ModCommandHandlers(
 
     internal static TextCommandResult OnInfluence(TextCommandCallingArgs args, InfluenceService service)
     {
-        var r = service.Handle(args.Caller, (string)args[0], (string[])args[1]);
-        return r.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(r.Message)) : TextCommandResult.Error(NativeChatText.Escape(r.Message));
+        return EscapedResponse(service.Handle(args.Caller, (string)args[0], (string[])args[1]));
     }
 
     #endregion
@@ -1547,7 +1608,7 @@ internal sealed class ModCommandHandlers(
         var caller = args.Caller;
         string? operation = parts.FirstOrDefault();
         const string ledgerHelp = "Use /ledger info <ledger> [page]; deposit <ledger> <currency> [quantity]; "
-            + "withdraw <ledger> <currency> <groupId> <quantity>; pay <sourceLedger> <recipientLedger> <currency> <baseUnits>; history <ledger> [page].\n"
+            + "withdraw <ledger> <currency> <groupIdOrAlias> <quantity>; pay <sourceLedger> <recipientLedger> <currency> <baseUnits>; history <ledger> [page].\n"
             + "Ledger references: me, player:<nameOrUid>, faction:<nameOrId>, server, or ledger ID. Quote references containing spaces.";
         string help = economy == null ? "" : ledgerHelp;
         if (economy?.HasDissolution == true)
@@ -1604,10 +1665,10 @@ internal sealed class ModCommandHandlers(
     private static TextCommandResult OnJournalDissolutionConfirm(TextCommandCallingArgs args, EconomyJournal.JournalEconomyCommands economy,
         string ledger, string token, DateTimeOffset utc)
     {
-        string faction = economy.ConfirmDissolution(args.Caller, ledger, token, utc);
+        var (faction, fullToken) = economy.ConfirmDissolution(args.Caller, ledger, token, utc);
         if (!economy.StartsFactionRemoval)
             return EscapedResponse(FactionOperationResult.Success("Dissolution approved. Run /faction remove to continue."));
-        economy.StartFactionRemoval(args, faction, token, result => ((IServerPlayer)args.Caller.Player!).SendMessage(
+        economy.StartFactionRemoval(args, faction, fullToken, result => ((IServerPlayer)args.Caller.Player!).SendMessage(
             GlobalConstants.GeneralChatGroup, NativeChatText.Escape(result.Message), result.Succeeded ? EnumChatType.Notification : EnumChatType.CommandError));
         return TextCommandResult.Deferred;
     }
@@ -1622,14 +1683,14 @@ internal sealed class ModCommandHandlers(
             FactionOperationResult result;
             if (p.Length == 0 || p[0] == "help")
             {
-                string help = "Use /ledger info <ledger>; deposit <ledger> <currency> [quantity]; withdraw <ledger> <currency> <groupId> <quantity>; pay <sourceLedger> <recipientLedger> <currency> <baseUnits>; history <ledger> [page]; disposal <factionLedger> policy|share|removeshare ...; dissolve <factionLedger> [confirm token].\nLedger references: me, player:<nameOrUid>, faction:<nameOrId>, server, or ledger ID. Quote references containing spaces.";
+                string help = "Use /ledger info <ledger>; deposit <ledger> <currency> [quantity]; withdraw <ledger> <currency> <groupIdOrAlias> <quantity>; pay <sourceLedger> <recipientLedger> <currency> <baseUnits>; history <ledger> [page]; disposal <factionLedger> policy|share|removeshare ...; dissolve <factionLedger> [confirm quoteCodeOrToken].\nLedger references: me, player:<nameOrUid>, faction:<nameOrId>, server, or ledger ID. Quote references containing spaces.";
                 if (caller.HasPrivilege(Privilege.controlserver))
                     help += "\nAdministrator tools: freeze <ledger> true|false <reason>; adjust <ledger> <currency> add|remove <catalogueId|groupId> <quantity> <reason>; transaction <id>; export <id>; recover <id> <reason>; reload; reconcilecatalogue; reconcilepayments; archive info|preview|run.";
-                help += "\nInventory tax refunds: /ledger taxrefund [billId].";
+                help += "\nInventory tax refunds: /ledger taxrefund [billIdOrAlias].";
                 help += "\nBilling progress: /ledger billing status. Administrators may use /ledger billing pause|resume.";
                 help += "\nFor unpaid taxes owed to a dissolving faction: /ledger dissolve <faction-ledger> forgive|treasury.";
                 if (caller.HasPrivilege(Privilege.controlserver))
-                    help += "\nHeld tax payments: /ledger taxresolve list|info|confirm or /ledger taxresolve <billId> treasury|refund <reason>.";
+                    help += "\nHeld tax payments: /ledger taxresolve list|info|confirm or /ledger taxresolve <billIdOrAlias> treasury|refund <reason>.";
                 return TextCommandResult.Success(NativeChatText.Escape(help));
             }
 
@@ -1676,7 +1737,7 @@ internal sealed class ModCommandHandlers(
                     {
                         string reason = service.HistoryReason(t, l);
                         if (t.Outcome.Length > 0) reason += " " + t.Outcome;
-                        return $"{t.Id} | {t.Utc} | {t.Operation} ({t.State}) | Actor: {t.Actor} | {(reason.Length <= 600 ? reason : reason[..600] + "...")}\n" + string.Join("\n", t.Changes.Where(c => c.LedgerId == l.Id).Take(10).Select(c => $"{c.Currency}/{c.GroupId}: {c.Before} -> {c.After}; entry={c.EntryId}; unit value={c.UnitValue}"));
+                        return $"{t.Id} | {t.Utc} | {t.Operation} ({t.State}) | Actor: {PlayerDisplayName.Actor(api, t.Actor)} | {(reason.Length <= 600 ? reason : reason[..600] + "...")}{RecordAlias.TransactionHint(t.Id)}\n" + string.Join("\n", t.Changes.Where(c => c.LedgerId == l.Id).Take(10).Select(c => $"{c.Currency}/{c.GroupId}: {c.Before} -> {c.After}; entry={c.EntryId}; unit value={c.UnitValue}"));
                     })));
                     break;
                 case "disposal" when p.Length >= 4:
@@ -1720,7 +1781,7 @@ internal sealed class ModCommandHandlers(
                 case "transaction" when p.Length == 2:
                     if (!caller.HasPrivilege(Privilege.controlserver))
                         throw new InvalidOperationException("Administrator privilege required.");
-                    string text = JsonSerializer.Serialize(service.Transaction(p[1]) ?? throw new InvalidOperationException("Unknown transaction ID."), new JsonSerializerOptions { WriteIndented = true });
+                    string text = JsonSerializer.Serialize(service.Transaction(p[1]) ?? throw new InvalidOperationException("Unknown transaction ID."), AuditJson);
                     result = FactionOperationResult.Success(text.Length <= 16000 ? text : text[..15000] + "\nRecord truncated for chat; use /ledger export " + p[1]);
                     break;
                 case "export" when p.Length == 2:
@@ -1728,7 +1789,7 @@ internal sealed class ModCommandHandlers(
                         throw new InvalidOperationException("Administrator privilege required.");
                     var export = service.Transaction(p[1]) ?? throw new InvalidOperationException("Unknown transaction ID.");
                     string path = System.IO.Path.Combine(api.GetOrCreateDataPath("FactionFrameworkEconomyAudit"), export.Id + ".json");
-                    System.IO.File.WriteAllText(path, JsonSerializer.Serialize(export, new JsonSerializerOptions { WriteIndented = true }));
+                    AtomicFile.Write(path, JsonSerializer.SerializeToUtf8Bytes(export, AuditJson), overwrite: true);
                     result = FactionOperationResult.Success("Audit record exported to " + path);
                     break;
                 case "recover" when p.Length == 3:
@@ -1736,11 +1797,12 @@ internal sealed class ModCommandHandlers(
                         throw new InvalidOperationException("Administrator privilege required.");
                     if (string.IsNullOrWhiteSpace(p[2]) || p[2].Length > 1000)
                         throw new InvalidOperationException("A recovery reason of 1-1000 characters is required.");
-                    result = currency.Journal.RecoverEconomy(p[1]);
+                    string recoveryId = RecordAlias.Resolve(RecordAlias.Transaction, p[1], currency.Journal.Transactions.Select(t => t.Id));
+                    result = currency.Journal.RecoverEconomy(recoveryId);
                     if (result.Succeeded)
                     {
                         service.ReconcileTransactionReceipts();
-                        EconomyService.Require(service.Commit(service.Data(), "transaction-recovery", EconomyService.Actor(caller), Array.Empty<string>(), p[1] + ": " + p[2]));
+                        EconomyService.Require(service.Commit(service.Data(), "transaction-recovery", EconomyService.Actor(caller), Array.Empty<string>(), recoveryId + ": " + p[2]));
                     }
                     break;
                 case "reload" when p.Length == 1:
@@ -1781,9 +1843,7 @@ internal sealed class ModCommandHandlers(
 
     internal TextCommandResult OnMemberTax(TextCommandCallingArgs args, MembershipTaxCommands service)
     {
-        var result = service.Handle(args.Caller, (string)args[0], (string[])args[1]);
-        string message = NativeChatText.Escape(result.Message);
-        return result.Succeeded ? TextCommandResult.Success(message) : TextCommandResult.Error(message);
+        return EscapedResponse(service.Handle(args.Caller, (string)args[0], (string[])args[1]));
     }
 
     #endregion
@@ -1804,7 +1864,7 @@ internal sealed class ModCommandHandlers(
     {
         var p = (string[])a[0];
         var result = p.Length == 1 && p[0] == "inspect" ? service.Inspect(a.Caller) : p.Length == 2 && p[0] == "issue" ? service.Issue(a.Caller, p[1]) : FactionOperationResult.Error("Use /parcel document issue <parcelNameOrId|@held> or /parcel document inspect.");
-        return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
+        return EscapedResponse(result);
     }
 
     #endregion
@@ -1867,9 +1927,7 @@ internal sealed class ModCommandHandlers(
 
     internal TextCommandResult OnParcelTaxPolicy(TextCommandCallingArgs args, ParcelTaxCommands service)
     {
-        var result = service.Handle(args.Caller, (string)args[0], (string[])args[1]);
-        string message = NativeChatText.Escape(result.Message);
-        return result.Succeeded ? TextCommandResult.Success(message) : TextCommandResult.Error(message);
+        return EscapedResponse(service.Handle(args.Caller, (string)args[0], (string[])args[1]));
     }
 
     #endregion
@@ -1898,7 +1956,7 @@ internal sealed class ModCommandHandlers(
         return $"X {relative.X}, Z {relative.Z}";
     }
 
-    private string Describe(ParcelRecord parcel) => $"{parcel.Name} (ID={parcel.Id})\nStatus: {Status(parcel)} | Owner: {parcels.OwnerDescription(parcel)} | Dimension: {parcel.DimensionId}\n" + $"Area: {parcel.Area} square blocks | subplots: {parcel.Subplots.Count}\n" + $"Created: in-game day {parcel.CreatedGameTotalDays:0.###} | Registered by: {parcel.OwnershipHistory[0].ActorUid}\n" + $"Ownership history: {parcel.OwnershipHistory.Count} event(s) | Latest actor: {parcel.OwnershipHistory[^1].ActorUid} | In-game day: {parcel.OwnershipHistory[^1].GameTotalDays:0.###}\n" + (parcel.OwnerKind == "faction" ? $"Parcel policy: {parcel.LastAppliedPolicyId ?? "none"} | Copied rules: {parcel.PrivilegeRules.Count}\n" : "") + (parcel.PurchaseOffer == null ? "" : "Purchase: " + (parcel.PurchaseOffer.Enabled ? "offer enabled" : "offer disabled") + " | Inspect with /parcel offer <parcel> info\n") + "Coordinates:\n" + Geometry(parcel.Subplots) + $"\nNative protection: {parcels.ProtectionStatus(parcel.Id)}.";
+    private string Describe(ParcelRecord parcel) => $"{parcel.Name} (ID={parcel.Id})\nStatus: {Status(parcel)} | Owner: {parcels.OwnerDescription(parcel)} | Dimension: {parcel.DimensionId}\n" + $"Area: {parcel.Area} square blocks | subplots: {parcel.Subplots.Count}\n" + $"Created: in-game day {parcel.CreatedGameTotalDays:0.###} | Registered by: {PlayerDisplayName.Actor(api, parcel.OwnershipHistory[0].ActorUid)}\n" + $"Ownership history: {parcel.OwnershipHistory.Count} event(s) | Latest actor: {PlayerDisplayName.Actor(api, parcel.OwnershipHistory[^1].ActorUid)} | In-game day: {parcel.OwnershipHistory[^1].GameTotalDays:0.###}\n" + (parcel.OwnerKind == "faction" ? $"Parcel policy: {parcel.LastAppliedPolicyId ?? "none"} | Copied rules: {parcel.PrivilegeRules.Count}\n" : "") + (parcel.PurchaseOffer == null ? "" : "Purchase: " + (parcel.PurchaseOffer.Enabled ? "offer enabled" : "offer disabled") + " | Inspect with /parcel offer <parcel> info\n") + "Coordinates:\n" + Geometry(parcel) + $"\nNative protection: {parcels.ProtectionStatus(parcel.Id)}.";
     internal FactionOperationResult Discard(Caller caller, string[] p)
     {
         try
@@ -1909,8 +1967,10 @@ internal sealed class ModCommandHandlers(
             discards.Prune(DateTimeOffset.UtcNow);
             if (p.Length == 2 && p[0] == "confirm")
             {
-                if (!discards.TryMatch(actor, p[1], actor, DateTimeOffset.UtcNow, out var quote))
-                    throw new InvalidOperationException("Draft discard preview missing, expired or belongs to another administrator.");
+                if (!discards.TryGetValue(actor, out var quote) || PreviewConfirmation.IsExpired(quote.Expires, DateTimeOffset.UtcNow))
+                    throw new InvalidOperationException("Draft discard preview missing or expired.");
+                if (p[1] != quote.Token && parcels.DraftDiscardTarget(caller, p[1]).Id != quote.ParcelId)
+                    throw new InvalidOperationException("Confirmation must match the draft in your preview.");
                 discards.Remove(actor);
                 var result = parcels.DiscardDraft(caller, quote.ParcelId, quote.Snapshot);
                 if (result.Succeeded)
@@ -1924,11 +1984,11 @@ internal sealed class ModCommandHandlers(
             }
 
             if (p.Length != 1)
-                throw new InvalidOperationException("Use /parcel discard <draftNameOrId>, then /parcel discard confirm <token>. Quote names containing spaces.");
+                throw new InvalidOperationException("Use /parcel discard <draftNameOrId>, then /parcel discard confirm <draftNameOrToken>. Quote names containing spaces.");
             var target = parcels.DraftDiscardTarget(caller, p[0]);
             string token = PreviewConfirmation.NewToken();
             discards[actor] = new(token, target.Id, ParcelService.Fingerprint(target), DateTimeOffset.UtcNow.AddSeconds(60));
-            return FactionOperationResult.Success($"Discard EMPTY DRAFT '{target.Name}' (ID={target.Id}). This deletes the record without an archive or refund. No land will be released.\nConfirm within 60 seconds:\n/parcel discard confirm {token}");
+            return FactionOperationResult.Success($"Discard EMPTY DRAFT '{target.Name}' (ID={target.Id}). This deletes the record without an archive or refund. No land will be released.\nConfirm within 60 seconds by typing: /parcel discard confirm {FactionCommandArguments.Quote(target.Name)}\nFull-token confirmation:\n/parcel discard confirm {token}");
         }
         catch (Exception error)
         {
@@ -1936,11 +1996,20 @@ internal sealed class ModCommandHandlers(
         }
     }
 
-    private string Geometry(IEnumerable<ParcelSubplot> plots) => string.Join("\n", plots.Select((s, i) =>
+    private string Geometry(ParcelRecord parcel) => string.Join("\n", parcel.Subplots.Select(s =>
     {
         var start = RelativePosition(s.MinX, s.MinZ);
         var end = RelativePosition(s.MaxX, s.MaxZ);
-        return $"{i + 1}. {s.Id}: Start: [X: {start.X}, Z: {start.Z}] End: [X: {end.X}, Z: {end.Z}] - {s.Area} sq. blocks";
+        return $"{parcel.SubplotLabel(s)}: Start: [X: {start.X}, Z: {start.Z}] End: [X: {end.X}, Z: {end.Z}] - {s.Area} sq. blocks"
+            + Marker("Start", s.StartMarker) + Marker("End", s.EndMarker);
+
+        string Marker(string corner, ParcelMarkerCorner? marker)
+        {
+            if (marker == null) return "";
+            var relative = marker.Position(parcel.DimensionId).ToLocalPosition(api);
+            string state = marker.RelocationId == null ? "locked" : "awaiting replacement";
+            return $"\n   {corner} marker: [X: {relative.X}, Y: {relative.Y}, Z: {relative.Z}] ({state})";
+        }
     }));
     internal TextCommandResult OnBuyParcel(TextCommandCallingArgs args)
     {
@@ -1983,7 +2052,7 @@ internal sealed class ModCommandHandlers(
             {
                 case "repairhistory":
                     var repairsHistory = parcels.ProtectionRepairHistory(args.Caller, (string)args[0]);
-                    string auditText = repairsHistory.Count == 0 ? "No protection repairs recorded for this parcel." : "Protection repair audit (latest 20):\n" + string.Join("\n", repairsHistory.TakeLast(20).Reverse().Select(e => $"{e.Id} | Parcel: {e.ParcelId} | Actor: {e.ActorUid} | UTC: {e.CompletedUtc} | In-game day: {e.GameTotalDays:0.###}"));
+                    string auditText = repairsHistory.Count == 0 ? "No protection repairs recorded for this parcel." : "Protection repair audit (latest 20):\n" + string.Join("\n", repairsHistory.TakeLast(20).Reverse().Select(e => $"{e.Id} | Parcel: {e.ParcelId} | Actor: {PlayerDisplayName.Actor(api, e.ActorUid)} [UID: {e.ActorUid}] | UTC: {e.CompletedUtc} | In-game day: {e.GameTotalDays:0.###}"));
                     return TextCommandResult.Success(NativeChatText.Escape(auditText));
                 case "sync":
                     var sync = parcels.ReconcileProtection();
@@ -1994,21 +2063,25 @@ internal sealed class ModCommandHandlers(
                     break;
                 case "changes":
                     var changed = parcels.Find(Value());
-                    message = $"Boundary history for '{changed.Name}' (ID={changed.Id}):\n" + (changed.BoundaryHistory.Count == 0 ? "No expansion or subplot-release events recorded." : string.Join("\n", changed.BoundaryHistory.Select(e => $"{e.Id}: {e.Operation} | In-game day {e.GameTotalDays:0.###} | Actor: {e.ActorUid} | Area: {e.AreaBefore} -> {e.AreaAfter} | Added IDs: {string.Join(",", e.AddedSubplotIds)} | Removed IDs: {string.Join(",", e.RemovedSubplotIds)} | Transaction: {e.TransactionId ?? "none"}")));
+                    message = $"Boundary history for '{changed.Name}' (ID={changed.Id}):\n" + (changed.BoundaryHistory.Count == 0 ? "No expansion or subplot-release events recorded." : string.Join("\n", changed.BoundaryHistory.Select(e => $"{e.Id}: {e.Operation} | In-game day {e.GameTotalDays:0.###} | Actor: {PlayerDisplayName.Actor(api, e.ActorUid)} | Area: {e.AreaBefore} -> {e.AreaAfter} | Added IDs: {string.Join(",", e.AddedSubplotIds)} | Removed IDs: {string.Join(",", e.RemovedSubplotIds)} | Transaction: {e.TransactionId ?? "none"}")));
                     if (changed.SubdivisionHistory.Count > 0)
-                        message += "\nSubdivisions:\n" + string.Join("\n", changed.SubdivisionHistory.Select(e => $"{e.Id}: source={e.SourceParcelId} | created={e.CreatedParcelId} | In-game day {e.GameTotalDays:0.###} | Actor: {e.ActorUid} | Area: {e.AreaBefore} -> {e.RemainingArea} + {e.CreatedArea} | Moved IDs: {string.Join(",", e.MovedSubplotIds)}"));
+                        message += "\nSubdivisions:\n" + string.Join("\n", changed.SubdivisionHistory.Select(e => $"{e.Id}: source={e.SourceParcelId} | created={e.CreatedParcelId} | In-game day {e.GameTotalDays:0.###} | Actor: {PlayerDisplayName.Actor(api, e.ActorUid)} | Area: {e.AreaBefore} -> {e.RemainingArea} + {e.CreatedArea} | Moved IDs: {string.Join(",", e.MovedSubplotIds)}"));
                     if (changed.AssemblyHistory.Count > 0)
-                        message += "\nAssemblies:\n" + string.Join("\n", changed.AssemblyHistory.Select(e => $"{e.Id}: survivor={e.SurvivorParcelId} | In-game day {e.GameTotalDays:0.###} | Actor: {e.ActorUid} | Area: {e.AreaBefore} -> {e.AreaAfter} | Absorbed: {string.Join("; ", e.Absorbed.Select(a => a.ParcelId + " [" + a.Area + " square blocks; subplot IDs: " + string.Join(",", a.SubplotIds) + "]"))}"));
+                        message += "\nAssemblies:\n" + string.Join("\n", changed.AssemblyHistory.Select(e => $"{e.Id}: survivor={e.SurvivorParcelId} | In-game day {e.GameTotalDays:0.###} | Actor: {PlayerDisplayName.Actor(api, e.ActorUid)} | Area: {e.AreaBefore} -> {e.AreaAfter} | Absorbed: {string.Join("; ", e.Absorbed.Select(a => a.ParcelId + " [" + a.Area + " square blocks; subplot IDs: " + string.Join(",", a.SubplotIds) + "]"))}"));
                     break;
                 case "history":
                     var historical = parcels.Find(Value());
-                    message = $"Ownership history for '{historical.Name}' (ID={historical.Id}):\n" + string.Join("\n", historical.OwnershipHistory.Select((h, i) => $"{i + 1}. In-game day {h.GameTotalDays:0.###} | Owner: {h.OwnerKind}{(h.OwnerId == null ? "" : " (ID=" + h.OwnerId + ")")} | Actor: {h.ActorUid}" + (h.Gift == null ? "" : $" | Gift: {h.Gift.OfferId} | Offered by: {h.Gift.GiverUid}")));
+                    message = $"Ownership history for '{historical.Name}' (ID={historical.Id}):\n" + string.Join("\n", historical.OwnershipHistory.Select((h, i) => $"{i + 1}. In-game day {h.GameTotalDays:0.###} | Owner: {parcels.OwnerDescription(h.OwnerKind, h.OwnerId)} | Actor: {PlayerDisplayName.Actor(api, h.ActorUid)}" + (h.Gift == null ? "" : $" | Gift: {h.Gift.OfferId} | Offered by: {PlayerDisplayName.Resolve(api, h.Gift.GiverUid)}")));
                     break;
                 case "info":
                     var inspected = parcels.Find(Value());
                     message = Describe(inspected);
                     if (inspected.SaleOffer != null && (describeJournalSale?.Invoke(inspected) ?? sales?.Describe(inspected)) is { } listing)
                         message += "\n" + listing;
+                    break;
+                case "bounds":
+                    if (Player() is not IServerPlayer viewer) throw new InvalidOperationException("This command requires an in-game player.");
+                    message = parcels.ToggleBoundaryHighlight(viewer, args.Caller, args[0] as string);
                     break;
                 case "here":
                     var position = Player().Entity.Pos.AsBlockPos;
@@ -2039,9 +2112,9 @@ internal sealed class ModCommandHandlers(
                     var parcel = parcels.Find(workspace.ParcelId);
                     ParcelCornerSelection.ValidateStart(first, parcel.DimensionId, api.WorldManager.MapSizeX, api.WorldManager.MapSizeZ,
                         "Start corner must be inside the parcel's world dimension and map bounds.");
-                    workspace.Temporary = new(first, "Set the end corner with /parcel addsubplot end first.",
+                    workspace.Temporary = new(parcels.NewAliasedId(RecordAlias.TemporarySubplot), first, "Set the end corner with /parcel addsubplot end first.",
                         "Both corners must be in the same dimension.");
-                    message = $"Temporary subplot {workspace.Temporary.Id} created for '{parcel.Name}'. Start: {Coordinates(first)} (relative to world spawn). Move to the end corner and run /parcel addsubplot end.";
+                    message = $"Temporary subplot {workspace.Temporary.Id} created for '{parcel.Name}' (alias {workspace.Temporary.Alias}). Start: {Coordinates(first)} (relative to world spawn). Move to the end corner and run /parcel addsubplot end.";
                     break;
                 case "subplot-end":
                     var ending = Active();
@@ -2053,7 +2126,7 @@ internal sealed class ModCommandHandlers(
                     var inspecting = Active();
                     var temp = Temporary(inspecting);
                     var target = parcels.Find(inspecting.ParcelId);
-                    message = $"Temporary subplot {temp.Id} for '{target.Name}' ({target.Id})\nCoordinates: relative to world spawn\nStart: {Coordinates(temp.Start)}, dimension {temp.Start.dimension}\n";
+                    message = $"Temporary subplot {temp.Id} (alias {temp.Alias}) for '{target.Name}' ({target.Id})\nCoordinates: relative to world spawn\nStart: {Coordinates(temp.Start)}, dimension {temp.Start.dimension}\n";
                     if (temp.End == null)
                         message += "End: unset. Use /parcel addsubplot end.";
                     else
@@ -2087,11 +2160,11 @@ internal sealed class ModCommandHandlers(
                     throw new InvalidOperationException("Unknown parcel command.");
             }
 
-            return TextCommandResult.Success(message);
+            return TextCommandResult.Success(NativeChatText.Escape(message));
         }
         catch (Exception ex)
         {
-            return TextCommandResult.Error(ex.Message);
+            return TextCommandResult.Error(NativeChatText.Escape(ex.Message));
         }
     }
 
@@ -2105,6 +2178,8 @@ internal sealed class ModCommandHandlers(
         => EscapedResponse(service.Offers.Offer(args.Caller, (string)args[0], (string[])args[1]));
 
     internal TextCommandResult OnParcelCommand(TextCommandCallingArgs args, string operation) => OnParcel(operation, args);
+    internal TextCommandResult OnParcelMarker(TextCommandCallingArgs args)
+        => EscapedResponse(parcels.MarkerCommand(args.Caller, (string[])args[0]));
     internal TextCommandResult OnParcelOffer(TextCommandCallingArgs args)
     {
         var result = purchases?.Offer(args.Caller, (string)args[0], (string[])args[1]) ?? FactionOperationResult.Error("Purchase service unavailable.");
@@ -2136,6 +2211,8 @@ internal sealed class ModCommandHandlers(
     internal TextCommandResult OnParcelSubplot(TextCommandCallingArgs args, string operation) => OnParcel(operation, args);
     private void OnPlayerDisconnect(IServerPlayer player)
     {
+        parcels.FenceSurvey.Disarm(player);
+        parcels.BoundaryHighlight.ForgetRegistered(player);
         workspaces.Remove(player.PlayerUID);
         discards.Remove(player.PlayerUID);
         repairs.Forget(player.PlayerUID);
@@ -2177,14 +2254,14 @@ internal sealed class ModCommandHandlers(
         var options = args[1] as string[] ?? System.Array.Empty<string>();
         bool leave = options.Length > 0 && options[0].Equals("leaveparents", System.StringComparison.OrdinalIgnoreCase);
         if (options.Length > (leave ? 2 : 1))
-            return TextCommandResult.Error("Use /faction separate \"child\" [leaveparents] [confirmation-token].");
+            return TextCommandResult.Error("Use /faction separate \"child\" [leaveparents] [quoteCodeOrToken].");
         string? token = options.Length > (leave ? 1 : 0) ? options[leave ? 1 : 0] : null;
-        return ToChat(factions.SeparateFaction(args.Caller.Player, (string)args[0], false, token, leave));
+        return EscapedResponse(factions.SeparateFaction(args.Caller.Player, (string)args[0], false, token, leave));
     }
 
-    internal TextCommandResult OnSecede(TextCommandCallingArgs args) => ToChat(factions.SeparateFaction(args.Caller.Player, (string)args[0], true, args[1] as string));
-    internal TextCommandResult OnSecessionPolicy(TextCommandCallingArgs args) => ToChat(factions.ConfigureSeparation(args.Caller.Player, args[0] as string[] ?? System.Array.Empty<string>()));
-    internal TextCommandResult OnSeparationStatus(TextCommandCallingArgs args, string command) => ToChat(command is "traitor" or "cleartraitor" ? factions.ManageTraitor(args.Caller.Player, (string)args[0], command == "cleartraitor") : factions.ApproveSeparation(args.Caller.Player, (string)args[0], command == "revokeseparation"));
+    internal TextCommandResult OnSecede(TextCommandCallingArgs args) => EscapedResponse(factions.SeparateFaction(args.Caller.Player, (string)args[0], true, args[1] as string));
+    internal TextCommandResult OnSecessionPolicy(TextCommandCallingArgs args) => EscapedResponse(factions.ConfigureSeparation(args.Caller.Player, args[0] as string[] ?? System.Array.Empty<string>()));
+    internal TextCommandResult OnSeparationStatus(TextCommandCallingArgs args, string command) => EscapedResponse(command is "traitor" or "cleartraitor" ? factions.ManageTraitor(args.Caller.Player, (string)args[0], command == "cleartraitor") : factions.ApproveSeparation(args.Caller.Player, (string)args[0], command == "revokeseparation"));
 
     #endregion
 
@@ -2192,16 +2269,12 @@ internal sealed class ModCommandHandlers(
 
     internal static TextCommandResult OnTaxForgive(TextCommandCallingArgs args, ParcelTaxCreditorLog service, EconomyService? economy = null)
     {
-        var result = service.Forgive(args.Caller, (string[])args[0], economy);
-        string message = NativeChatText.Escape(result.Message);
-        return result.Succeeded ? TextCommandResult.Success(message) : TextCommandResult.Error(message);
+        return EscapedResponse(service.Forgive(args.Caller, (string[])args[0], economy));
     }
 
     internal static TextCommandResult OnTaxLog(TextCommandCallingArgs args, ParcelTaxCreditorLog service)
     {
-        var result = service.Handle(args.Caller, (string)args[0], (string[])args[1]);
-        string message = NativeChatText.Escape(result.Message);
-        return result.Succeeded ? TextCommandResult.Success(message) : TextCommandResult.Error(message);
+        return EscapedResponse(service.Handle(args.Caller, (string)args[0], (string[])args[1]));
     }
 
     #endregion

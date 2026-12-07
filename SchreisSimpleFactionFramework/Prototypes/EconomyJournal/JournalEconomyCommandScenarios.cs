@@ -84,12 +84,14 @@ public sealed class JournalEconomyCommandScenarios : AtlasScenarioBase
         await Say(member, $"/ledger info {reference}", "direct permission");
 
         string group = Assert.Single(host.Read().Account(source, "coins")!.Coins.Values).Id;
-        await Say(owner, $"/ledger info {source} 1", "Group " + group);
+        string groupAlias = RecordAlias.Format(RecordAlias.CoinGroup, group);
+        string details = await Say(owner, $"/ledger info {source} 1", "Group " + group);
+        Assert.Contains(groupAlias, details);
         await Say(owner, $"/ledger info {source} 2", "Page 2/1");
         await Say(member, $"/ledger withdraw {reference} coins {group} 1", "direct permission");
         permissions.Clear();
         permissions.Add(FactionPermission.LedgerWithdraw);
-        await Say(member, $"/ledger withdraw {reference} coins {group} 1", "Withdrawal completed");
+        await Say(member, $"/ledger withdraw {reference} coins {groupAlias} 1", "Withdrawal completed");
         Assert.Equal(8, host.Read().Balance(source, "coins"));
         var restored = Assert.Single(InventoryPaymentFixture.Slots(member.Player), s => s.Itemstack != null).Itemstack!;
         Assert.Equal(2, restored.StackSize);
@@ -129,29 +131,38 @@ public sealed class JournalEconomyCommandScenarios : AtlasScenarioBase
         using var host = Host();
         InventoryPaymentFixture.Hold(World.Api, payer.Player, 1);
 
-        async Task<string> Quote()
+        async Task<(string Full, string Short)> Quote()
         {
             string text = await Say(payer, $"/currency pay \"{payee.Player.PlayerName}\" coins 13", "Expires in 60 seconds");
-            return Assert.Single(text.Split('\n'), line => line.StartsWith("/currency confirm ", StringComparison.Ordinal)).Trim();
+            string full = Assert.Single(text.Split('\n'), line => line.StartsWith("/currency confirm ", StringComparison.Ordinal)).Trim();
+            const string prefix = "Confirm within 60 seconds by typing: ";
+            string shortForm = Assert.Single(text.Split('\n'), line => line.StartsWith(prefix, StringComparison.Ordinal))[prefix.Length..].Trim();
+            return (full, shortForm);
         }
 
         long before = host.Read().Sequence;
         await Say(payer, $"/currency pay {payer.Player.PlayerName} coins 13", "Source and recipient must differ");
         await Say(payer, "/currency pay MissingPlayer coins 13", "Recipient must be online");
-        string quote = await Quote();
-        await Say(payee, quote, "preview is missing or expired");
+        var quote = await Quote();
+        await Say(payee, quote.Full, "preview is missing or expired");
+        await Say(payee, quote.Short, "must match the recipient");
         Assert.Equal(before, host.Read().Sequence);
         Assert.Equal(32, InventoryPaymentFixture.Value(payer.Player));
         Assert.Equal(0, InventoryPaymentFixture.Value(payee.Player));
 
-        string current = await Quote();
-        await Say(payer, quote, "preview is missing or expired");
-        await Say(payer, current, "Paid");
-        string id = current.Split(' ')[^1];
+        var current = await Quote();
+        await Say(payer, quote.Full, "preview is missing or expired");
+        await Say(payer, quote.Short, "must match the recipient");
+        string wrongRecipient = current.Short.Replace(payee.Player.PlayerName, payer.Player.PlayerName, StringComparison.Ordinal);
+        await Say(payer, wrongRecipient, "must match the recipient");
+        await Say(payer, current.Short, "Paid");
+        string id = current.Full.Split(' ')[^1];
         Assert.Equal(13, host.Read().Transaction(id)!.Currencies["coins"].Delivered);
         before = host.Read().Sequence;
-        await Say(payer, current, "Payment already completed");
-        await Say(payee, current, "preview is missing or expired");
+        await Say(payer, current.Full, "Payment already completed");
+        await Say(payer, current.Short, "must match the recipient");
+        await Say(payee, current.Full, "preview is missing or expired");
+        await Say(payee, "/currency ledger " + RecordAlias.Format(RecordAlias.Transaction, id), "settled");
         Assert.Equal(before, host.Read().Sequence);
         Assert.Equal(19, InventoryPaymentFixture.Value(payer.Player));
         Assert.Equal(13, InventoryPaymentFixture.Value(payee.Player));

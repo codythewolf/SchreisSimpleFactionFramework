@@ -4,15 +4,22 @@ using Vintagestory.API.Server;
 
 namespace FactionFramework;
 
-internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandlers handlers, FactionService factions)
+internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandlers handlers, FactionService factions,
+    ServerCommandScope? scope = null)
 {
+    private static IChatCommand CreateRoot(ICoreServerAPI api, ServerCommandScope? scope, string name, params string[] aliases)
+    {
+        var root = scope?.CreateRoot(name, aliases) ?? api.ChatCommands.Create(name);
+        return aliases.Length == 0 ? root : root.WithAlias(aliases);
+    }
+
     internal void RegisterCommon(ParcelAuthorityService authority, ParcelDocumentService documents, ParcelGiftService gifts,
         ParcelTaxCommands parcelTax, MembershipTaxCommands membershipTax)
     {
         RegisterParcels();
         RegisterParcelDocuments(documents);
         RegisterParcelGifts(gifts);
-        api.ChatCommands.Create("factionsync")
+        CreateRoot(api, scope, "factionsync")
             .WithDescription("Reconcile faction native groups with current effective membership.")
             .RequiresPrivilege(Privilege.controlserver)
             .HandleWith(handlers.OnFactionSync);
@@ -35,7 +42,9 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
         RegisterTerritory(authority);
         RegisterParcelTaxPolicies(parcelTax);
         RegisterMembershipTax(membershipTax);
+#if SSFF_DEVELOPER_DIAGNOSTICS
         RegisterFactionDiagnostics();
+#endif
     }
 
     internal void RegisterLegacyEconomy(EconomyService economy, CurrencyLedgerService credits, InfluenceService influence,
@@ -77,7 +86,7 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
 
     private void RegisterFaction()
     {
-        api.ChatCommands.Create("faction")
+        CreateRoot(api, scope, "faction")
             .WithDescription("Player faction commands. Enclose each name or value containing spaces in double quotes.")
             .RequiresPrivilege(Privilege.chat)
             .RequiresPlayer()
@@ -92,6 +101,16 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
             .BeginSubCommand("list")
                 .WithDescription("List factions in this world.")
                 .HandleWith(factions.AuditedHandler(handlers.OnListFactions, "faction list"))
+            .EndSubCommand()
+
+            .BeginSubCommand("charter")
+                .WithDescription("Administrator commands for faction founding charters.")
+                .RequiresPrivilege(Privilege.controlserver)
+                .BeginSubCommand("issue")
+                    .WithDescription("Issue a Blank Charter for an enabled faction type to your inventory.")
+                    .WithArgs(new FactionQuotedArgumentParser("type", mandatory: true, last: true))
+                    .HandleWith(handlers.OnIssueBlankCharter)
+                .EndSubCommand()
             .EndSubCommand()
 
             .BeginSubCommand("create")
@@ -126,7 +145,7 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
             .EndSubCommand()
 
             .BeginSubCommand("separate")
-                .WithDescription("Preview friendly separation after parent approval; repeat with the displayed confirmation token.")
+                .WithDescription("Preview friendly separation after parent approval; repeat with the displayed quote code or full token.")
                 .WithArgs(new FactionQuotedArgumentParser("child name", last: false), new FactionQuotedOptionsParser("options"))
                 .HandleWith(factions.AuditedHandler(handlers.OnFriendlySeparation, "faction separate"))
             .EndSubCommand()
@@ -299,6 +318,13 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
             .BeginSubCommand("recoverleave")
                 .WithDescription("Retry native group synchronization.")
                 .HandleWith(factions.AuditedHandler(handlers.OnRecoverDeparture, "faction recoverleave"))
+            .EndSubCommand()
+
+            .BeginSubCommand("recovermembership")
+                .WithDescription("Retry an unresolved administrator membership restoration for a native group.")
+                .RequiresPrivilege(Privilege.controlserver)
+                .WithArgs(api.ChatCommands.Parsers.IntRange("groupId", 1, int.MaxValue))
+                .HandleWith(handlers.OnRecoverRemovalMembership)
             .EndSubCommand();
         RegisterFactionRanks();
         RegisterSeparation();
@@ -326,7 +352,7 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
             string description = command switch
             {
                 "ranks" => "List ranks, precedence, entry rank and delegated permissions: faction name.",
-                "childleader" => "Configure direct child leaders' parent rank: parent preview rank; then set rank preview token.",
+                "childleader" => "Configure direct child leaders' parent rank: parent preview rank; then set rank with the displayed quote code or full token.",
                 "approvechildleader" => "Approve a nominated child successor's exact parent rank: child faction name.",
                 "revokechildleader" => "Withdraw a child successor's parent-rank approval: child faction name.",
                 "rank" => "Configure ranks: faction action rank or name options. Actions: create, rename, precedence, permission, assignable, entry, previewdelete, delete.",
@@ -385,8 +411,8 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
         var root = api.ChatCommands.Get("faction");
         root
             .BeginSubCommand("secede")
-                .WithDescription("Preview unilateral secession, membership removals, Mutiny and penalties. Confirm with the displayed token.")
-                .WithArgs(new FactionQuotedArgumentParser("child name", last: false), new FactionQuotedArgumentParser("confirmation token", mandatory: false))
+                .WithDescription("Preview unilateral secession, membership removals, Mutiny and penalties. Confirm with the displayed quote code or full token.")
+                .WithArgs(new FactionQuotedArgumentParser("child name", last: false), new FactionQuotedArgumentParser("quote code or token", mandatory: false))
                 .HandleWith(factions.AuditedHandler(handlers.OnSecede, "faction secede"))
             .EndSubCommand();
         foreach (string operation in new[]
@@ -416,9 +442,7 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
 
     private void RegisterFactionTypes()
     {
-        api.ChatCommands/* /factiontype */
-        .Create("factiontype")
-            .WithAlias("ftype")
+        CreateRoot(api, scope, "factiontype", "ftype")
             .WithDescription("Manage faction type definitions.")
             .RequiresPrivilege(Privilege.controlserver)/* /factiontype list */
         
@@ -479,7 +503,7 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
 
     private void RegisterFactionTags()
     {
-        api.ChatCommands.Create("factiontag")
+        CreateRoot(api, scope, "factiontag")
             .WithDescription("Manage charter replacement tags.")
             .RequiresPrivilege(Privilege.controlserver)
 
@@ -507,10 +531,10 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
             .EndSubCommand();
     }
 
+#if SSFF_DEVELOPER_DIAGNOSTICS
     private void RegisterFactionDiagnostics()
     {
-        api.ChatCommands.Create("factiongroupdebug")
-            .WithAlias("fgd", "fgdebug")
+        CreateRoot(api, scope, "factiongroupdebug", "fgd", "fgdebug")
             .WithDescription("Inspect and test native group integration.")
             .RequiresPrivilege(Privilege.controlserver)
             .RequiresPlayer()
@@ -645,6 +669,8 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
             .EndSubCommand();
     }
 
+#endif
+
     private void RegisterCurrency()
         => RegisterCurrencyCatalogue(CurrencyRoot(api), handlers.OnCurrencyCommand);
 
@@ -674,13 +700,13 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
         Add("cost", "Set a faction type's additional consumed currency founding cost.", true, "faction type", "currency tag", "base units");
         Add("clearcost", "Remove a faction type's currency founding cost.", true, "faction type");
         Add("transactions", "List the latest 20 currency, founding and parcel transaction outcomes.", true);
-        Add("transaction", "Inspect one transaction and its item changes.", true, "transaction ID");
+        Add("transaction", "Inspect one transaction and its item changes by alias or full ID.", true, "transaction reference");
         void Add(string operation, string description, bool admin, params string[] names)
             => RegisterCurrencyOperation(root, operation, description, admin, handler, names);
     }
 
-    private static IChatCommand CurrencyRoot(ICoreServerAPI api)
-        => api.ChatCommands.Create("currency")
+    private static IChatCommand CurrencyRoot(ICoreServerAPI api, ServerCommandScope? scope = null)
+        => CreateRoot(api, scope, "currency")
             .WithDescription("Currency catalogue and payments. Quote values containing spaces.")
             .RequiresPrivilege(Privilege.chat);
 
@@ -699,15 +725,31 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
     private static void RegisterWalletPayments(IChatCommand root, System.Func<TextCommandCallingArgs, string, TextCommandResult> handler)
     {
         RegisterCurrencyOperation(root, "pay", "Preview a payment to an online player.", false, handler, "player", "currency tag", "base units");
-        RegisterCurrencyOperation(root, "confirm", "Confirm a payment preview within 60 seconds.", false, handler, "transaction ID");
+        root.BeginSubCommand("confirm")
+            .WithDescription("Confirm a carried payment within 60 seconds using the recipient and quote code, or the full token.")
+            .WithArgs(new FactionQuotedOptionsParser("recipient and quote code / full token"))
+            .HandleWith(args => handler(args, "confirm"))
+            .EndSubCommand();
     }
 
     private void RegisterParcels()
     {
-        var root = ParcelRoot(api);
+        var root = ParcelRoot(api, scope);
         Add("list", "List registered parcels and drafts.", false);
         Add("info", "Inspect a parcel by name or stable ID.", false, "parcel");
+        root.BeginSubCommand("bounds")
+            .WithDescription("Toggle your in-world boundary display for a registered parcel or the parcel at your feet.")
+            .RequiresPlayer()
+            .WithArgs(new FactionQuotedArgumentParser("parcel", mandatory: false))
+            .HandleWith(args => handlers.OnParcelCommand(args, "bounds"))
+            .EndSubCommand();
         Add("changes", "Inspect parcel boundary changes.", false, "parcel");
+        root.BeginSubCommand("marker")
+            .WithDescription("Link, lift, or replace a Parcel Marker at a registered subplot corner.")
+            .RequiresPlayer()
+            .WithArgs(new FactionQuotedOptionsParser("link parcel subplot start|end / lift / replace parcel subplot start|end"))
+            .HandleWith(handlers.OnParcelMarker)
+            .EndSubCommand();
         Add("history", "Inspect parcel registration and ownership changes.", false, "parcel");
         Add("here", "Inspect the parcel at your feet.", false);
         Add("sync", "Verify native parcel protection and migrate unlinked parcel records.", true);
@@ -716,7 +758,7 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
             .BeginSubCommand("repair")
                 .WithDescription("Preview and confirm restoring a missing native claim without replacing existing claims.")
                 .RequiresPrivilege(Privilege.controlserver)
-                .WithArgs(new FactionQuotedOptionsParser("parcel / confirm token"))
+                .WithArgs(new FactionQuotedOptionsParser("parcel / confirm parcel or token"))
                 .HandleWith(handlers.OnRepairParcel)
             .EndSubCommand();
         Add("select", "Select a parcel for adding subplots; clears your temporary subplot.", true, "parcel");
@@ -724,7 +766,7 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
             .BeginSubCommand("discard")
                 .WithDescription("Preview and confirm deleting an empty unowned draft.")
                 .RequiresPrivilege(Privilege.controlserver)
-                .WithArgs(new FactionQuotedOptionsParser("draft / confirm token"))
+                .WithArgs(new FactionQuotedOptionsParser("draft / confirm draft or token"))
                 .HandleWith(handlers.OnDiscardParcel)
             .EndSubCommand();
         root
@@ -761,7 +803,7 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
             .BeginSubCommand("owner")
                 .WithDescription("Preview an administrator ownership assignment, then confirm it.")
                 .RequiresPrivilege(Privilege.controlserver)
-                .WithArgs(new FactionQuotedOptionsParser("parcel owner recipient / confirm token"))
+                .WithArgs(new FactionQuotedOptionsParser("parcel and destination / confirm parcel and destination or token"))
                 .HandleWith(handlers.OnParcelOwner)
             .EndSubCommand();
         foreach (string operation in new[]
@@ -805,7 +847,7 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
         root
             .BeginSubCommand("ledger")
                 .WithDescription("Inspect your credits and transactions; administrators can inspect all.")
-                .WithArgs(new FactionQuotedOptionsParser("optional transaction ID"))
+                .WithArgs(new FactionQuotedOptionsParser("optional transaction alias or ID"))
                 .HandleWith(inspect)
             .EndSubCommand();
     }
@@ -813,17 +855,17 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
     private void RegisterLedger(EconomyService service)
         => RegisterLedger(api, args => handlers.OnLedger(args, service));
 
-    internal static void RegisterLedger(ICoreServerAPI api, OnCommandDelegate handler)
+    internal static void RegisterLedger(ICoreServerAPI api, OnCommandDelegate handler, ServerCommandScope? scope = null)
     {
-        api.ChatCommands.Create("ledger")
+        CreateRoot(api, scope, "ledger")
             .WithDescription("Stored currencies, payments, history and faction fund disposal. Quote values containing spaces.")
             .RequiresPrivilege(Privilege.chat)
             .WithArgs(new FactionQuotedOptionsParser("operation"))
             .HandleWith(handler);
     }
 
-    private static IChatCommand ParcelRoot(ICoreServerAPI api)
-        => api.ChatCommands.Create("parcel").WithDescription("Parcel records, native protection and subplot creation.")
+    private static IChatCommand ParcelRoot(ICoreServerAPI api, ServerCommandScope? scope)
+        => CreateRoot(api, scope, "parcel").WithDescription("Parcel records, native protection and subplot creation.")
             .RequiresPrivilege(Privilege.chat);
 
     private static void RegisterParcelPurchase(IChatCommand root, OnCommandDelegate offer, OnCommandDelegate buy)
@@ -834,16 +876,16 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
             .HandleWith(offer).EndSubCommand();
         root.BeginSubCommand("buy")
             .WithDescription("Preview and confirm a listed parcel purchase using inventory or an authorized ledger.")
-            .WithArgs(new FactionQuotedOptionsParser("parcel [faction name] [inventory / ledger source] / confirm token"))
+            .WithArgs(new FactionQuotedOptionsParser("parcel [faction name] [inventory / ledger source] / confirm parcel and quote code or token"))
             .HandleWith(buy).EndSubCommand();
     }
 
     private void RegisterCoffer(EconomyService service)
         => RegisterCoffer(api, args => handlers.OnCoffer(args, service));
 
-    private static void RegisterCoffer(ICoreServerAPI api, OnCommandDelegate handler)
+    private static void RegisterCoffer(ICoreServerAPI api, OnCommandDelegate handler, ServerCommandScope? scope = null)
     {
-        api.ChatCommands.Create("coffer")
+        CreateRoot(api, scope, "coffer")
             .WithDescription("Acquire, assign, inspect and replace currency Coffers.")
             .RequiresPrivilege(Privilege.chat)
             .WithArgs(new FactionQuotedOptionsParser("operation"))
@@ -960,15 +1002,16 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
                 .HandleWith(handler)
             .EndSubCommand();
 
-    internal static void RegisterJournalCoffer(ICoreServerAPI api, EconomyJournal.JournalCofferCommands commands)
-        => RegisterCoffer(api, args => ModCommandHandlers.OnJournalCoffer(args, commands));
+    internal static void RegisterJournalCoffer(ICoreServerAPI api, EconomyJournal.JournalCofferCommands commands, ServerCommandScope? scope)
+        => RegisterCoffer(api, args => ModCommandHandlers.OnJournalCoffer(args, commands), scope);
 
-    internal static void RegisterJournalParcel(ICoreServerAPI api, EconomyJournal.JournalParcelCommands commands, bool structuralCommands)
+    internal static void RegisterJournalParcel(ICoreServerAPI api, EconomyJournal.JournalParcelCommands commands, bool structuralCommands,
+        ServerCommandScope? scope)
     {
         var root = api.ChatCommands.FirstOrDefault(entry => entry.Key == "parcel").Value;
         if (root?.Subcommands.Any(c => c.Name is "offer" or "buy" or "sale" or "claim" or "wilderness" or "expand" or "expansion") == true)
             throw new System.InvalidOperationException("Journal parcel payments require unused parcel payment command names.");
-        root ??= ParcelRoot(api);
+        root ??= ParcelRoot(api, scope);
         RegisterParcelPurchase(root, args => ModCommandHandlers.OnJournalParcelOffer(args, commands),
             args => ModCommandHandlers.OnJournalBuyParcel(args, commands));
         RegisterParcelSales(root, args => ModCommandHandlers.OnJournalParcelSale(args, commands));
@@ -1050,9 +1093,10 @@ internal sealed class ModCommandRegistration(ICoreServerAPI api, ModCommandHandl
             RegisterTaxNotebooks(api, args => ModCommandHandlers.OnIssueTaxNotebook(args, notebooks), args => ModCommandHandlers.OnReadTaxNotebook(args, notebooks));
     }
 
-    internal static void RegisterJournalCurrency(ICoreServerAPI api, EconomyJournal.JournalEconomyCommands commands, EconomyJournal.JournalRuntime runtime)
+    internal static void RegisterJournalCurrency(ICoreServerAPI api, EconomyJournal.JournalEconomyCommands commands, EconomyJournal.JournalRuntime runtime,
+        ServerCommandScope? scope)
     {
-        var root = CurrencyRoot(api);
+        var root = CurrencyRoot(api, scope);
         TextCommandResult Handle(TextCommandCallingArgs args, string operation)
             => ModCommandHandlers.OnJournalCurrency(args, operation, api, commands, runtime);
         if (runtime.HasCatalogueCommands) RegisterCurrencyCatalogue(root, Handle);

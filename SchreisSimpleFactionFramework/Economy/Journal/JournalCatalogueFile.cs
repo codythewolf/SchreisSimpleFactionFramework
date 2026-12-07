@@ -42,7 +42,7 @@ internal sealed class JournalCatalogueFile(ICoreServerAPI api, string world)
     {
         VerifySource(hash);
         if (Owns(hash)) return;
-        ConfigurationInitialization.Replace(MarkerPath, JsonSerializer.SerializeToUtf8Bytes(new Publication(world, hash)));
+        AtomicFile.Write(MarkerPath, JsonSerializer.SerializeToUtf8Bytes(new Publication(world, hash)), overwrite: true);
     }
 
     internal bool Complete(JournalReadView saved)

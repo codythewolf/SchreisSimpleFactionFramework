@@ -1,5 +1,7 @@
 # Startup currency catalogue changes
 
+> Development milestone. This report preserves the activation state and measurements from its date. For the current default journal and operator procedures, see [backend selection](CONFIGURATION.md#economy-backend-for-development-worlds).
+
 With the replacement host's internal catalogue adapter enabled, startup validates a changed currency JSON and submits one catalogue transaction. The transaction records the before and after definitions and any ledger postings caused by revaluation. An unchanged configuration produces no transaction.
 
 Stored entries keep their group ID when their definition changes. An identity change rebuilds the item template from the new definition. An entry removed from a still configured currency is converted at its previous base-unit value using the remaining denominations and existing change rules.

@@ -16,7 +16,7 @@ An authorized invitation remains valid in every mode and requires the recipient'
 
 All three routes use the same membership commit path. It checks the current faction/type availability, membership conflicts, capacity and admission restrictions. The configured entry rank, permanent recognition of full descendant members, uninterrupted-membership timestamp, automatic-promotion checks, membership taxation, audit and native-group synchronization retain their existing rules. Applications and invitations do not reserve member slots. Application submission also requires current membership eligibility.
 
-Pending applicants receive no membership, chat or inherited benefits. Each faction retains the latest application per player, identified by a stable application ID. Earlier requests remain in the faction's audit history. Statuses are pending, accepted, rejected, withdrawn, cancelled or expired. Expiry is evaluated against the submitted deadline. Applicants may inspect or withdraw their own pending request. Reviewers may reject with a reason. A new request can replace a resolved or expired request.
+Pending applicants receive no membership, chat or inherited benefits. Each faction retains the latest application per player, identified by a stable application ID. The review list displays the player name, an `app-` alias and the full ID. Reviewers can use any of these references for a pending application. Earlier requests remain in the faction's audit history. Statuses are pending, accepted, rejected, withdrawn, cancelled or expired. Expiry is evaluated against the submitted deadline. Applicants may inspect or withdraw their own pending request. Reviewers may reject with a reason. A new request can replace a resolved or expired request.
 
 Switching away from application mode cancels current pending applications with a recorded reason. It does not admit anyone. Successful direct admission through any route resolves that player's pending application as accepted. An explicit admission block cancels their pending application. Applications submitted before a lifetime edit retain their original deadline.
 
@@ -65,8 +65,8 @@ Quote each name or reason containing spaces. Admission commands accept a faction
 | `/faction application <faction> [status]` | Inspect your latest request, including its outcome. |
 | `/faction application <faction> withdraw` | Withdraw your pending request. |
 | `/faction application <faction> list [page]` | List pending requests, ten per page. |
-| `/faction application <faction> approve <playerOrApplicationId>` | Approve a current request and complete admission. |
-| `/faction application <faction> reject <playerOrApplicationId> [reason]` | Reject a current request. |
+| `/faction application <faction> approve <playerOrApplicationAliasOrId>` | Approve a current request and complete admission. |
+| `/faction application <faction> reject <playerOrApplicationAliasOrId> [reason]` | Reject a current request. |
 | `/faction block <faction> <player> [reason]` | Place an explicit block. |
 | `/faction unblock <faction> <player> [all\|manual\|kick]` | Clear selected restrictions. |
 | `/faction blocks <faction> [page]` | Inspect active restrictions, ten per page. |
@@ -84,7 +84,7 @@ Server administrators can configure founding defaults with `/factiontype set <ty
 /faction admission "My Faction" kickblock 0
 ```
 
-The faction register remains schema 9 with additive admission fields. No new currency movement or admission fee is introduced. Native groups remain projections; their native join-policy command cannot bypass faction admission.
+The public schema 1 faction register stores admission settings, applications and blocks. No new currency movement or admission fee is introduced. Native groups remain projections; their native join-policy command cannot bypass faction admission.
 
 ## Verification
 

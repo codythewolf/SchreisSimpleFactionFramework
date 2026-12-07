@@ -9,7 +9,7 @@ public sealed class EconomyWritePreparationTests
     [Fact]
     public void ReplacementCandidatePreservesSerializedFieldsAndDetachesBothInputs()
     {
-        var source = new FactionWorldData { SchemaVersion = 9, DiplomacyVersion = 1, CompletedFoundingTransactions = ["founding"] };
+        var source = new FactionWorldData { SchemaVersion = 1, DiplomacyVersion = 1, CompletedFoundingTransactions = ["founding"] };
         source.Factions.Add(new() { Id = "faction", Name = "Original", MemberUids = ["alice"] });
         source.MembershipTaxes.Drafts["faction"] = new("coins", 2, new() { ["member"] = 3 }, new(1, 1));
         source.Influence.Records.Add(new() { Name = "Original influence" });

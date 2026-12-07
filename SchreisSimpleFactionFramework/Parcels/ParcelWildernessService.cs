@@ -22,7 +22,7 @@ public sealed class ParcelWildernessService : IDisposable
     private readonly Func<DateTimeOffset> now;
     private readonly ParcelFeePolicyService fees;
     private sealed record Quote(string Token, string Selection, string Config, string Catalogue, string Policy, string LeaderUid, DateTimeOffset Expires, string? Source, string? AuthorityStamp = null, string? AuthorizationId = null);
-    private sealed class Selection() : ParcelBoundarySelection(
+    private sealed class Selection(ParcelService parcels) : ParcelBoundarySelection(parcels.NewAliasedId,
         "Use /parcel claim start first.", "Set the end corner with /parcel claim end.",
         "Set start and end corners first.", "Both corners must use the same dimension.")
     {
@@ -57,7 +57,7 @@ public sealed class ParcelWildernessService : IDisposable
     private static string Basis(Selection s) => JsonSerializer.Serialize(new { s.Id, s.Name, s.Dimension, s.Kind, s.OwnerId, s.Plots });
     private string Position(BlockPos pos) { var local = pos.ToLocalPosition(api); return $"[X: {local.X}, Z: {local.Z}]"; }
     private string Bounds(ParcelSubplot s) => $"Start: {Position(new BlockPos(s.MinX, 0, s.MinZ, 0))} End: {Position(new BlockPos(s.MaxX, 0, s.MaxZ, 0))}";
-    private void Validate(Selection s, IReadOnlyList<ParcelSubplot> plots) => parcels.ValidateSelection(s.Dimension, plots);
+    private void Validate(Selection s, IReadOnlyList<ParcelSubplot> plots) => parcels.ValidateWildernessSelection(s.Dimension, plots);
     private (CurrencyInventoryPlan Plan, CurrencyCost? Cost, CurrencySelection? Payment) Prepare(IPlayer player, Selection s, bool ledger = false)
     {
         fees.Available(); if (s.Temporary != null) throw new InvalidOperationException("Add or discard the temporary subplot before previewing or confirming.");
@@ -70,15 +70,17 @@ public sealed class ParcelWildernessService : IDisposable
         s.JournalPreview = null;
         s.Quote = null;
     }
-    private static TerritoryLandSelection Territory(Selection s) => new() { Id = s.Id, Dimension = s.Dimension, OwnerKind = s.Kind, OwnerId = s.OwnerId, Plots = s.Plots.Select(p => new ParcelSubplot { Id = p.Id, MinX = p.MinX, MinZ = p.MinZ, MaxX = p.MaxX, MaxZ = p.MaxZ }).ToList(), Choice = s.AuthorityChoice };
+    private static TerritoryLandSelection Territory(Selection s) => new() { Id = s.Id, Dimension = s.Dimension, OwnerKind = s.Kind, OwnerId = s.OwnerId, Plots = s.Plots.Select(plot => plot.CopySelection()).ToList(), Choice = s.AuthorityChoice };
     internal TerritoryLandSelection? ReadTerritorySelection(Caller caller, string reference)
     {
-        Selection? s = reference == "@selection" ? selections.GetValueOrDefault(caller.Player?.PlayerUID ?? "") : reference.StartsWith("selection:", StringComparison.Ordinal) ? selections.Values.FirstOrDefault(v => v.Id == reference[10..]) : null;
+        var s = ParcelBoundarySelection.Find(selections, caller.Player?.PlayerUID ?? "", reference);
         if (s == null) return null;
         if (s.Temporary != null || s.Plots.Count == 0) throw new InvalidOperationException("Complete and add selected corners before referencing this proposal.");
         return Territory(s);
     }
-    public FactionOperationResult Claim(Caller caller, string[] p)
+    public FactionOperationResult Claim(Caller caller, string[] p) => Claim(caller, p, null);
+
+    private FactionOperationResult Claim(Caller caller, string[] p, ParcelFenceCorner? placement)
     {
         try
         {
@@ -88,6 +90,8 @@ public sealed class ParcelWildernessService : IDisposable
                 return recorded;
             if (p is ["cancel"])
             {
+                parcels.FenceSurvey.Disarm(player, this);
+                parcels.BoundaryHighlight.Clear(player, this);
                 if (selections.Remove(player.PlayerUID, out var cancelled)) ClearPreview(cancelled);
                 return FactionOperationResult.Success("Temporary wilderness selection cancelled. No parcel was registered.");
             }
@@ -102,35 +106,55 @@ public sealed class ParcelWildernessService : IDisposable
                 var recipient = purchases.Recipient(caller, kind, ownerId);
                 var position = player.Entity.Pos.AsBlockPos;
                 if (position.dimension != 0) throw new InvalidOperationException("Wilderness acquisition currently supports the main world only.");
-                var selected = new Selection { Name = parcels.WildernessName(name), Dimension = position.dimension, Kind = recipient.Kind, OwnerId = recipient.Id };
+                var selected = new Selection(parcels) { Name = parcels.WildernessName(name), Dimension = position.dimension, Kind = recipient.Kind, OwnerId = recipient.Id };
                 if (selections.TryGetValue(player.PlayerUID, out var replaced)) ClearPreview(replaced);
                 selections[player.PlayerUID] = selected;
-                return FactionOperationResult.Success($"Temporary parcel '{selected.Name}' (ID={selected.Id}) prepared. Nothing is registered or reserved. Use /parcel claim start at the first corner.");
+                parcels.FenceSurvey.Disarm(player);
+                parcels.BoundaryHighlight.Clear(player);
+                return FactionOperationResult.Success($"Temporary parcel '{selected.Name}' (ID={selected.Id}) prepared. Selection alias: {selected.Alias}. Nothing is registered or reserved. Use /parcel claim start at the first corner or /parcel claim mark to survey with fences.");
             }
             if (!selections.TryGetValue(player.PlayerUID, out var s)) throw new InvalidOperationException("Begin with /parcel claim new [name] [faction <faction>].");
             switch (p.Length > 0 ? p[0] : "")
             {
+                case "mark" when p.Length == 1:
+                    var survey = parcels.FenceSurvey.Toggle(player, this, "claim", s.Temporary, Claim);
+                    if (survey.Succeeded) ClearPreview(s);
+                    return survey;
                 case "start" when p.Length == 1:
-                    ClearPreview(s); var start = player.Entity.Pos.AsBlockPos;
+                    if (placement == null) parcels.FenceSurvey.Disarm(player);
+                    ClearPreview(s); var start = placement?.Position ?? player.Entity.Pos.AsBlockPos;
                     var pending = s.Start(start, s.Dimension, api.WorldManager.MapSizeX, api.WorldManager.MapSizeZ,
-                        "Start must be inside the selected world and map bounds.");
-                    return FactionOperationResult.Success($"Temporary subplot {pending.Id}: Start {Position(start)} (relative to world spawn). Use /parcel claim end at the opposite corner.");
+                        "Start must be inside the selected world and map bounds.", placement?.IsParcelMarker == true);
+                    parcels.BoundaryHighlight.Clear(player);
+                    string nextCorner = placement == null ? "Use /parcel claim end at the opposite corner."
+                        : "Place a Parcel Marker or wooden fence at the opposite corner, or use /parcel claim end.";
+                    return FactionOperationResult.Success($"Temporary subplot {pending.Id} (alias {pending.Alias}): Start {Position(start)} (relative to world spawn). {nextCorner}");
                 case "end" when p.Length == 1:
+                    if (placement == null) parcels.FenceSurvey.Disarm(player, this);
                     ClearPreview(s);
-                    var bounds = s.SetEnd(player.Entity.Pos.AsBlockPos, plots => Validate(s, plots));
+                    parcels.BoundaryHighlight.Clear(player, this);
+                    var bounds = s.SetEnd(placement?.Position ?? player.Entity.Pos.AsBlockPos, placement?.IsParcelMarker == true, plots => Validate(s, plots));
+                    parcels.BoundaryHighlight.Show(player, this, s.Temporary!, bounds);
                     return FactionOperationResult.Success($"Valid temporary boundary: {Bounds(bounds)}; {bounds.Area} square blocks. Use /parcel claim add to include it in the acquisition selection.");
                 case "add" when p.Length == 1:
                     ClearPreview(s);
                     var addition = s.AddPending(plots => Validate(s, plots));
-                    return FactionOperationResult.Success($"Added subplot {addition.Id} to the temporary selection; total {s.Area} square blocks. No land is registered. Add another rectangle or use /parcel claim preview.");
-                case "discard" when p.Length == 1: ClearPreview(s); s.DiscardPending(); return FactionOperationResult.Success("Temporary corner selection discarded; added rectangles retained.");
+                    parcels.FenceSurvey.Disarm(player, this);
+                    parcels.BoundaryHighlight.Clear(player, this);
+                    return FactionOperationResult.Success($"Added subplot {addition.Id} to the temporary selection (alias {ParcelCornerSelection.SubplotAlias(addition.Id)}); total {s.Area} square blocks. No land is registered. Add another rectangle or use /parcel claim preview.");
+                case "discard" when p.Length == 1:
+                    parcels.FenceSurvey.Disarm(player, this);
+                    ClearPreview(s);
+                    s.DiscardPending();
+                    parcels.BoundaryHighlight.Clear(player, this);
+                    return FactionOperationResult.Success("Temporary corner selection discarded; added rectangles retained.");
                 case "remove" when p.Length == 2:
-                    ClearPreview(s); s.Remove(p[1]);
+                    s.Remove(p[1]); ClearPreview(s);
                     return FactionOperationResult.Success("Subplot removed from the temporary acquisition selection.");
                 case "info" when p.Length == 1:
-                    string info = $"{s.Name} (ID={s.Id}) | Temporary acquisition only | Area: {s.Area} square blocks\nCoordinates relative to world spawn:\n"
-                        + string.Join("\n", s.Plots.Select(plot => $"{plot.Id}: {Bounds(plot)} - {plot.Area} square blocks"));
-                    if (s.Temporary != null) info += $"\nTemporary subplot {s.Temporary.Id}: Start {Position(s.Temporary.Start)} End {(s.Temporary.End == null ? "unset" : Position(s.Temporary.End))}";
+                    string info = $"{s.Name} (ID={s.Id}) | Selection: {s.Alias} (selection:{s.Id}) | Temporary acquisition only | Area: {s.Area} square blocks\nCoordinates relative to world spawn:\n"
+                        + string.Join("\n", s.Plots.Select(plot => $"{plot.Id} (alias {ParcelCornerSelection.SubplotAlias(plot.Id)}): {Bounds(plot)} - {plot.Area} square blocks"));
+                    if (s.Temporary != null) info += $"\nTemporary subplot {s.Temporary.Id} (alias {s.Temporary.Alias}): Start {Position(s.Temporary.Start)} End {(s.Temporary.End == null ? "unset" : Position(s.Temporary.End))}";
                     if (s.Plots.Count > 0) try { Validate(s, s.Plots); var fee = fees.Snapshot().Cost(s.Area); info += "\nTotal currency fee: " + (fee == null ? "none" : currency.FormatAmount(fee.CurrencyId, fee.BaseUnits)); }
                         catch (Exception ex) { info += "\nNot currently acquirable: " + ex.Message; }
                     return FactionOperationResult.Success(info + "\nFixed item requirements: " + fees.Requirements());
@@ -143,6 +167,7 @@ public sealed class ParcelWildernessService : IDisposable
                     ClearPreview(s);
                     var recipient = purchases.Recipient(caller, s.Kind, s.OwnerId);
                     if (s.Temporary != null) throw new InvalidOperationException("Add or discard the temporary subplot before previewing or confirming.");
+                    parcels.FenceSurvey.Disarm(player, this);
                     var authority = parcels.Authority?.Prepare(caller, Territory(s));
                     if (journal != null)
                     {
@@ -201,7 +226,7 @@ public sealed class ParcelWildernessService : IDisposable
                     }
                     return result;
                 }
-                default: throw new InvalidOperationException("Use /parcel claim new/start/end/add/info/remove/discard/preview/confirm/cancel. Claim selection does not reserve land.");
+                default: throw new InvalidOperationException("Use /parcel claim new/start/end/mark/add/info/remove/discard/preview/confirm/cancel. Claim selection does not reserve land.");
             }
         }
         catch (Exception ex) { return RecoveryRequiredException.Contains(ex) ? FactionOperationResult.RecoveryRequired("Wilderness acquisition rejected: " + ex.Message) : FactionOperationResult.Error("Wilderness acquisition rejected: " + ex.Message); }
@@ -211,6 +236,16 @@ public sealed class ParcelWildernessService : IDisposable
         api.Event.PlayerDisconnect += OnDisconnect;
     }
 
-    private void OnDisconnect(IServerPlayer player) => selections.Remove(player.PlayerUID);
-    public void Dispose() { api.Event.PlayerDisconnect -= OnDisconnect; selections.Clear(); }
+    private void OnDisconnect(IServerPlayer player)
+    {
+        parcels.BoundaryHighlight.Forget(player);
+        selections.Remove(player.PlayerUID);
+    }
+
+    public void Dispose()
+    {
+        api.Event.PlayerDisconnect -= OnDisconnect;
+        parcels.BoundaryHighlight.ClearWorkflow(this);
+        selections.Clear();
+    }
 }

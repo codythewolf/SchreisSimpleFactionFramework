@@ -12,6 +12,7 @@ public sealed class ParcelNativeClaimCommandGuard : IDisposable
 {
     private readonly ICoreServerAPI api;
     private bool disposed;
+    private readonly NativeCommandPreconditions preconditions = new();
     private object controller = null!;
     private FieldInfo temporaryClaims = null!;
     public ParcelNativeClaimCommandGuard(ICoreServerAPI api) { this.api = api; }
@@ -31,19 +32,19 @@ public sealed class ParcelNativeClaimCommandGuard : IDisposable
         temporaryClaims = controller.GetType().GetField("TempClaims", BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new InvalidOperationException("Cannot inspect native temporary claims; guards were not installed.");
         var changes = claim.Subcommands.Where(c => c.Name != "load" && c.Name != "new" && c.Name != "cancel").ToArray();
-        here.WithPreCondition(args => Check(() =>
+        preconditions.Add(here, args => Check(() =>
         {
             var pos = args.Caller.Pos;
             var target = api.World.Claims.All.FirstOrDefault(c => c.PositionInside(pos));
             return target != null && ParcelNativeProtection.IsManaged(target);
         }));
-        free.WithPreCondition(CheckIndexed);
-        load.WithPreCondition(CheckIndexed);
-        bulk.WithPreCondition(args => Check(() => api.World.Claims.All.Any(c => ParcelNativeProtection.IsManaged(c) && !string.IsNullOrEmpty(c.OwnedByPlayerUid))));
+        preconditions.Add(free, CheckIndexed);
+        preconditions.Add(load, CheckIndexed);
+        preconditions.Add(bulk, args => Check(() => api.World.Claims.All.Any(c => ParcelNativeProtection.IsManaged(c) && !string.IsNullOrEmpty(c.OwnedByPlayerUid))));
         foreach (var command in changes)
         {
             bool saving = command.Name == "save";
-            command.WithPreCondition(args => Check(() =>
+            preconditions.Add(command, args => Check(() =>
             {
                 if (saving && args.RawArgs.Clone().PopAll().Contains(ParcelNativeProtection.MarkerPrefix, StringComparison.Ordinal)) return true;
                 if (args.Caller.Player == null || temporaryClaims.GetValue(controller) is not IDictionary entries || !entries.Contains(args.Caller.Player)) return false;
@@ -68,5 +69,9 @@ public sealed class ParcelNativeClaimCommandGuard : IDisposable
         try { return blocked() ? TextCommandResult.Error("This native claim is managed by FactionFramework. Use parcel commands; direct native changes are blocked.") : TextCommandResult.Success(); }
         catch (Exception ex) { return TextCommandResult.Error("Native parcel guard could not verify this operation: " + ex.Message); }
     }
-    public void Dispose() { disposed = true; }
+    public void Dispose()
+    {
+        disposed = true;
+        preconditions.Dispose();
+    }
 }

@@ -144,13 +144,14 @@ public sealed partial class EconomyService
     internal FactionOperationResult PreviewInvalidation(Caller caller, EconomyCoffer link)
     {
         string token = PreviewConfirmation.NewToken(); cofferPreviews[Actor(caller)] = new(token, link.Id, LinkBasis(link), DateTimeOffset.UtcNow.AddSeconds(60));
-        return FactionOperationResult.Success($"Invalidate Coffer {link.Id} | Ledger: {link.LedgerId} | Currency: {link.Currency}. Funds remain in the ledger. Old assigned items will no longer activate.\nConfirm within 60 seconds:\n/coffer confirm {token}");
+        return FactionOperationResult.Success($"Invalidate Coffer {link.Id} | Ledger: {link.LedgerId} | Currency: {link.Currency}. Funds remain in the ledger. Old assigned items will no longer activate."
+            + PreviewConfirmation.Prompt("/coffer confirm ", token));
     }
     internal FactionOperationResult ConfirmInvalidation(Caller caller, string token)
     {
         return Attempt(() =>
         {
-            if (!cofferPreviews.TryMatch(Actor(caller), token, Actor(caller), DateTimeOffset.UtcNow, out var quote)) throw new InvalidOperationException("Coffer confirmation missing or expired.");
+            if (!cofferPreviews.TryMatchShort(Actor(caller), token, Actor(caller), DateTimeOffset.UtcNow, out var quote)) throw new InvalidOperationException("Coffer confirmation missing or expired.");
             cofferPreviews.Remove(Actor(caller)); var link = Link(quote.LinkId); ManagedLink(caller, link.LedgerId, link.Currency);
             if (LinkBasis(link) != quote.Basis) throw new InvalidOperationException("Coffer state changed; request a fresh preview.");
             var next = Data(); var invalid = next.Coffers.Single(c => c.Id == link.Id); invalid.Invalidated = true; invalid.X = invalid.Y = invalid.Z = null;
@@ -186,7 +187,14 @@ public sealed partial class EconomyService
         var occupied = cofferSessions.Values.FirstOrDefault(s => s.CofferId == id);
         if (occupied != null && occupied.PlayerUid != player.PlayerUID) throw new InvalidOperationException("This Coffer is being used by another player.");
         foreach (var old in cofferSessions.Values.Where(s => s.PlayerUid == player.PlayerUID).ToArray()) Close(old);
-        var session = new CofferSession { PlayerUid = player.PlayerUID, CofferId = id, Pos = pos.Copy() }; cofferSessions[player.PlayerUID] = session; SendView(session, player, 0, true, read);
+        var session = new CofferSession { PlayerUid = player.PlayerUID, CofferId = id, Pos = pos.Copy() };
+        cofferSessions[player.PlayerUID] = session;
+        try
+        {
+            SendView(session, player, 0, true, read);
+            BlockEntityEconomyCoffer.SetLidOpen(api.World, pos, true);
+        }
+        catch { Close(session); throw; }
     }
     private string CofferFingerprint(EconomyReadState read, EconomyCoffer link, EconomyLedgerRead ledger)
         => JsonSerializer.Serialize(new { Holdings = read.Currency(ledger.Id, link.Currency)?.Fingerprint, ledger.Frozen, Catalogue = currency.Fingerprint });
@@ -218,7 +226,9 @@ public sealed partial class EconomyService
     }
     private void Close(CofferSession s)
     {
-        cofferSessions.Remove(s.PlayerUid); var p = api.World.AllOnlinePlayers.FirstOrDefault(p => p.PlayerUID == s.PlayerUid);
+        cofferSessions.Remove(s.PlayerUid);
+        BlockEntityEconomyCoffer.SetLidOpen(api.World, s.Pos, false);
+        var p = api.World.AllOnlinePlayers.FirstOrDefault(p => p.PlayerUID == s.PlayerUid);
         if (p != null) try { Send(p, s.Pos, new() { Session = s.Token, Close = true }); } catch { /* A disconnect must still release the server session. */ }
     }
     internal void CloseAt(BlockPos pos) { foreach (var s in cofferSessions.Values.Where(s => s.Pos.Equals(pos)).ToArray()) Close(s); }

@@ -1,5 +1,7 @@
 # Economy journal native inventory provider — 2026-11-22
 
+> Development milestone. This report preserves the activation state and measurements from its date. For the current default journal and operator procedures, see [backend selection](CONFIGURATION.md#economy-backend-for-development-worlds).
+
 Subsequent work adds [real payment/withdrawal orchestration and opt-in host recovery](ECONOMY_JOURNAL_INVENTORY_PAYMENTS_2026-11-22.md). The scope and test counts below describe the original provider-only milestone.
 
 ## Result and scope

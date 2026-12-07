@@ -53,7 +53,7 @@ public sealed class JournalDissolutionReceivableScenarios(JournalDissolutionSeed
         Api.ChatCommands.Create("parcel").RequiresPrivilege(Privilege.chat);
         Api.ChatCommands.Create("faction").RequiresPrivilege(Privilege.chat);
         journal.RegisterBillingCommands();
-        journal.RegisterEconomyCommands(factions.ReadEconomy().FactionSnapshot);
+        journal.RegisterEconomyCommands(reference => factions.ReadEconomy().FactionSnapshot(reference));
         return (factions, parcels, journal, groups, guard);
     }
 
@@ -107,13 +107,21 @@ public sealed class JournalDissolutionReceivableScenarios(JournalDissolutionSeed
         await Say(leader, stale, "Dissolution terms changed");
         Assert.False(factions.ParcelOwnerRecord(seed.Creditor)!.RemovalPending);
         Assert.Empty(host.Read().TaxReceivableDispositions);
-        seed.Confirmation = Confirmation(await Say(leader, $"/ledger dissolve {seed.ClosedLedger} treasury", additional));
+        string fresh = await Say(leader, $"/ledger dissolve {seed.ClosedLedger} treasury", additional);
+        seed.Confirmation = Confirmation(fresh);
+        const string shortPrefix = "Confirm within 60 seconds by typing: ";
+        string shortForm = Assert.Single(fresh.Split('\n'), line => line.StartsWith(shortPrefix, StringComparison.Ordinal))[shortPrefix.Length..];
+        Assert.StartsWith($"/ledger dissolve \"faction:{Closing}\" confirm q-", shortForm);
+#if SSFF_DEVELOPER_DIAGNOSTICS
         Good(factions.SetRemovalCompletionFailureTest(Closing, true));
-        await Say(leader, seed.Confirmation, "Deliberate test failure after native group cleanup");
+        await Say(leader, shortForm, "Deliberate test failure after native group cleanup");
         Assert.False(Api.Groups.PlayerGroupsById.ContainsKey(seed.Group));
         Assert.Equal(32, host.Read().Balance(seed.ClosedLedger, "coins"));
         Assert.Empty(host.Read().TaxReceivableDispositions);
         await Say(leader, seed.Confirmation, "pending until a world save publishes");
+#else
+        await Say(leader, shortForm, "pending until a world save publishes");
+#endif
         Assert.True(factions.ParcelOwnerRecord(seed.Creditor)!.RemovalPending);
         Assert.False(Api.Groups.PlayerGroupsById.ContainsKey(seed.Group));
         Assert.True(host.Read().Ledger(seed.ClosedLedger)!.Closed);

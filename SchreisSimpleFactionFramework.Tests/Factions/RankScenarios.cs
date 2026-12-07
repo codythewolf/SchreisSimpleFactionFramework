@@ -228,7 +228,7 @@ public sealed class RankScenarios : StabilityScenarioBase
     }
 
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
-    public async Task VersionTwoMigrationPreservesFullMembershipAndLeadershipTransferAssignsOfficer()
+    public async Task LeadershipTransferPersistsRanksInSchemaOne()
     {
         var alice = await Ordinary("RankAlice");
         var bob = await Ordinary("RankBob");
@@ -240,23 +240,12 @@ public sealed class RankScenarios : StabilityScenarioBase
         Assert.Equal("leader", Rank("Town", bob));
         AssertClientGroup(alice, "Town", EnumPlayerGroupMemberShip.Member);
         AssertClientGroup(bob, "Town", EnumPlayerGroupMemberShip.Owner);
-        var legacy = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        legacy.SchemaVersion = 2; legacy.Territory = new();
-        foreach (var f in legacy.Factions) f.RankData = null;
-        byte[] originalBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(legacy));
-        World.Api.WorldManager.SaveGame.StoreData("schreissimplefactions:factiondata", originalBytes);
-        var types = new FactionTypeService(World.Api, new FactionRequirementService(World.Api));
-        types.Load();
-        var migrated = new FactionService(World.Api, types);
-        migrated.Load();
-        Assert.True(migrated.IsLoaded, migrated.LoadError);
-        var data = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        Assert.Equal(9, data.SchemaVersion);
-        Assert.Equal(originalBytes, World.Api.WorldManager.SaveGame.GetData("schreissimplefactions:factiondata:backup-v2"));
-        Assert.Equal("leader", FactionRanks.Rank(Assert.Single(data.Factions), bob.Player.PlayerUID).Id);
-        Assert.Equal("member", FactionRanks.Rank(Assert.Single(data.Factions), alice.Player.PlayerUID).Id);
-        migrated.Load();
-        Assert.True(migrated.IsLoaded);
+        var saved = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
+        Assert.Equal(1, saved.SchemaVersion);
+        Assert.Equal("ssff-release", saved.Format);
+        var faction = Assert.Single(saved.Factions);
+        Assert.Equal("leader", FactionRanks.Rank(faction, bob.Player.PlayerUID).Id);
+        Assert.Equal("officer", FactionRanks.Rank(faction, alice.Player.PlayerUID).Id);
         NoEngineErrors();
     }
 

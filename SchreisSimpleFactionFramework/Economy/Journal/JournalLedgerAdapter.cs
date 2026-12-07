@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Vintagestory.API.Common;
+using Vintagestory.API.Server;
 using static FactionFramework.EconomyJournal.JournalValidation;
 
 namespace FactionFramework.EconomyJournal;
@@ -46,8 +48,12 @@ internal sealed class JournalLedgerAdapter(JournalCoordinator bank, JournalLedge
         });
 
     internal string FormatAmount(string tag, long amount) => planner.FormatAmount(bank.Read(), tag, amount);
+    internal CurrencyDefinition? ReadCurrencyDefinition(string tag) => planner.Catalogue(bank.Read()).Currencies.GetValueOrDefault(tag);
 
-    internal string Describe(LedgerDefinition ledger, IWorldAccessor world, int page)
+    internal string ResolveCoinGroup(string ledger, string tag, string reference)
+        => RecordAlias.Resolve(RecordAlias.CoinGroup, reference, bank.Read().Account(ledger, tag)?.Coins.Keys ?? []);
+
+    internal string Describe(LedgerDefinition ledger, ICoreServerAPI api, int page)
     {
         const int pageSize = 20;
         var read = bank.Read();
@@ -60,15 +66,16 @@ internal sealed class JournalLedgerAdapter(JournalCoordinator bank, JournalLedge
             .Select(tag => tag + ": " + planner.FormatAmount(read, tag, read.Balance(ledger.Id, tag)));
         var groups = rows.Select(row =>
         {
-            var item = CurrencyInventoryPlan.Decode(row.Coin.Template, world)!;
+            var item = CurrencyInventoryPlan.Decode(row.Coin.Template, api.World)!;
             string attributes = item.Attributes.ToJsonToken();
             if (attributes.Length > 240) attributes = attributes[..240] + "...";
             long reserved = read.Reserved(ledger.Id, row.Currency, row.Coin.Id);
-            return $"Group {row.Coin.Id} | Currency: {row.Currency} | Entry: {row.Coin.EntryId} | Quantity: {row.Coin.Quantity}"
+            return $"Group {row.Coin.Id} | Alias: {RecordAlias.Format(RecordAlias.CoinGroup, row.Coin.Id)} | Currency: {row.Currency} | Entry: {row.Coin.EntryId} | Quantity: {row.Coin.Quantity}"
                 + (reserved > 0 ? $" | Reserved: {reserved}" : "")
                 + $" | Item: {item.GetName()} | Attributes: {attributes}";
         });
-        return $"Ledger {ledger.Id} | Owner: {ledger.Owner.Kind.ToString().ToLowerInvariant()}:{ledger.Owner.Id} | Frozen: {ledger.Frozen} | Closed: {ledger.Closed}\n"
+        string owner = PlayerDisplayName.OwnerLabel(api, ledger.Owner.Kind.ToString().ToLowerInvariant(), ledger.Owner.Id);
+        return $"Ledger {ledger.Id} | Owner: {owner} | Frozen: {ledger.Frozen} | Closed: {ledger.Closed}\n"
             + $"Page {page}/{Math.Max(1, (count + pageSize - 1) / pageSize)} | Coin groups: {count}\n"
             + (count == 0 ? "No stored coins." : string.Join("\n", balances.Concat(groups)));
     }

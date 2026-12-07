@@ -28,14 +28,14 @@ public sealed class CurrencyMathTests
     }
 
     [Fact]
-    public void LegacyEntriesRemainEnabledAndDraftsRoundTripNullFields()
+    public void CompleteEntriesDefaultToEnabledAndDraftsRoundTripNullFields()
     {
         var legacy = System.Text.Json.JsonSerializer.Deserialize<CurrencyItemDefinition>(
-            """{"Id":"copper","DisplayName":"Copper","ItemCode":"game:gear-rusty","BaseUnits":1}""")!;
+            """{"Id":"1","DisplayName":"Copper","ItemCode":"game:gear-rusty","BaseUnits":1}""")!;
         Assert.True(legacy.Enabled);
         var catalogue = new CurrencyCatalogue();
         catalogue.Currencies["coins"] = new() { DisplayName = "Coins", Enabled = true,
-            Items = [legacy, new() { Id = "draft", ItemCode = "game:gear-temporal", Enabled = false }] };
+            Items = [legacy, new() { Id = "2", ItemCode = "game:gear-temporal", Enabled = false }] };
         catalogue.Validate();
         var restored = System.Text.Json.JsonSerializer.Deserialize<CurrencyCatalogue>(System.Text.Json.JsonSerializer.Serialize(catalogue))!;
         restored.Validate();
@@ -48,7 +48,7 @@ public sealed class CurrencyMathTests
     }
 
     [Fact]
-    public void ReadableAndLegacyEntryIdsAreValidWithoutRelaxingCurrencyTags()
+    public void ReleaseCatalogueRequiresNumericEntriesWithoutRelaxingCurrencyTags()
     {
         const string uid = "0123456789abcdef0123456789abcdef";
         Assert.True(CurrencyCatalogue.IsItemId(uid));
@@ -62,10 +62,12 @@ public sealed class CurrencyMathTests
         var catalogue = new CurrencyCatalogue();
         catalogue.Currencies["coins"] = new CurrencyDefinition { DisplayName = "Coins", Enabled = true,
             Items = [new() { Id = uid, DisplayName = "Unit", ItemCode = "game:gear-rusty", BaseUnits = 1 }] };
-        catalogue.Validate();
+        Assert.Throws<InvalidOperationException>(catalogue.Validate);
         catalogue.Currencies["coins"].Items[0].Id = "legacy_copper";
-        catalogue.Validate();
+        Assert.Throws<InvalidOperationException>(catalogue.Validate);
         catalogue.Currencies["coins"].Items[0].Id = "game:gear-rusty_1";
+        Assert.Throws<InvalidOperationException>(catalogue.Validate);
+        catalogue.Currencies["coins"].Items[0].Id = "1";
         catalogue.Validate();
     }
 
@@ -140,7 +142,7 @@ public sealed class CurrencyMathTests
     {
         var catalogue = new CurrencyCatalogue();
         catalogue.Currencies["coins"] = new CurrencyDefinition { DisplayName = "Coins", Enabled = true,
-            Items = [new() { Id = "silver", DisplayName = "Silver", ItemCode = "game:gear-rusty", BaseUnits = 10 }] };
+            Items = [new() { Id = "1", DisplayName = "Silver", ItemCode = "game:gear-rusty", BaseUnits = 10 }] };
         Assert.Throws<InvalidOperationException>(catalogue.Validate);
         catalogue.Currencies["coins"].Items[0].BaseUnits = 1;
         catalogue.FoundingCosts["town"] = new() { CurrencyId = "coins", BaseUnits = 37 };

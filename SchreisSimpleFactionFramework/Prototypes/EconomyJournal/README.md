@@ -1,10 +1,14 @@
-# Economy journal architecture prototype
+# Economy journal development and integration tests
 
-This test project investigates smaller economy commits while retaining Vintage Story world-save durability. It is excluded from the production project's source, resource and default-file items. Atlas hosts isolated scratch worlds using the installed 1.22.7 game. By default, the project references the production assembly to test individual journal components in isolation. The packaged rehearsal stages the production mod and exercises its server startup in a scratch world.
+This test project contains the original journal prototype and tests for the production journal, which is the default backend for fresh worlds. Atlas hosts isolated scratch worlds on Vintage Story 1.22.7. The isolated mode references the production assembly and installs only the components under test. The packaged mode stages the production mod and runs its ordinary startup. The project itself is excluded from the production source and resource items. [Operator guide](../../Documentation/CONFIGURATION.md#economy-backend-for-development-worlds)
 
-The original `JournalEngine` remains the simplified prototype. `ProductionContract*` cases exercise the actual production record/serialization classes, including a separate native restart class and a synchronous checkpoint shape profile. `Coordinator*` cases additionally execute the real production reducer, writer and native save buffer used by the opt-in packaged journal. See the [contract review](../../Documentation/ECONOMY_JOURNAL_CONTRACTS_2026-11-22.md) and [coordinator review](../../Documentation/ECONOMY_JOURNAL_COORDINATOR_2026-11-22.md).
+The original `JournalEngine` remains the simplified prototype. `ProductionContract*` cases exercise the actual production record/serialization classes, including a separate native restart class and a synchronous checkpoint shape profile. `Coordinator*` cases additionally execute the real production reducer, writer and native save buffer used by the production journal. See the [contract review](../../Documentation/ECONOMY_JOURNAL_CONTRACTS_2026-11-22.md) and [coordinator review](../../Documentation/ECONOMY_JOURNAL_COORDINATOR_2026-11-22.md).
+
+Run `pwsh -File Prototypes/EconomyJournal/Test-FactionCustomData.ps1` from the project root after restoring the test project to check the packaged mod integration APIs on both backends. The script builds three server mod fixtures and runs the namespace, grant and restart cases in Atlas scratch worlds.
 
 ## Original prototype scope
+
+This section describes `JournalEngine`, the original test-only experiment.
 
 - One currency per engine instance; immutable account/coin holdings and receipt indexes.
 - Exact stored-coin transfers with a stable transaction ID, ordered committed movements, two-account validation, account versions, value/identity conservation and duplicate-request checks.
@@ -13,7 +17,7 @@ The original `JournalEngine` remains the simplified prototype. `ProductionContra
 - Save buffering: logical publication stays private until the normal `GameWorldSave` callback. Native page/root bytes remain unchanged during the subsequent background save.
 - Before/after-write fault injection, restoration verification, blocked uncertain outcomes, saved-image reconstruction, actual native callbacks and two graceful native restarts.
 
-This does not replace the live economy. It does not implement permission checks, denomination exchange/change generation, inventory recovery, tax/billing policy, Coffer refresh, parcel/faction coordination, held delivery, charge revisions, audit archive lookup, storage retirement or migration. The opening balances are explicit test-fixture grants, not production fund issuance. Full production compatibility is not claimed.
+The experiment uses test-fixture grants and a simple one-currency model. The production tests cover the actual permission, currency, inventory, parcel, billing, Coffer, and recovery adapters.
 
 `Account.Id` identifies a ledger/currency account in the prototype. Production ownership and currency catalogue identities are intentionally not redesigned here. Stored attributes are opaque exact strings. The test planner greedily transfers exact denominations; a request requiring change rejects. Production's existing change algorithm is not replaced by this experiment.
 
@@ -46,6 +50,8 @@ dotnet test Prototypes/EconomyJournal/EconomyJournal.Prototype.Tests.csproj -c R
 
 Run each complete `NativeJournalRestartScenarios`, `ProductionContractRestartScenarios`, `CoordinatorRestartScenarios` or `JournalArchiveRestartScenarios` class together: each class's three ordered stages share one world and perform two actual restarts. Do not select a later stage alone. For prototype profiling, use `--filter 'Category=PrototypeProfiling'`; optionally set `SSFF_JOURNAL_PROFILE_OUTPUT` to a report directory. For contract shape profiling use `Category=ContractProfiling` and optional `SSFF_CONTRACT_OUTPUT`. The real reducer/writer profile uses `Category=CoordinatorProfiling` and optional `SSFF_COORDINATOR_OUTPUT`. Native archive creation/cleanup uses `Category=ArchiveProfiling` and optional `SSFF_ARCHIVE_OUTPUT`. Billing publication uses `Category=BillingPublicationProfiling` and optional `SSFF_BILLING_PUBLICATION_OUTPUT`. Without a filter, the project runs correctness and all profiling fixtures together.
 
+The deliberate faction creation and removal fault tests use `-p:EnableDeveloperDiagnostics=true` in isolated mode. Run `JournalGameplayFeeScenarios` and `JournalDissolutionReceivableScenarios` with that option to include the injected-failure paths. Packaged scenarios require diagnostics to be disabled.
+
 ### Packaged journal rehearsal
 
 The rehearsal boots a fresh world and reopens the same native save with `SSFF_ECONOMY_BACKEND` unset. It verifies automatic journal selection on both boots. Existing development data opens under its saved backend, and explicit overrides that conflict with saved evidence are rejected.
@@ -56,7 +62,9 @@ $env:VSTEST_TESTHOST_SHUTDOWN_TIMEOUT = '30000'
 dotnet test Prototypes/EconomyJournal/EconomyJournal.Prototype.Tests.csproj -c Release --no-restore -p:PackagedJournalCheck=true --filter 'Category=PackagedJournalStartup'
 ```
 
-Run the complete scenario class together so its restart stage reopens the same save. The rehearsal uses 24 concurrent Atlas players, one currency, 24 Coffers, 72 ledger commands, a parcel sale, and one membership tax bill. Set `SSFF_PACKAGED_JOURNAL_REPORT` to an absolute file path to capture payment round-trip timings. This workload measures packaged startup, command wiring and restart behavior. The matched benchmark further below uses its own retained history, layout and billing load.
+Run each complete scenario class together so its restart stage reopens the intended save. The rehearsal uses 24 concurrent Atlas players, one currency, 24 Coffers, 72 ledger commands, a parcel sale, and one membership tax bill. Set `SSFF_PACKAGED_JOURNAL_REPORT` to an absolute file path to capture payment round-trip timings. This workload measures packaged startup, command wiring and restart behavior. The matched benchmark further below uses its own retained history, layout and billing load.
+
+`PackagedJournalStartupFailureScenarios` injects a failure after the packaged mod registers its commands, save listeners and native command guards. It checks that framework roots and aliases disappear, unrelated commands remain available, the original native command handlers are restored, and saving creates no framework records on the rejected fresh world. The next stage restarts that same world after removing the fault and verifies journal startup and publication.
 
 ### Backup and restore rehearsal
 

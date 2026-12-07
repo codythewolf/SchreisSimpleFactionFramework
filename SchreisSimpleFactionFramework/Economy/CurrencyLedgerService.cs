@@ -51,7 +51,7 @@ public sealed class CurrencyLedgerService
             TransactionState.Pending or TransactionState.Held when credit.PayoutState == "pending" => "pending",
             _ => "needs review"
         };
-        return $"{credit.Id}: parcelsale | transaction={transaction} | payout={state}\nParcel: {credit.ParcelId} | Buyer: {credit.BuyerUid} | Recipient: {credit.RecipientKind}:{credit.RecipientUid} | Delivery: ledger\nValue: {amount} (tag={credit.CurrencyTag}) | Created: {credit.CreatedUtc}\nPayout ID: {credit.PayoutId ?? "none"} | Paid: {credit.PaidUtc ?? "not yet"}\n{sale?.Outcome ?? credit.LastMessage}";
+        return $"{credit.Id}: parcelsale | transaction={transaction} | payout={state}{RecordAlias.TransactionHint(credit.Id)}\nParcel: {credit.ParcelId} | Buyer: {economy.DisplayActor(credit.BuyerUid)} | Recipient: {parcels.OwnerDescription(credit.RecipientKind, credit.RecipientUid)} | Delivery: ledger\nValue: {amount} (tag={credit.CurrencyTag}) | Created: {credit.CreatedUtc}\nPayout ID: {credit.PayoutId ?? "none"} | Paid: {credit.PaidUtc ?? "not yet"}\n{sale?.Outcome ?? credit.LastMessage}";
     }
 
     public FactionOperationResult Inspect(Caller caller,string[] p)
@@ -63,37 +63,40 @@ public sealed class CurrencyLedgerService
             CurrencyCredit[] credits;string warning="";
             try{credits=parcels.Credits().Where(c=>admin||c.BuyerUid==uid||c.RecipientUid==uid).ToArray();}
             catch(Exception ex){credits=Array.Empty<CurrencyCredit>();warning="World credit register unavailable: "+ex.Message+"\n";}
-            EconomyTransaction[] recorded = [];
-            try
-            {
-                recorded = economy.PostingHistory(admin, uid, p.Length == 1 && p[0] != "list" ? p[0] : null).ToArray();
-            }
-            catch (Exception ex) { warning += "Transaction register unavailable: " + ex.Message + "\n"; }
             var journal=currency.Journal.Transactions.Where(t=>!t.EvidenceOnly&&(admin||t.PayerUid==uid||t.RecipientUid==uid||t.CreditPlan?.RecipientUid==uid||credits.Any(c=>c.Id==t.Id||c.Id==t.ReferenceId))).ToArray();
-            if(p.Length==1 && p[0]!="list")
+            string? id = p is [var reference] && reference != "list" ? reference : null;
+            if (id != null && RecordAlias.IsAlias(RecordAlias.Transaction, id))
+                id = RecordAlias.Resolve(RecordAlias.Transaction, id, economy.VisiblePostingIds(admin, uid).Concat(journal.Select(t => t.Id))
+                    .Concat(credits.SelectMany(credit => new[] { credit.Id, credit.PayoutId }).OfType<string>()));
+            EconomyTransaction[] recorded = [];
+            try { recorded = economy.PostingHistory(admin, uid, id).ToArray(); }
+            catch (Exception ex) { warning += "Transaction register unavailable: " + ex.Message + "\n"; }
+            if (id != null)
             {
-                var credit=credits.FirstOrDefault(c=>c.Id==p[0]||c.PayoutId==p[0]);if(credit!=null)return FactionOperationResult.Success(Describe(credit));
-                var posting = recorded.SingleOrDefault(t => t.Id == p[0]);
+                var credit=credits.FirstOrDefault(c=>c.Id==id||c.PayoutId==id);if(credit!=null)return FactionOperationResult.Success(Describe(credit));
+                var posting = recorded.SingleOrDefault(t => t.Id == id);
                 if (posting != null) return FactionOperationResult.Success(DescribePosting(posting));
-                var txn=journal.SingleOrDefault(t=>t.Id==p[0])??throw new InvalidOperationException("Transaction not found or not available to you.");
-                return FactionOperationResult.Success(warning+$"{txn.Id}: {txn.Kind} | {txn.State} | Reference: {txn.ReferenceId??txn.ActionId}\nInventory participant/payer: {txn.PayerUid} | Payment source: {txn.PaymentLedgerId??"carried inventory"} | Recipient: {txn.CreditPlan?.RecipientUid??txn.RecipientUid??"none"}\nCurrency value: {JournalAmount(txn)}\nCreated: {txn.CreatedUtc}\n{txn.Message}");
+                var txn=journal.SingleOrDefault(t=>t.Id==id)??throw new InvalidOperationException("Transaction not found or not available to you.");
+                string? recipient = txn.CreditPlan?.RecipientUid ?? txn.RecipientUid;
+                string recipientName = recipient == null ? "none" : economy.DisplayActor(recipient);
+                return FactionOperationResult.Success(warning+$"{txn.Id}: {txn.Kind} | {txn.State} | Reference: {txn.ReferenceId??txn.ActionId}{RecordAlias.TransactionHint(txn.Id)}\nInventory participant/payer: {economy.DisplayActor(txn.PayerUid)} | Payment source: {txn.PaymentLedgerId??"carried inventory"} | Recipient: {recipientName}\nCurrency value: {JournalAmount(txn)}\nCreated: {txn.CreatedUtc}\n{txn.Message}");
             }
             if(p.Length>1)throw new InvalidOperationException("Use /currency ledger [transactionId].");
-            var lines=credits.Select(c=>(Date:c.CreatedUtc,Text:Describe(c))).Concat(journal.Where(t=>!credits.Any(c=>c.Id==t.Id)).Select(t=>(Date:t.CreatedUtc,Text:$"{t.Id}: {t.Kind} | {t.State} | {JournalAmount(t)} | Reference: {t.ReferenceId??t.ActionId}")))
+            var lines=credits.Select(c=>(Date:c.CreatedUtc,Text:Describe(c))).Concat(journal.Where(t=>!credits.Any(c=>c.Id==t.Id)).Select(t=>(Date:t.CreatedUtc,Text:$"{t.Id}: {t.Kind} | {t.State} | {JournalAmount(t)} | Reference: {t.ReferenceId??t.ActionId}{RecordAlias.TransactionHint(t.Id)}")))
                 .Concat(recorded.Select(t => (Date: t.Utc, Text: DescribePosting(t))))
                 .OrderByDescending(r=>r.Date).Take(30).Select(r=>r.Text).ToArray();
             return FactionOperationResult.Success(warning+(lines.Length==0?"No ledger entries available.":"Transaction ledger (latest 30):\n"+string.Join("\n",lines)));
         }
         catch(Exception ex){return FactionOperationResult.Error("Ledger inspection rejected: "+ex.Message);}
     }
-    private static string DescribePosting(EconomyTransaction entry)
+    private string DescribePosting(EconomyTransaction entry)
     {
         if (entry.WalletPayment is { } payment)
-            return $"{entry.Id}: carried payment | {entry.State} | {payment.Amount} {payment.Currency} base units\nPayer: {entry.Actor} | Recipient: {payment.RecipientUid}\n{entry.Outcome}";
+            return $"{entry.Id}: carried payment | {entry.State} | {payment.Amount} {payment.Currency} base units{RecordAlias.TransactionHint(entry.Id)}\nPayer: {economy.DisplayActor(entry.Actor)} | Recipient: {economy.DisplayActor(payment.RecipientUid)}\n{entry.Outcome}";
         var fee = entry.Fee!;
         string value = fee.Costs.Count == 0 ? "no currency charge"
             : string.Join(", ", fee.Costs.Select(c => $"{c.BaseUnits} {c.CurrencyId} base units"));
-        return $"{entry.Id}: {entry.Operation} | {entry.State} | {value} | Reference: {fee.ReferenceId}\n{entry.Outcome}";
+        return $"{entry.Id}: {entry.Operation} | {entry.State} | {value} | Reference: {fee.ReferenceId}{RecordAlias.TransactionHint(entry.Id)}\n{entry.Outcome}";
     }
     private static string JournalAmount(CurrencyTransaction t)
     {

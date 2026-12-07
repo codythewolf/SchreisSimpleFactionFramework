@@ -88,21 +88,6 @@ public sealed class TerritoryOutboxData
     [JsonRequired] public List<TerritorySourceEvent> Events { get; set; } = new();
     public TerritoryOutboxData Copy() => JsonSerializer.Deserialize<TerritoryOutboxData>(JsonSerializer.Serialize(this))!;
     private static readonly string EmptyHash = new('0', 64);
-    internal static string UpgradeWorldJson(string json)
-    {
-        var root = System.Text.Json.Nodes.JsonNode.Parse(json)!;
-        int version = root["SchemaVersion"]!.GetValue<int>();
-        if (version is < 2 or > 8) return json;
-        if (root["Territory"] is { } existing)
-        {
-            var unexpected = existing.Deserialize<TerritoryOutboxData>();
-            if (unexpected == null || unexpected.Sequence != 0 || unexpected.Events.Count != 0) throw new InvalidOperationException("Unexpected authority history in legacy faction data; preserved.");
-        }
-        root["Territory"] = JsonSerializer.SerializeToNode(new TerritoryOutboxData());
-        foreach (var faction in root["Factions"]!.AsArray())
-            if (faction!["EstablishmentPolicy"] == null) faction["EstablishmentPolicy"] = JsonSerializer.SerializeToNode(new FactionEstablishmentPolicy());
-        return root.ToJsonString();
-    }
     public TerritorySourceState Replay()
     {
         if (SchemaVersion != 1 || Sequence < 0 || Events == null || Sequence != Events.Count) throw new InvalidOperationException("Invalid territorial outbox.");

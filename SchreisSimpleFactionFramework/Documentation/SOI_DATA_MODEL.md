@@ -1,8 +1,8 @@
-> Implemented authority storage: faction schema 9 / territory outbox 1 and parcel schema 3 / authority component 1. See [SOI_AUTHORITY.md](SOI_AUTHORITY.md) for the actual fields, migration, history and recovery behavior. Earlier conceptual names below are design context. See the [tax guide](TAX_OBLIGATION_SPECIFICATION.md) for parcel billing and membership dues and the [maintenance guide](SOI_MAINTENANCE.md#recurring-fees-and-financial-suspension) for SoI fees.
+> Implemented authority storage: faction, territory outbox, parcel and authority component schemas start at 1 in the public beta. See [SOI_AUTHORITY.md](SOI_AUTHORITY.md) for the fields, history and recovery behavior. Earlier conceptual names below are design context. See the [tax guide](TAX_OBLIGATION_SPECIFICATION.md) for parcel billing and membership dues and the [maintenance guide](SOI_MAINTENANCE.md#recurring-fees-and-financial-suspension) for SoI fees.
 
 # SoI data model: reviewed structure
 
-The influence data model uses faction world schema 9 and influence component schema 2. The responsibilities below map to `InfluenceWorldData`, `InfluenceRecord`, `InfluenceGrant`, `InfluenceOperation`, `FactionAge` and faction-type `InfluenceSettings`. Field names, commands, defaults and recovery behavior are documented in [SoI foundation](SOI_FOUNDATION.md). Parcel tax records use the parcel and economy registers, as described in the [tax guide](TAX_OBLIGATION_SPECIFICATION.md).
+The influence data model uses schema 1 for the public faction register and influence component. The responsibilities below map to `InfluenceWorldData`, `InfluenceRecord`, `InfluenceGrant`, `InfluenceOperation`, `FactionAge` and faction-type `InfluenceSettings`. Field names, commands, defaults and recovery behavior are documented in [SoI foundation](SOI_FOUNDATION.md). Parcel tax records use the parcel and economy registers, as described in the [tax guide](TAX_OBLIGATION_SPECIFICATION.md).
 
 ## 1. World records and ownership
 
@@ -73,7 +73,7 @@ Append the five individual territorial permissions without changing existing per
 
 - Existing worlds start with no SoI/grant records; do not infer territory from every sign/plaque already placed.
 - Preserve faction, parcel, ledger, audit and completion identities. Add/copy/validate new fields in every world/configuration transformation.
-- Assign legacy faction age-tracking provenance once and persist it; restart is not a new migration event.
+- Persist each faction's founding date and the provenance of any age correction.
 - Validate unknown/corrupt configuration and world data without overwriting it with new boilerplate.
 - Verify installed marker attachment/target behavior and calendar date storage against the supported game/API before enabling registration.
 - Test the complete payment bundle, grant and record outcome across before/after-write failures, lost confirmations, restarts and deletion/dissolution.

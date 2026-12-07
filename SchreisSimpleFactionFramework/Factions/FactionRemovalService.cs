@@ -71,7 +71,7 @@ namespace FactionFramework
                 return FactionOperationResult.Error(
                     "This faction has an unresolved administrator membership recovery. "
                     + "The account that started removal must run "
-                    + $"/factiongroupdebug recovermembership {groupId} "
+                    + $"/faction recovermembership {groupId} "
                     + "before faction removal can continue.");
             }
 

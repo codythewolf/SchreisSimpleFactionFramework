@@ -39,7 +39,9 @@ public sealed class CurrencyInventoryPlan
     private bool applicationStarted;
     public CurrencyInventoryPlan(IWorldAccessor world) { this.world = world; }
 
-    public void Include(IPlayer player)
+    public void Include(IPlayer player) => Include(player, null);
+
+    internal void Include(IPlayer player, ItemSlot? excludedSlot)
     {
         if (entries.Any(e => e.Player.PlayerUID == player.PlayerUID)) return;
         foreach (string name in new[] { GlobalConstants.hotBarInvClassName, GlobalConstants.backpackInvClassName })
@@ -49,7 +51,7 @@ public sealed class CurrencyInventoryPlan
             for (int i = 0; i < inventory.Count; i++)
             {
                 var slot = inventory[i];
-                if (slot == null || slot is ItemSlotBackpack) continue;
+                if (slot == null || slot is ItemSlotBackpack || ReferenceEquals(slot, excludedSlot)) continue;
                 entries.Add(new Entry { Player = player, Inventory = name, Index = i, Slot = slot,
                     Before = slot.Itemstack?.Clone(), After = slot.Itemstack?.Clone() });
             }

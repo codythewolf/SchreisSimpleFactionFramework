@@ -60,6 +60,8 @@ Both template and parcel rules use the same four-part rule declaration:
 
 Management permissions remain restricted to exact/minimum rank conditions and actual full direct membership in the parcel-owning faction. Relationship and player rules cannot grant management. Neither inherited membership nor an affiliation gives template editing, ownership transfer or parcel administration authority.
 
+`ManageParcelMarkers` permits linking, lifting, and replacing markers on a registered parcel. Placing a relocation item also requires normal building access at the corner. Relocation changes the marker's elevation while preserving the parcel boundary. See [the marker commands](COMMAND-REFERENCE.md#parcel-marker).
+
 Examples:
 
 ```text

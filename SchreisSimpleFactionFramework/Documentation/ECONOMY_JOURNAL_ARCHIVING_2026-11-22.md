@@ -1,5 +1,7 @@
 # Economy journal archives and native-page retirement — 2026-11-22
 
+> Development milestone. This report preserves the activation state and measurements from its date. For the current default journal and operator procedures, see [backend selection](CONFIGURATION.md#economy-backend-for-development-worlds).
+
 ## Status
 
 This extends the inactive [journal coordinator/writer](ECONOMY_JOURNAL_COORDINATOR_2026-11-22.md). The production assembly now supports verified JSON export of finalized event detail and bounded cleanup of obsolete native pages. Current balances, operational transaction summaries, request fingerprints, reservations, held funds and refund budgets remain in world-save data. Archiving neither replays transactions nor rebuilds balances.

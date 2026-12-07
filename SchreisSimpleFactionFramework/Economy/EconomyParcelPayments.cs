@@ -33,7 +33,9 @@ public sealed partial class EconomyService
     internal string ParcelSourceDescription(Caller caller, string id)
     {
         var source = Resolve(caller, id, EconomyRight.Pay);
-        return $"ledger {source.Id} ({source.OwnerKind}:{source.OwnerId})";
+        string owner = source.OwnerKind == "faction" ? "faction: " + Faction(source.OwnerId).Name
+            : PlayerDisplayName.OwnerLabel(api, source.OwnerKind, source.OwnerId);
+        return $"ledger {source.Id} ({owner})";
     }
 
     internal EconomyWorldData PrepareParcelFee(Caller caller, ConditionalFee fee, string id, string recipientOwner)
@@ -111,6 +113,7 @@ public sealed partial class EconomyService
 
 public sealed class ParcelPaymentService
 {
+    internal PreviewStore<LegacyParcelPurchaseQuote> BuyPreviews { get; } = new(q => q.Expires, q => q.Id, q => q.Buyer);
     private readonly CurrencyService currency;
     private readonly ParcelService parcels;
     private readonly EconomyService? economy;

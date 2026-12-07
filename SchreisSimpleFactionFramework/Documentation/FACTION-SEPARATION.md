@@ -21,7 +21,7 @@ The child Leader then previews:
 
 `leaveparents` explicitly relinquishes only the caller's conflicting former-ancestor direct memberships. It is needed because a child Leader must retain parent membership until the relationship ends. The parent approval, membership departures and separation are validated and saved together. The option cannot remove an ancestor ownership, another player's membership, a compatible membership, or a membership still required to lead another attached child. Without that option, `/faction separate "Test Town"` retains all direct memberships and rejects conflicts.
 
-Resolve other members' conflicting memberships before friendly separation. Friendly separation never applies Mutiny or a new traitor tag. The caller can copy the confirmation command from the preview to commit.
+Resolve other members' conflicting memberships before friendly separation. Friendly separation never applies Mutiny or a new traitor tag. The caller can use the short quote code from the preview or copy the full-token command.
 
 ## Unilateral secession
 
@@ -89,4 +89,4 @@ Diplomacy supports optional automatic secession/hosting hostility, both disabled
 
 ## Save compatibility
 
-Separation approvals and originating tags were introduced in world schema 6. The current faction register is schema 9, with existing versions 2–8 migrations and original-byte backups; see [the rank/save guide](FACTION-RANKS.md) and [the feature index](FEATURE_STATUS.md). Version 5 preserves existing ranks, clocks, promotion policies and approvals. Versions 2–4 retain their existing rank/floor migration rules. Existing factions start without separation approvals or originating tags.
+The public schema 1 faction register stores separation approvals and originating traitor tags. New factions start without either. See [the rank and save guide](FACTION-RANKS.md).

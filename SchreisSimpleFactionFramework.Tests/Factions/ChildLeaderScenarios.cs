@@ -180,42 +180,14 @@ public sealed class ChildLeaderScenarios : StabilityScenarioBase
         await alice.Say("/faction setrank \"Province\" FloorBob officer");
         string preview = await Reply(alice, "/faction rank \"Province\" previewdelete Steward officer");
         Assert.Contains("child-leader minimum", preview);
-        await alice.Say(preview.Split('\n').Single(s => s.StartsWith("/faction rank \"Province\" delete", StringComparison.Ordinal)));
+        const string prefix = "Confirm this preview: ";
+        string command = preview.Split('\n').Single(s => s.StartsWith(prefix, StringComparison.Ordinal))[prefix.Length..];
+        Assert.Contains("\"Steward\" \"Officer\" q-", command, StringComparison.OrdinalIgnoreCase);
+        string wrong = command.Replace("\"Steward\"", "\"Treasurer\"", StringComparison.Ordinal);
+        Assert.Contains("stale or missing", await Reply(alice, wrong));
+        await alice.Say(command);
         Assert.Equal("officer", Find("Province")!.ChildLeaderMinimumRankId);
         Assert.Equal("officer", Rank("Province", bob));
-        NoEngineErrors();
-    }
-
-    [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
-    public async Task VersionFourMigrationAddsDirectMemberStandingAndPreservesPromotionClocks()
-    {
-        var alice = await Ordinary("FloorAlice");
-        var bob = await Ordinary("FloorBob");
-        await Found(alice, "province", "Province");
-        await alice.Say("/faction approvechild \"FloorBob\" \"town\" \"Province\"");
-        await Found(bob, "town", "Town", "Province");
-        var legacy = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        legacy.SchemaVersion = 4; legacy.Territory = new();
-        var parent = legacy.Factions.Single(f => f.Name == "Province");
-        parent.MemberUids.Remove(bob.Player.PlayerUID);
-        parent.RankData!.MemberRankIds.Remove(bob.Player.PlayerUID);
-        parent.MemberSinceUnixSeconds.Remove(bob.Player.PlayerUID);
-        parent.PromotionPolicy.Enabled = true;
-        parent.PromotionPolicy.MembershipMinutes = 60;
-        long since = legacy.Factions.Single(f => f.Name == "Town").MemberSinceUnixSeconds[bob.Player.PlayerUID];
-        byte[] original = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(legacy));
-        World.Api.WorldManager.SaveGame.StoreData("schreissimplefactions:factiondata", original);
-        var types = new FactionTypeService(World.Api, new FactionRequirementService(World.Api));
-        types.Load();
-        var service = new FactionService(World.Api, types);
-        service.Load();
-        Assert.True(service.IsLoaded, service.LoadError);
-        Assert.Equal(9, JsonSerializer.Deserialize<FactionWorldData>(Data())!.SchemaVersion);
-        Assert.Equal("member", Rank("Province", bob));
-        Assert.True(Find("Province")!.PromotionPolicy.Enabled);
-        Assert.Equal(60, Find("Province")!.PromotionPolicy.MembershipMinutes);
-        Assert.Equal(since, Find("Town")!.MemberSinceUnixSeconds[bob.Player.PlayerUID]);
-        Assert.Equal(original, World.Api.WorldManager.SaveGame.GetData("schreissimplefactions:factiondata:backup-v4"));
         NoEngineErrors();
     }
 
@@ -255,39 +227,4 @@ public sealed class ChildLeaderScenarios : StabilityScenarioBase
         NoEngineErrors();
     }
 
-    [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
-    public async Task MigrationCapacityFailurePreservesOriginalAndCanBeRetriedAfterIncreasingLimit()
-    {
-        var alice = await Ordinary("FloorAlice");
-        var bob = await Ordinary("FloorBob");
-        await Found(alice, "province", "Province");
-        await alice.Say("/faction approvechild \"FloorBob\" \"town\" \"Province\"");
-        await Found(bob, "town", "Town", "Province");
-        var legacy = JsonSerializer.Deserialize<FactionWorldData>(Data())!;
-        legacy.SchemaVersion = 4; legacy.Territory = new();
-        var parent = legacy.Factions.Single(f => f.Name == "Province");
-        parent.MemberUids.Remove(bob.Player.PlayerUID);
-        parent.RankData!.MemberRankIds.Remove(bob.Player.PlayerUID);
-        parent.MemberSinceUnixSeconds.Remove(bob.Player.PlayerUID);
-        byte[] original = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(legacy));
-        World.Api.WorldManager.SaveGame.StoreData("schreissimplefactions:factiondata", original);
-        // Simulate a pre-policy config whose direct limit did not include child leaders.
-        var types = new FactionTypeService(World.Api, new FactionRequirementService(World.Api));
-        Assert.True(types.Load());
-        Assert.True(types.SetProperty("province", "MaxMembers", "1").Succeeded);
-        var service = new FactionService(World.Api, types);
-        service.Load();
-        Assert.False(service.IsLoaded);
-        Assert.Contains("direct member limit", service.LoadError);
-        Assert.Equal(original, Data());
-        Assert.Null(World.Api.WorldManager.SaveGame.GetData("schreissimplefactions:factiondata:backup-v4"));
-        Assert.True(types.SetProperty("province", "MaxMembers", "20").Succeeded);
-        service.Load();
-        Assert.True(service.IsLoaded, service.LoadError);
-        Assert.Equal("member", Rank("Province", bob));
-        Assert.Equal(original, World.Api.WorldManager.SaveGame.GetData("schreissimplefactions:factiondata:backup-v4"));
-        // The deliberately rejected load is the only expected engine error.
-        var error = Assert.Single(World.BootDiagnostics, e => e.Level is EnumLogType.Error or EnumLogType.Fatal);
-        Assert.Contains("direct member limit", error.Message);
-    }
 }

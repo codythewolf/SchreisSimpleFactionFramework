@@ -57,7 +57,10 @@ public sealed partial class EconomyWorldData
 
 public sealed partial class EconomyService
 {
-    private sealed record TaxResolutionPreview(string Token, EconomyTaxPayment Payment, TaxPaymentDisposition Disposition, string Reason, DateTimeOffset Expires);
+    private sealed record TaxResolutionPreview(string Token, EconomyTaxPayment Payment, TaxPaymentDisposition Disposition, string Reason, DateTimeOffset Expires)
+    {
+        internal bool Matches(string[] arguments) => BillReference.MatchesResolution(arguments, Token, Payment.CycleId, Disposition);
+    }
     private readonly PreviewStore<TaxResolutionPreview> taxResolutionPreviews = new(q => q.Expires, q => q.Token);
 
     internal FactionOperationResult ResolveHeldTax(Caller caller, string[] arguments)
@@ -70,35 +73,38 @@ public sealed partial class EconomyService
             var now = DateTimeOffset.UtcNow;
             taxResolutionPreviews.Prune(now);
 
-            if (arguments is ["confirm", var token])
+            if (arguments is ["confirm", _] or ["confirm", _, _, _])
             {
-                if (!taxResolutionPreviews.TryMatch(actor, token, actor, now, out var preview))
-                    throw new InvalidOperationException("Request a fresh tax resolution preview.");
+                if (!taxResolutionPreviews.TryGetValue(actor, out var preview)
+                    || !preview.Matches(arguments))
+                    throw new InvalidOperationException("Confirmation must match the held bill, disposition and current quote. Request a fresh preview.");
                 taxResolutionPreviews.Remove(actor);
                 return CommitTaxResolution(actor, preview);
             }
 
             var data = Data();
+            string BillId(string reference) => BillReference.Resolve(reference, factions, TaxParcels, data.TaxPayments.Select(p => p.CycleId));
             if (arguments is ["list"])
             {
                 var held = data.TaxPayments.Where(p => p.Held).Take(20).Select(DescribeHeldTax).ToArray();
                 return FactionOperationResult.Success(held.Length == 0 ? "No held tax payments." : "Held tax payments (up to 20)\n" + string.Join("\n", held));
             }
             if (arguments is ["info", var id])
-                return FactionOperationResult.Success(DescribeHeldTax(FindHeldTax(data, id)));
+                return FactionOperationResult.Success(DescribeHeldTax(FindHeldTax(data, BillId(id))));
             if (arguments is not [var bill, var action, var reason] || action is not ("treasury" or "refund")
                 || string.IsNullOrWhiteSpace(reason) || reason.Length > 1000 || reason.Any(char.IsControl))
                 throw new InvalidOperationException("Use /ledger taxresolve list, info <billId>, or <billId> treasury|refund <reason>. Quote reasons containing spaces.");
 
-            var payment = FindHeldTax(data, bill);
+            var payment = FindHeldTax(data, BillId(bill));
             var disposition = action == "treasury" ? TaxPaymentDisposition.Treasury : TaxPaymentDisposition.Refund;
             var pending = new TaxResolutionPreview(PreviewConfirmation.NewToken(), payment, disposition, reason, now.AddSeconds(60));
             taxResolutionPreviews[actor] = pending;
             string destination = disposition == TaxPaymentDisposition.Treasury ? "server treasury"
                 : payment.PayerLedgerId is string ledgerId ? $"original ledger {ledgerId}"
-                : $"original payer {payment.InventoryPayerUid}, who can claim the refund with /ledger taxrefund {bill}";
+                : $"original payer {payment.InventoryPayerUid}, who can claim the refund with /ledger taxrefund {BillReference.Alias(payment.CycleId)}";
             return FactionOperationResult.Success(DescribeHeldTax(payment) + $"\nDisposition: {destination}\nReason: {reason}"
-                + $"\nThe original bill stays settled. Confirm within 60 seconds.\n/ledger taxresolve confirm {pending.Token}");
+                + "\nThe original bill stays settled."
+                + PreviewConfirmation.Prompt("/ledger taxresolve confirm ", pending.Token, $"{BillReference.Alias(payment.CycleId)} {action}"));
         }
         catch (Exception ex) { return TaxResolutionFailure(ex); }
     }
@@ -142,13 +148,15 @@ public sealed partial class EconomyService
         {
             var player = caller.Player ?? throw new InvalidOperationException("Tax refunds require the original player's inventory.");
             Ready();
-            var pending = Data().TaxPayments.Where(p => p.RefundPending && p.InventoryPayerUid == player.PlayerUID).ToArray();
+            var payments = Data().TaxPayments;
+            var pending = payments.Where(p => p.RefundPending && p.InventoryPayerUid == player.PlayerUID).ToArray();
             if (arguments.Length == 0)
                 return FactionOperationResult.Success(pending.Length == 0 ? "No pending inventory tax refunds." :
                     "Pending inventory tax refunds\n" + string.Join("\n", pending.Select(p =>
-                    $"{p.CycleId} | {p.Amount} {p.Currency} base units")) + "\nUse /ledger taxrefund <billId> to claim a refund.");
+                    $"{p.CycleId} | {p.Amount} {p.Currency} base units | Alias: {BillReference.Alias(p.CycleId)}")) + "\nUse /ledger taxrefund <billIdOrAlias> to claim a refund.");
             if (arguments.Length != 1) throw new InvalidOperationException("Use /ledger taxrefund [billId].");
-            var payment = pending.SingleOrDefault(p => p.CycleId == arguments[0])
+            string billId = BillReference.Resolve(arguments[0], factions, TaxParcels, payments.Select(p => p.CycleId));
+            var payment = pending.SingleOrDefault(p => p.CycleId == billId)
                 ?? throw new InvalidOperationException("No pending inventory tax refund with that ID belongs to you.");
             RequireTaxFundingVerified(payment);
             currency.Journal.EnsureReady(player);
@@ -187,7 +195,7 @@ public sealed partial class EconomyService
 
     private static string DescribeHeldTax(EconomyTaxPayment payment)
         => $"Bill {payment.CycleId} | {payment.Amount} {payment.Currency} base units | Intended creditor: {payment.CreditorId}"
-            + $" | Original source: {payment.PayerLedgerId ?? payment.InventoryPayerUid} | Funding ID: {payment.FundingId}";
+            + $" | Original source: {payment.PayerLedgerId ?? payment.InventoryPayerUid} | Funding ID: {payment.FundingId} | Alias: {BillReference.Alias(payment.CycleId)}";
 
     private static FactionOperationResult TaxResolutionFailure(Exception ex) => RecoveryRequiredException.Contains(ex)
         ? FactionOperationResult.RecoveryRequired(ex.Message) : FactionOperationResult.Error(ex.Message);

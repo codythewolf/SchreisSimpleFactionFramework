@@ -11,11 +11,11 @@ namespace FactionFramework
         private readonly ICoreServerAPI api;
         private readonly FactionNativeGroupCommandGuard commandGuard;
         private readonly FactionService factions;
-        private readonly HashSet<string> pendingAdminRemovalFailures =
-            new HashSet<string>(StringComparer.Ordinal);
         private readonly Dictionary<int, RemovalMembershipSnapshot> pendingMembershipRecoveries = new();
-        private readonly HashSet<string> pendingMembershipRestoreFailures =
-            new HashSet<string>(StringComparer.Ordinal);
+#if SSFF_DEVELOPER_DIAGNOSTICS
+        private readonly HashSet<string> pendingAdminRemovalFailures = new(StringComparer.Ordinal);
+        private readonly HashSet<string> pendingMembershipRestoreFailures = new(StringComparer.Ordinal);
+#endif
 
         public FactionGroupService(
             ICoreServerAPI api,
@@ -53,6 +53,7 @@ namespace FactionFramework
 
         // METHODS
 
+#if SSFF_DEVELOPER_DIAGNOSTICS
         internal FactionOperationResult ArmAdminRemovalFailure(
             IServerPlayer player)
         {
@@ -121,6 +122,8 @@ namespace FactionFramework
                     : "No membership-restoration failure was armed for you.");
         }
 
+#endif
+
         private FactionOperationResult ClearCompletedMembershipRecovery(
             int groupId,
             string playerUid)
@@ -156,7 +159,7 @@ namespace FactionFramework
             {
                 onComplete(FactionOperationResult.Error(
                     "This native group has an unresolved membership recovery. "
-                    + $"Run /factiongroupdebug recovermembership {groupId} "
+                    + $"Run /faction recovermembership {groupId} "
                     + "using the account that started the removal."));
                 return;
             }
@@ -405,7 +408,7 @@ namespace FactionFramework
                             snapshot.AddedOnlinePlayer = player;
                         }
 
-                        //Test code block to simulate an admin-executed group removal failure
+#if SSFF_DEVELOPER_DIAGNOSTICS
                         if (pendingAdminRemovalFailures.Remove(player.PlayerUID))
                         {
                             api.Logger.Notification(
@@ -417,6 +420,8 @@ namespace FactionFramework
                                 "Deliberate test failure after membership elevation.");
                             return;
                         }
+
+#endif
 
                         ExecuteDisbandStep("disband", () =>
                         {
@@ -544,6 +549,7 @@ namespace FactionFramework
                 return;
             }
 
+#if SSFF_DEVELOPER_DIAGNOSTICS
             if (pendingMembershipRestoreFailures.Remove(player.PlayerUID))
             {
                 api.Logger.Notification(
@@ -555,6 +561,8 @@ namespace FactionFramework
                     "Deliberate test failure before membership restoration."));
                 return;
             }
+
+#endif
 
             SetRemovalCallerMembership(
                 request,
@@ -635,7 +643,7 @@ namespace FactionFramework
                         onComplete(
                             FactionOperationResult.Error(
                                 "Native group creation did not complete successfully. "
-                                + "Check the server log and /factiongroupdebug."),
+                                + "Check the server log."),
                             group?.Uid);
 
                         return;
@@ -656,7 +664,7 @@ namespace FactionFramework
                         onComplete(
                             FactionOperationResult.Error(
                                 "The native group exists, but its owner membership "
-                                + "could not be verified. Check /factiongroupdebug."),
+                                + "could not be verified. Check the server log."),
                             group.Uid);
 
                         return;
@@ -747,8 +755,7 @@ namespace FactionFramework
                     if (!confirm)
                     {
                         onComplete(FactionOperationResult.Success(
-                            "Disband request submitted. "
-                            + "Use /factiongroupdebug confirmremove to confirm."));
+                            "Native disband request submitted."));
 
                         return;
                     }
@@ -764,7 +771,7 @@ namespace FactionFramework
                         onComplete(FactionOperationResult.Error(
                             "The native command completed, but the group "
                             + "or your membership still exists. "
-                            + "Run /factiongroupdebug and check the log."));
+                            + "Check the server log."));
 
                         return;
                     }

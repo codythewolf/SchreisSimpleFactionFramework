@@ -30,7 +30,13 @@ public sealed partial class EconomyService
         api.Event.PlayerDisconnect += Disconnected;
     }
 
-    private void Disconnected(IServerPlayer player) { dissolutionPreviews.Remove(player.PlayerUID); taxResolutionPreviews.Remove(player.PlayerUID); ForgetCofferPreviews(player.PlayerUID); cofferSessions.Remove(player.PlayerUID); }
+    private void Disconnected(IServerPlayer player)
+    {
+        dissolutionPreviews.Remove(player.PlayerUID);
+        taxResolutionPreviews.Remove(player.PlayerUID);
+        ForgetCofferPreviews(player.PlayerUID);
+        if (cofferSessions.TryGetValue(player.PlayerUID, out var session)) Close(session);
+    }
     internal EconomyLedger InspectLedger(Caller caller, string reference)
     {
         var archived = Read().LedgerSnapshot(reference);
@@ -67,7 +73,9 @@ public sealed partial class EconomyService
             }
             else if (operation == "remove")
             {
-                var h = Holdings(target, tag); var coin = h.Coins.SingleOrDefault(g => g.Id == groupOrEntry) ?? throw new InvalidOperationException("Unknown group.");
+                var h = Holdings(target, tag);
+                string id = RecordAlias.Resolve(RecordAlias.CoinGroup, groupOrEntry, h.Coins.Select(g => g.Id));
+                var coin = h.Coins.SingleOrDefault(g => g.Id == id) ?? throw new InvalidOperationException("Unknown coin-group ID or alias.");
                 if (quantity > coin.Quantity) throw new InvalidOperationException("An adjustment cannot create a negative quantity."); coin.Quantity -= quantity; h.Coins.RemoveAll(g => g.Quantity == 0);
             }
             else throw new InvalidOperationException("Use add or remove.");

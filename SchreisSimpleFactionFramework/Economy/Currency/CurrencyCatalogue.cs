@@ -40,12 +40,10 @@ public sealed class CurrencyDefinition
     public List<CurrencyItemDefinition> Items { get; set; } = new();
     // Persistent sequence, independent of list positions and retained after entry deletion.
     public long NextItemIndex { get; set; } = 1;
-    // Retained when an entry is removed so older worlds can resolve their original references.
-    public Dictionary<string, string> LegacyItemIds { get; set; } = new();
     public string AllocateItemId()
     {
         long index = NextItemIndex;
-        foreach (string id in Items.Select(i => i.Id).Concat(LegacyItemIds.Values))
+        foreach (string id in Items.Select(i => i.Id))
             if (CurrencyCatalogue.IsNumericItemId(id)) index = Math.Max(index, checked(long.Parse(id, CultureInfo.InvariantCulture) + 1));
         NextItemIndex = checked(index + 1);
         return index.ToString(CultureInfo.InvariantCulture);
@@ -60,7 +58,10 @@ public sealed class CurrencyCapturePreset
 
 public sealed class CurrencyCatalogue
 {
-    public int SchemaVersion { get; set; } = 1;
+    [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always), System.Text.Json.Serialization.JsonRequired]
+    public string Format { get; init; } = ReleaseDataFormat.Identifier;
+    [Newtonsoft.Json.JsonProperty(Required = Newtonsoft.Json.Required.Always), System.Text.Json.Serialization.JsonRequired]
+    public int SchemaVersion { get; set; } = ReleaseDataFormat.InitialSchemaVersion;
     public Dictionary<string, Dictionary<string, CurrencyCapturePreset>> CapturePresets { get; set; } = new();
     public Dictionary<string, CurrencyDefinition> Currencies { get; set; } = new();
     public Dictionary<string, CurrencyCost> FoundingCosts { get; set; } = new();
@@ -77,7 +78,9 @@ public sealed class CurrencyCatalogue
 
     public void Validate()
     {
-        if (SchemaVersion is not (1 or 2) || Currencies == null || FoundingCosts == null || CapturePresets == null)
+        if (Format != ReleaseDataFormat.Identifier || SchemaVersion != ReleaseDataFormat.InitialSchemaVersion)
+            throw new InvalidOperationException("Unsupported currency catalogue. Use the v0.1.0 schema 1 configuration. The original file was preserved.");
+        if (Currencies == null || FoundingCosts == null || CapturePresets == null)
             throw new InvalidOperationException("Invalid currency catalogue schema or collections.");
         foreach (var domain in CapturePresets)
         {
@@ -93,9 +96,7 @@ public sealed class CurrencyCatalogue
         foreach (var pair in Currencies)
         {
             var currency = pair.Value;
-            if (!IsId(pair.Key) || currency == null || string.IsNullOrWhiteSpace(currency.DisplayName) || currency.Items == null || currency.NextItemIndex < 1 || currency.LegacyItemIds == null
-                || currency.LegacyItemIds.Any(p => !IsItemId(p.Key) || IsNumericItemId(p.Key) || !IsNumericItemId(p.Value))
-                || currency.LegacyItemIds.Values.Distinct().Count() != currency.LegacyItemIds.Count)
+            if (!IsId(pair.Key) || currency == null || string.IsNullOrWhiteSpace(currency.DisplayName) || currency.Items == null || currency.NextItemIndex < 1)
                 throw new InvalidOperationException("Currencies need a valid currency tag, display name and items list.");
             if ((currency.BaseUnitName == null) != (currency.BaseUnitPluralName == null))
                 throw new InvalidOperationException("Configure both singular and plural base-unit names together.");
@@ -105,7 +106,7 @@ public sealed class CurrencyCatalogue
             var ids = new HashSet<string>();
             foreach (var item in currency.Items)
             {
-                if (item == null || !(SchemaVersion == 2 ? IsNumericItemId(item.Id) : IsItemId(item.Id)) || !ids.Add(item.Id) || (item.Enabled && (string.IsNullOrWhiteSpace(item.DisplayName) || item.BaseUnits == null))
+                if (item == null || !IsNumericItemId(item.Id) || !ids.Add(item.Id) || (item.Enabled && (string.IsNullOrWhiteSpace(item.DisplayName) || item.BaseUnits == null))
                     || item.BaseUnits < 1 || item.BaseUnits > CurrencyMath.MaxValue
                     || !Regex.IsMatch(item.ItemCode ?? "", @"\A[a-z0-9_-]+:[a-z0-9_./-]+\z")
                     || item.IdentityAttributes == null || item.OutputAttributes == null || item.CapturedAttributes == null)

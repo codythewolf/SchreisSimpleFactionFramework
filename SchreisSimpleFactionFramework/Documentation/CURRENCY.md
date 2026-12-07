@@ -15,7 +15,7 @@ Currency handling is implemented within FactionFramework. Coinage, Vinconomy and
 
 ## Configuration
 
-`ModConfig/factionframework-currencies.json` uses schema version 2. Fresh installations receive a working `gears` example using one vanilla rusty gear per base unit, with gear/gears unit names. Existing catalogues are preserved; missing catalogues with saved mod data require restoration. See [configuration initialization](CONFIGURATION.md). Schema 1 catalogues are migrated automatically after saved-world recovery evidence is loaded. Each currency has a catalogue tag, display name, enabled flag and ordered list of item definitions. Each item definition includes an automatically generated ID, an enabled flag, item code, full captured attribute snapshot, selected identity/output attributes and the last capture preset used. New captures are disabled drafts with null display name and base-unit value. Existing entries without an item-level enabled field remain enabled for compatibility. Only enabled entries participate in balances, payments and change; an enabled currency must retain an enabled one-unit entry.
+`ModConfig/factionframework-currencies.json` uses public schema 1 with the `ssff-release` format marker. Fresh installations receive a working `gears` example using one vanilla rusty gear per base unit, with gear/gears unit names. Existing catalogues are preserved; missing catalogues with saved mod data require restoration. See [configuration initialization](CONFIGURATION.md). Each currency has a catalogue tag, display name, enabled flag and ordered list of item definitions. Each item definition includes an automatically generated ID, an enabled flag, item code, full captured attribute snapshot, selected identity/output attributes and the last capture preset used. New captures are disabled drafts with null display name and base-unit value. Existing entries without an item-level enabled field remain enabled for compatibility. Only enabled entries participate in balances, payments and change; an enabled currency must retain an enabled one-unit entry.
 
 Attributes are stored as base64 native typed TreeAttribute captures. This preserves types such as Coinage's long integer identifiers. Use the capture command rather than editing these binary values manually. The full captured snapshot is retained independently of the selected matching/output attributes. Identity attributes must also be present in output attributes. Other incidental attributes on payment items may differ.
 
@@ -25,7 +25,7 @@ A cost remains the same number of base units when denomination values change. Su
 
 ## Commands
 
-Names and values containing spaces use double quotes. Currency tags are lowercase, start with a letter, and contain at most 32 letters, digits, underscores or hyphens. New denomination catalogue IDs are positive decimal numbers such as `1`, `2`, `3`, scoped to their currency. They remain serialized as strings (`"Id": "1"`) so command, ledger and historical-reference storage keeps its existing representation. The one-based sequence is stored per currency, advances only on successful captures and is independent of catalogue positions. Moving or deleting entries never renumbers existing IDs, and deleted sequence numbers are not reused. Duplicate IDs reject capture/configuration reload even when entries are disabled. Existing readable IDs retain their numeric suffix where available; legacy named/hexadecimal entries receive unused numbers. Migration mappings are retained in `LegacyItemIds`, including for removed entries; do not edit IDs, this mapping or `NextItemIndex` to reuse old numbers. A currency tag is a unique human-chosen catalogue key, distinct from generated transaction UIDs. Existing `CurrencyId` JSON fields continue to store this tag for compatibility. Amounts are positive whole numbers up to 1,000,000,000,000 base units.
+Names and values containing spaces use double quotes. Currency tags are lowercase, start with a letter, and contain at most 32 letters, digits, underscores or hyphens. New denomination catalogue IDs are positive decimal numbers such as `1`, `2`, `3`, scoped to their currency. They remain serialized as strings (`"Id": "1"`) so command, ledger and historical-reference storage keeps its existing representation. The one-based sequence is stored per currency, advances only on successful captures and is independent of catalogue positions. Moving or deleting entries never renumbers existing IDs, and deleted sequence numbers are not reused. Duplicate IDs reject capture/configuration reload even when entries are disabled. Keep `NextItemIndex` and the assigned IDs intact so stored references stay valid. A currency tag is a unique human-chosen catalogue key, distinct from generated transaction UIDs. Existing `CurrencyId` JSON fields continue to store this tag for compatibility. Amounts are positive whole numbers up to 1,000,000,000,000 base units.
 
 ### Player commands
 
@@ -36,7 +36,7 @@ Names and values containing spaces use double quotes. Currency tags are lowercas
 | `/currency info <currencyTag>` | Show a currency summary followed by spaced item records in catalogue order. Labels distinguish Catalogue ID from native Item Code. Missing founding costs show None. Captured attributes appear once; different identity/output selections remain visible. |
 | `/currency balance <currencyTag>` | Count removable carried currency in base units. |
 | `/currency pay <player> <currencyTag> <baseUnits>` | Preview a payment to an online player, including deduction and change. Does not charge. |
-| `/currency confirm <transactionId>` | Revalidate and execute your latest preview within 60 seconds. Disconnecting cancels unconfirmed previews. Repeating a completed confirmation returns the recorded result. |
+| `/currency confirm <recipientName> <quoteCode>` or `/currency confirm <token>` | Confirm the displayed recipient and quote within 60 seconds. Disconnecting cancels unconfirmed previews. A repeated completed confirmation returns its recorded result. |
 
 ### Administrator commands (controlserver privilege)
 
@@ -57,7 +57,7 @@ Names and values containing spaces use double quotes. Currency tags are lowercas
 | `/currency cost <factionType> <currencyTag> <baseUnits>` | Set an additional consumed founding fee for that type. |
 | `/currency clearcost <factionType>` | Remove that currency fee; ordinary item requirements remain. |
 | `/currency transactions` | Show the latest 20 carried payment and other visible currency transaction outcomes. |
-| `/currency transaction <transactionId>` | Inspect the authoritative posting for a carried payment, or the journal entry for an older transaction. |
+| `/currency transaction <transactionAliasOrId>` | Inspect a visible carried or gameplay-fee transaction using its `tx-` alias or full ID. Use `/ledger transaction` for ledger audit detail. |
 
 Existing `/faction requirements <type>` now previews currency affordability and change alongside item costs. Existing `/factiontype show <type>` includes its currency fee. `/faction create` and `/faction createchild` use the shared service.
 
@@ -128,13 +128,13 @@ Both payer change and recipient payment must fit. Slots freed by the deduction c
 
 Journals are stored under `FactionFrameworkCurrency/<hash-of-savegame-id>/` in the server data directory. Back up this directory with the world, player data and currency configuration. Each record stores UTC time, payer, destination, cost, state, action ID a frozen catalogue snapshot (including denomination values), and typed before/after item snapshots using stable asset codes. Successful administrator currency commands are also written to the server log.
 
-`/currency pay` opens a pending transaction in the world register. The inventory journal stores both players' slot snapshots before changing either inventory. The world posting records one debit and one credit under the same transaction ID. On reconnect, the posted outcome guides recovery for each player independently. Persistent entity receipts prevent the changes from being applied twice. The payer can repeat a completed confirmation to retrieve its result, and either participant can inspect it through `/currency ledger <transactionId>`. Missing or contradictory receipts require administrator review.
+In a journal world, the confirmed payment records its intent and durable slot snapshots before either inventory changes. Matching receipts can prove both changes for recovery or, in a split save, prove that the only saved change can be reversed. Unknown slot images require review. In a legacy world, the world-register outcome and the separate inventory journal guide recovery. Either participant can inspect the recorded payment through `/currency ledger <transactionAliasOrId>`. [Forced-stop cases and operator procedure](CONFIGURATION.md#unexpected-server-stops)
 
 Founding recovery consults a completion marker saved in the same faction-data object as the new faction. Known partial snapshots can be completed or rolled back on player connection.
 
 Faction and parcel register writes use a shared store/restore contract: a failed write may already have been accepted by the backend, so the previous validated register is restored and read back before treating the operation as an ordinary rejection. An unverified restoration blocks further register mutations; affected payments require review. A founding whose commitment is uncertain keeps its deduction and native group for inspection rather than independently refunding and deleting the group. Known rejected/restored founding retains the normal refund and cleanup path.
 
-Founding journals are checked against faction evidence, including rolled-back records with completion markers and prepared records whose advanced player receipt contradicts missing completion evidence. Unavailable faction evidence is not treated as proof that founding failed. These contradictions become `review` without automatic charge/refund. Inventory restoration also refuses unknown slot images/layouts. An uncertain document or item-promotion rollback records an `inventoryreview` entry in the same world-scoped journal and blocks the affected player's further inventory-backed operations. An ordinary validation failure before any slot write restores nothing.
+Legacy founding journals are checked against faction evidence, including rolled-back records with completion markers and prepared records whose advanced player receipt contradicts missing completion evidence. Unavailable faction evidence is not treated as proof that founding failed. These contradictions become `review` without automatic charge/refund. Inventory restoration also refuses unknown slot images/layouts. An uncertain document or item-promotion rollback records an `inventoryreview` entry in the same world-scoped journal and blocks the affected player's further inventory-backed operations. An ordinary validation failure before any slot write restores nothing.
 
 The game does not offer one shared disk transaction spanning native inventories, faction data and these sidecar files. Therefore recovery is deliberately conservative: unknown inventory contents, changed inventory layouts, missing assets or contradictory faction/payment records block further payments for affected players instead of overwriting items or guessing. These cases require administrator inspection and, where necessary, restoration from a consistent backup. Forced process termination and external mods mutating inventories during crash windows are not claimed to be universally recoverable. Native group cleanup after an interrupted founding may also require administrator inspection.
 
@@ -144,7 +144,7 @@ The game does not offer one shared disk transaction spanning native inventories,
 - Currency identity/output attribute handling is generic. Tests use native items and synthetic identity attributes. Actual Coinage design/shape rendering and its external design database have not been exercised in-game; a resolvable item code does not validate every external mod-specific identifier.
 - Equipped-bag storage is supported; special containers such as Coinage coinbags are not searched.
 - Currency tags remain persistent catalogue references; transaction IDs are generated unique identifiers. No automatic currency conversion between distinct currency tags is performed.
-- Journal retention is currently unpruned for audit and replay protection.
+- Both backends can move eligible finalized detail to archives while retaining the evidence needed for live operation. [History retention](ECONOMY_HISTORY_ARCHIVE.md)
 
 ## Agreed amount formatting
 
@@ -165,13 +165,13 @@ The first two commands require administrator privilege. Amount/equivalent inspec
 
 Legacy currencies without unit names keep `<tag> base unit(s)`. A denomination without a plural display name uses `N x <singularName>` for quantities above one. Disabled/draft catalogues without a usable one-unit entry fall back to base-unit text for breakdowns. Formatting does not change stored costs when item values change. Changing display metadata invalidates existing previews through the existing catalogue fingerprint.
 
-Administrator-listed unowned parcel fees use the same inventory plan and journal, with durable completion markers in parcel data. See [PARCEL_PURCHASES.md](PARCEL_PURCHASES.md). Currency removal is blocked while an offer references it. Transaction listings identify no-recipient charges as consumed server fees, covering both founding and parcel purchases.
+Administrator-listed unowned parcel fees retain durable completion markers in parcel data, with payment and recovery recorded by the selected economy backend. See [PARCEL_PURCHASES.md](PARCEL_PURCHASES.md). Currency removal is blocked while an offer references it. Transaction listings identify no-recipient charges as consumed server fees, covering both founding and parcel purchases.
 
 ## Wilderness fees
 
-Server wilderness settings can combine a fixed base-unit amount and a per-square-block amount in the same currency, alongside fixed consumed/retained item requirements. They share the inventory planner and durable parcel action recovery used by unowned parcel purchases, with journal kind `wilderness`. Both kinds retain completion IDs in the parcel register. Currency removal is blocked while wilderness settings reference its tag. See [PARCEL_WILDERNESS.md](PARCEL_WILDERNESS.md).
+Server wilderness settings can combine a fixed base-unit amount and a per-square-block amount in the same currency, alongside fixed consumed/retained item requirements. Both acquisitions use the shared inventory planner and retain completion IDs in the parcel register. Currency removal is blocked while wilderness settings reference its tag. See [PARCEL_WILDERNESS.md](PARCEL_WILDERNESS.md).
 
-Parcel expansion uses journal kind `expansion` and the parcel register completion markers. Releasing the newly added subplot later retains its payment evidence. Independent server expansion fees in `ModConfig/factionframework-expansion.json` also protect referenced currency tags from removal. See [PARCEL_BOUNDARIES.md](PARCEL_BOUNDARIES.md).
+Parcel expansion uses the parcel register completion markers and the selected backend's payment record. Releasing the newly added subplot later retains its payment evidence. Independent server expansion fees in `ModConfig/factionframework-expansion.json` also protect referenced currency tags from removal. See [PARCEL_BOUNDARIES.md](PARCEL_BOUNDARIES.md).
 
 Whole-parcel release (`/parcel releaseall`) deletes the parcel record but retains global acquisition/expansion completion markers and currency journals. Recovery therefore preserves completed charges after release; land can subsequently be acquired under a new parcel ID.
 
@@ -187,9 +187,9 @@ Player-owned parcel sales, offline seller credits, whole-credit collection and p
 [ECONOMY.md](ECONOMY.md) documents personal/faction/server ledgers, offline ledger-to-ledger payments and linked Coffer blocks. `/currency balance` continues to inspect carried inventory; `/ledger info` inspects stored funds. `/currency pay` retains its online inventory route. Catalogue changes now validate/migrate all stored ledger holdings with durable migration intents. Identity/output edits regenerate stored templates while preserving quantities; removing a denomination converts its previous value to remaining enabled denominations. Unrepresentable conversions and unresolved/frozen ledger states reject migration. Whole-currency removal is blocked by stored funds, Coffer reservations or configured Coffer fees. Do not restore catalogue files independently of world/player/journal backups.
 
 
-## Numeric catalogue migration and inspection
+## Numeric catalogue inspection
 
-Before upgrading schema 1, the mod retains the original configuration bytes once as `ModConfig/factionframework-currencies.v1-backup.json`. Existing pending catalogue writes are reconciled first, then the ID migration uses the same durable intent mechanism as other catalogue edits. Active stored coin groups are remapped by explicit old-to-new ID, preserving group IDs, quantities, values and full coin templates. An ID-only migration also retains freezes and valid dissolution approvals. It creates an audit entry describing changed references rather than converting coins. Historical transaction/credit snapshots keep their original identifiers. The retained mapping also lets another older saved world resolve its references against the migrated shared catalogue.
+The public catalogue starts with numeric denomination IDs. Closed-development catalogues require their original build. For a new public world, start from the generated catalogue.
 
 `/currency info coins` uses this structure:
 
@@ -204,6 +204,3 @@ Attribute Preset Used: coinage:coin-* | Captured Item Attributes: {coinType=2, c
 ```
 
 Records are separated by a blank line. Identity/output rules appear on additional lines only where they differ from captured attributes. Numeric IDs are command references, not current list positions: after removing ID 2, IDs 1 and 3 remain, and the next successful capture receives 4. Duplicate item-code/full-attribute snapshots and overlapping matching rules remain prohibited independently of numeric-ID uniqueness.
-
-
-Executed follow-up verification: 83/83 checks in `currency-numeric-final.trx`, followed by 19/19 in `currency-numeric-safety.trx` for the final saved-reference guard, migration, duplicate/reuse rejection and formatting. These reports cover 84 distinct passing cases, including actual legacy-world restart. Debug/test and Release builds are clean.

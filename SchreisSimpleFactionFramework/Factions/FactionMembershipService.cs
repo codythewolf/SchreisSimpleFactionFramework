@@ -33,7 +33,9 @@ namespace FactionFramework
         }
 
         public FactionOperationResult RecoverDeparture(IServerPlayer player) => factions.Reconcile();
+#if SSFF_DEVELOPER_DIAGNOSTICS
         internal FactionOperationResult TestDepartureRollback(IServerPlayer player, bool simulateRestorationFailure = false)
             => FactionOperationResult.Error("Rollback diagnostics retired: use reconciliation tests and /factionsync.");
+#endif
     }
 }

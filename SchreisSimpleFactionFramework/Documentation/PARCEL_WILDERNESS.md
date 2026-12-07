@@ -48,7 +48,7 @@ This requires one token plus 20 crowns plus two crowns per square block. For tok
 /parcel claim end
 /parcel claim add
 /parcel claim info
-/parcel claim remove <subplotId>
+/parcel claim remove <subplotAliasOrId>
 /parcel claim discard
 /parcel claim preview [inventory | ledger <sourceLedger>]
 /parcel claim confirm
@@ -58,7 +58,7 @@ This requires one token plus 20 crowns plus two crowns per square block. For tok
 1. Begin a new temporary selection. Omitting the name proposes an available `Parcel N` name. Omit the faction option for personal ownership. Faction acquisition requires its Leader or a server administrator, matching existing parcel purchases.
 2. Stand at the first corner and run `start`; stand at the opposite corner and run `end`.
 3. Run `add` to include the validated rectangle in the pending selection. This does not register land. Add further rectangles by repeating start/end/add.
-4. Inspect `info`, or remove added rectangles by their displayed stable IDs. `discard` clears only the current corner selection; `cancel` removes the entire pending selection.
+4. Use `info` to see each added rectangle's `t-` alias and full ID. `remove` accepts either. `discard` clears the pending corners. `cancel` clears the entire selection, including its `sel-` code. Share that code from `info` with a governor who is issuing an establishment grant.
 5. Run `preview` for the full area, fixed requirements, fixed/area currency costs, total, deduction/change value, recipient and default policy.
 6. Run `/parcel claim confirm` within 60 real seconds to confirm your current preview. If it expires, run `preview` again. The preview also shows the optional ID-based command for confirming that specific preview or retrieving its recorded result.
 
@@ -76,9 +76,7 @@ Player recipients start owner-only. Faction recipients receive an independent co
 
 ## Failure and restart recovery
 
-Wilderness uses journal kind `wilderness` and the same durable completion markers as unowned parcel purchases. Completion evidence is stored in the same parcel-register write as ownership, policy and history. Later ownership changes do not erase it.
-
-An ordinary native/storage failure removes the partial claim and restores inventory. Uncertain rollback or missing action evidence blocks automatic refunds and requires administrator review. A prepared journal with a saved completion marker commits its recorded inventory outcome; one without a marker rolls back. Advanced player receipts without matching world evidence, inconsistent committed records, unknown inventory images and unavailable evidence are handled conservatively, as described in [PARCEL_PURCHASES.md](PARCEL_PURCHASES.md).
+Wilderness acquisitions use the same durable completion markers as unowned parcel purchases. Completion evidence is stored with ownership, policy and history, and survives later ownership changes. The selected economy backend reconciles funding against that evidence. A verified failure removes partial protection and restores the affected funds and items. Uncertain rollback or missing action evidence requires administrator review. [Parcel acquisition recovery](PARCEL_PURCHASES.md#payment-and-recovery)
 
 Managed native projections with no matching parcel record are quarantined from ordinary interaction grants. They are reported by reconciliation and are not silently adopted or deleted. Native creative administrator bypass remains in effect. This supports review after a partial native write without granting ordinary access to unregistered land.
 

@@ -222,8 +222,12 @@ public sealed class CurrencyScenarios : StabilityScenarioBase
         bagStorage.Itemstack = new ItemStack(World.Api.World.GetItem(new AssetLocation("game:gear-temporal")), 1);
         bagStorage.MarkDirty();
         string confirm = await Preview(alice, bob, 37);
+        const string prefix = "Confirm within 60 seconds by typing: ";
+        string shortForm = alice.Client.ChatLines().SelectMany(line => line.Split('\n'))
+            .Last(line => line.StartsWith(prefix, StringComparison.Ordinal))[prefix.Length..];
+        Assert.StartsWith("/currency confirm \"CoinBob\" q-", shortForm);
         Assert.Equal(100, Balance(alice)); Assert.Equal(0, Balance(bob));
-        await alice.Say(confirm);
+        await alice.Say(shortForm);
         Assert.Equal(63, Balance(alice)); Assert.Equal(37, Balance(bob));
         Assert.Equal("game:backpack-normal", bagSlot.Itemstack!.Item.Code.ToString());
         Assert.Equal(3, Slots(alice).Where(s => !s.Empty && s.Itemstack.Item.Code.ToString() == "game:gear-rusty").Sum(s => s.StackSize));
@@ -236,8 +240,10 @@ public sealed class CurrencyScenarios : StabilityScenarioBase
         Assert.False(altered.Succeeded);
         await bob.Say(confirm);
         Assert.Contains(bob.Client.ChatLines(), line => line.Contains("does not match"));
-        await bob.Say("/currency ledger " + id);
-        Assert.Contains(bob.Client.ChatLines(), line => line.Contains(id + ": carried payment"));
+        string alias = RecordAlias.Format(RecordAlias.Transaction, id);
+        int start = bob.Client.ChatLines().Count();
+        await bob.Say("/currency ledger " + alias);
+        Assert.Contains(bob.Client.ChatLines().Skip(start), line => line.Contains(id + ": carried payment") && line.Contains(alias));
         Assert.Equal(63, Balance(alice)); Assert.Equal(37, Balance(bob));
         var receipt = Assert.Single(Service.Journal.Transactions);
         Assert.Equal("committed", receipt.State); Assert.True(receipt.EvidenceOnly);
@@ -263,19 +269,22 @@ public sealed class CurrencyScenarios : StabilityScenarioBase
         await admin.Say("/factiontype requirement remove town game:gear-rusty");
         var alice = admin; Clear(alice);
         await alice.GiveItem("game:gear-temporal", 1);
+#if SSFF_DEVELOPER_DIAGNOSTICS
         await alice.Say("/factiongroupdebug failnextcreation");
         await alice.Say("/faction create town \"Currency Town\"");
         Assert.Null(Find("Currency Town"));
         Assert.Equal(100, Balance(alice));
         Assert.DoesNotContain(World.Api.Groups.PlayerGroupsById.Values, g => g.OwnerUID == alice.Player.PlayerUID);
         Assert.Equal("rolledback", Assert.Single(Service.Journal.Transactions).State);
+#endif
+        int priorTransactions = Service.Journal.Transactions.Count;
         await alice.Say("/faction requirements town");
         Assert.Contains(alice.Client.ChatLines(), s => s.Contains("Currency: 37 coins"));
         await alice.Say("/faction create town \"Currency Town\"");
         await World.Until(() => Find("Currency Town") != null);
         Assert.Equal(63, Balance(alice));
         Assert.Contains(Slots(alice), s => !s.Empty && s.Itemstack.Attributes.GetString("schreissimplefactions:factionid") == Find("Currency Town")!.Id);
-        Assert.Equal(2, Service.Journal.Transactions.Count);
+        Assert.Equal(priorTransactions + 1, Service.Journal.Transactions.Count);
         var committed = Service.Journal.Transactions.Last();
         committed.State = "prepared";
         SaveJournalRecord(committed); // Simulate the action saved before the final journal update.

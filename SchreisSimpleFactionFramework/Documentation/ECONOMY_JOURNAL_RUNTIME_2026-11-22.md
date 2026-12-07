@@ -1,5 +1,7 @@
 # Economy journal runtime and ledger adapters — 2026-11-22
 
+> Development milestone. This report preserves the activation state and measurements from its date. For the current default journal and operator procedures, see [backend selection](CONFIGURATION.md#economy-backend-for-development-worlds).
+
 ## Result and activation boundary
 
 The replacement now has an explicit server-lifetime host, a real caller/permission policy and native currency planning for ledger payments. It remains **inactive**: `FactionFrameworkModSystem` does not construct `JournalRuntime`; commands, billing, inventory, parcels and Coffers still use the existing economy. There are no new commands, configuration keys, migration or automatic reset.

@@ -82,7 +82,8 @@ public sealed partial class ParcelService
                 throw new InvalidOperationException("A participating parcel changed after preview. Request a new preview.");
             var previous = records[0]; var donors = records.Skip(1).ToList(); var removed = donors.Select(p => p.Id).ToHashSet();
             var candidate = Copy(data); var survivor = candidate.Parcels.Single(p => p.Id == survivorId);
-            survivor.Subplots = Copy(records.SelectMany(p => p.Subplots).ToList()); survivor.PurchaseOffer = null; survivor.SaleOffer = null;
+            foreach (var plot in donors.SelectMany(p => p.Subplots)) survivor.AddSubplot(Copy(plot));
+            survivor.PurchaseOffer = null; survivor.SaleOffer = null;
             // The survivor's rules, provenance and native access are deliberately retained, never combined with donor grants.
             var change = new ParcelAssemblyEvent { Id = operationId, SurvivorParcelId = survivorId, ActorUid = caller.Player?.PlayerUID ?? "server",
                 GameTotalDays = api.World.Calendar.TotalDays, AreaBefore = previous.Area, AreaAfter = survivor.Area,

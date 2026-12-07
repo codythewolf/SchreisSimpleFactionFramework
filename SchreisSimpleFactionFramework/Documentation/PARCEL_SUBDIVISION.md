@@ -5,17 +5,17 @@ Subdivision moves whole existing subplots from one registered parcel into a new 
 ## Commands
 
 ```text
-/parcel subdivide <parcelNameOrId> <newParcelName> <subplotId[,subplotId...]>
-/parcel subdivide confirm <token>
+/parcel subdivide <parcelNameOrId> <newParcelName> <subplotAliasOrId[,subplotAliasOrId...]>
+/parcel subdivide confirm [token]
 ```
 
-Use `/parcel info <parcel>` to find subplot IDs. Quote names containing spaces. For example:
+Use `/parcel info <parcel>` to find subplot aliases and full IDs. Quote names containing spaces.
 
 ```text
-/parcel subdivide "Old Estate" "River Field" <subplotId1>,<subplotId2>
+/parcel subdivide "Old Estate" "River Field" s3,s4
 ```
 
-The first command previews the source/created IDs, owner, dimension, moved subplot bounds, and resulting areas/counts. The confirmation token is bound to the invoker, exact source record and proposed name/selection; it expires after 60 seconds. Preview reserves no land or name and changes nothing. Confirmation rechecks live permissions, source/native state, geometry and name availability. Tokens are single-use, including rejected attempts. Disconnect/restart discards previews.
+The first command previews the source/created IDs, owner, dimension, moved subplot bounds, and resulting areas/counts. Run `/parcel subdivide confirm` within 60 seconds to confirm your latest subdivision preview. You can include the displayed token to confirm that specific preview. If it expires, preview the subdivision again. Preview reserves no land or name and changes nothing. Confirmation rechecks live permissions, source/native state, geometry and name availability. Previews are single-use even after rejection. Disconnecting or restarting clears them.
 
 Selecting no subplots, unknown/duplicate IDs, all subplots, or a selection that disconnects either result rejects. The new name must meet existing parcel naming rules and be available at confirmation. Source record edits, transfers, release or competing subdivision invalidate outstanding previews. Whole-parcel release clears pending subdivision previews for that source.
 
@@ -33,7 +33,7 @@ Templates can also include the new permission through the existing faction parce
 
 ## Records and access
 
-The source keeps its stable ID, name, creation date, ownership history, and existing boundary/subdivision history. Moved subplots retain their existing IDs and exact boundaries; the remaining subplot IDs are unchanged. The new parcel receives a new stable ID and its own in-game creation date and initial ownership history. Both parcels have the same owner. No ownership transfer, fee or refund occurs.
+The source keeps its stable ID, name, creation date, ownership history, and existing boundary/subdivision history. Moved subplots retain their full IDs and exact boundaries and receive new aliases in the destination. Their aliases are retired in the source. The aliases and IDs of remaining subplots stay the same. The new parcel receives its own stable ID, in-game creation date and initial ownership history. Both parcels have the same owner. No ownership transfer, fee or refund occurs.
 
 The new parcel receives independent copies of all applied interaction/management rules, effective native access and the last-applied policy ID. The owner's default policy is not reapplied. Later edits to either parcel do not affect the other or the template. Explicit policy refresh retains its existing meaning.
 

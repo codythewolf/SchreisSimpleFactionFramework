@@ -54,7 +54,8 @@ public sealed class JournalAdministrationCommandScenarios : AtlasScenarioBase
         var coins = Assert.Single(host.Read().Account(ledger, "coins")!.Coins.Values);
         Assert.Equal(24, host.Read().Balance(ledger, "coins"));
         await Say(admin, $"/ledger adjust {reference} coins remove {coins.Id} 4 \"Exceeds count\"", "negative quantity");
-        string removal = await Say(admin, $"/ledger adjust {reference} coins remove {coins.Id} 2 \"Correct duplicate count\"", "Ledger correction posted");
+        string alias = RecordAlias.Format(RecordAlias.CoinGroup, coins.Id);
+        string removal = await Say(admin, $"/ledger adjust {reference} coins remove {alias} 2 \"Correct duplicate count\"", "Ledger correction posted");
         string id = removal[(removal.IndexOf("Transaction: ", StringComparison.Ordinal) + "Transaction: ".Length)..].Trim().TrimEnd('.');
         Assert.Equal(8, host.Read().Balance(ledger, "coins"));
         var after = Assert.Single(host.Read().Account(ledger, "coins")!.Coins.Values);
@@ -62,8 +63,11 @@ public sealed class JournalAdministrationCommandScenarios : AtlasScenarioBase
         await Say(member, "/ledger transaction " + id, "Administrator privilege required");
         await Say(member, "/ledger export " + id, "Administrator privilege required");
         await Say(admin, "/ledger export ..", "canonical stable ID");
+        string transactionAlias = RecordAlias.Format(RecordAlias.Transaction, id);
+        Assert.Contains(transactionAlias, removal);
         await Say(admin, "/ledger transaction " + id, "Correct duplicate count");
-        await Say(admin, "/ledger export " + id, "Audit record exported");
+        await Say(member, "/ledger transaction " + transactionAlias, "Administrator privilege required");
+        await Say(admin, "/ledger export " + transactionAlias, "Audit record exported");
         string worldHash = JournalPersistence.Hash(host.Read().WorldId);
         using var export = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(World.Api.GetOrCreateDataPath("FactionFrameworkEconomyAudit/" + worldHash), id + ".json")));
         var commit = Assert.Single(export.RootElement.GetProperty("Commits").EnumerateArray());
@@ -92,7 +96,7 @@ public sealed class JournalAdministrationCommandScenarios : AtlasScenarioBase
         Assert.Single(Directory.EnumerateFiles(archiveDir, "*.json"));
         await Say(admin, "/ledger transaction " + old, "Older entry for archive verification");
         await Say(member, "/ledger history " + reference, old);
-        await Say(admin, "/ledger export " + old, "Audit record exported");
+        await Say(admin, "/ledger export " + RecordAlias.Format(RecordAlias.Transaction, old), "Audit record exported");
         Assert.Equal(8, host.Read().Balance(ledger, "coins"));
         await World.SaveNow();
     }
@@ -123,7 +127,7 @@ public sealed class JournalAdministrationCommandScenarios : AtlasScenarioBase
         string receipt = Assert.Single(hold.InventoryPlans!.Values, intent => intent.Input.Kind == EvidenceKind.InventoryFunding).Id;
         await Say(payer, $"/ledger recover {receipt} \"No authority\"", "Administrator privilege required");
         InventoryPaymentFixture.Hold(World.Api, payee.Player, 0);
-        await Say(admin, $"/ledger recover {receipt} \"Confirmed receipt after interruption\"", "Inventory transaction is settled");
+        await Say(admin, $"/ledger recover {RecordAlias.Format(RecordAlias.Transaction, payment)} \"Confirmed receipt after interruption\"", "Inventory transaction is settled");
         Assert.Equal(13, host.Read().Transaction(payment)!.Currencies["coins"].Delivered);
         Assert.Equal(19, InventoryPaymentFixture.Value(payer.Player));
         Assert.Equal(13, InventoryPaymentFixture.Value(payee.Player));

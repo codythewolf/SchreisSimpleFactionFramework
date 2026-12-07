@@ -19,6 +19,7 @@ internal sealed record StoredPage(string Key, string Hash, int Bytes, JournalBlo
 internal sealed record JournalManifest(int Schema, string WorldId, long CheckpointSequence, long LastSequence, string CatalogueHash,
     ImmutableArray<StoredPage> CheckpointPages, ImmutableArray<StoredPage> JournalPages, StoredPage? HistoryHead)
 {
+    [JsonRequired] public string Format { get; init; } = ReleaseDataFormat.Identifier;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public StoredPage? BillingCalendar { get; init; }
 }
 internal sealed record JournalHistorySegment(StoredPage? Previous, ImmutableArray<StoredPage> Commits);
@@ -181,6 +182,9 @@ internal static class JournalPersistence
     {
         Require(bytes != null, "Economy manifest is missing. No empty balances were created.");
         var envelope = DecodeEnvelope(worldId, JournalBlockKind.Manifest, bytes);
+        Require(envelope.Payload.ValueKind == JsonValueKind.Object && envelope.Payload.TryGetProperty(nameof(JournalManifest.Format), out var format)
+            && format.ValueKind == JsonValueKind.String && format.GetString() == ReleaseDataFormat.Identifier,
+            "Unsupported economy journal format. Closed-development saves are not supported. Use a fresh world.");
         var manifest = envelope.Payload.Deserialize<JournalManifest>(Options) ?? throw new InvalidDataException("Missing manifest.");
         ValidateManifest(manifest);
         Require(manifest.WorldId == worldId && manifest.CheckpointSequence == envelope.FirstSequence && manifest.LastSequence == envelope.LastSequence, "Manifest envelope mismatch.");
@@ -236,7 +240,7 @@ internal static class JournalPersistence
     private static T[] ReadArray<T>(JsonElement element) => element.Deserialize<T[]>(Options) ?? throw new InvalidDataException("Missing page records.");
     internal static void ValidateManifest(JournalManifest manifest)
     {
-        Require(manifest != null && manifest.Schema == Schema && !string.IsNullOrWhiteSpace(manifest.WorldId)
+        Require(manifest != null && manifest.Schema == Schema && manifest.Format == ReleaseDataFormat.Identifier && !string.IsNullOrWhiteSpace(manifest.WorldId)
             && manifest.CheckpointSequence >= 0 && manifest.LastSequence >= manifest.CheckpointSequence
             && !manifest.CheckpointPages.IsDefault && !manifest.JournalPages.IsDefault, "Invalid or unsupported manifest.");
         var keys = new HashSet<string>(StringComparer.Ordinal);

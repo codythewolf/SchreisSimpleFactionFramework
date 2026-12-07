@@ -1,8 +1,10 @@
 # Atlas multiplayer tests
 
-This project runs the faction mod inside an isolated, headless Vintage Story server. It is a sibling of the production project and is included in both solution files. Atlas is installed only here, as a pinned NuGet dependency (`Pixnop.Atlas.XUnit` 0.16.1).
+This project runs the faction mod inside an isolated, headless Vintage Story server using `Pixnop.Atlas.XUnit` 0.16.1. It is a sibling of the production project and is included in both solution files. Its default fixtures select the legacy economy. Use the [journal integration test project](../SchreisSimpleFactionFramework/Prototypes/EconomyJournal/README.md) for the packaged default-backend startup and restart checks.
 
 Source files are grouped under Commands, Factions, Economy, Parcels, Influence, Taxation, Client and Shared. Assembly attributes live in Properties. Shared contains the common scenario helpers and fault injectors. Fixtures and Run-AtlasTests.ps1 remain at their existing project locations.
+
+Use `dotnet test -p:EnableDeveloperDiagnostics=true` from this test project for scenarios that deliberately arm faction creation or removal faults. The standard build checks ordinary command registration and recovery with the diagnostic command tree excluded. [Developer build instructions](../SchreisSimpleFactionFramework/Documentation/CONFIGURATION.md#developer-diagnostics)
 
 ## Economy history archival, 2026-11-21
 
@@ -14,11 +16,11 @@ Archive scenarios cover stable payment IDs after compaction/reload, missing/corr
 
 `HistoryArchiveCompactionMeasuresLargeHistoryWithoutChangingHoldings` inserts 1,000 synthetic completed transfers, checks holdings and full audit resolution, and measures real payments before/after batching. Its size assertion is deterministic; timing is recorded rather than used as a pass threshold. `SSFF_ARCHIVE_PROFILE_OUTPUT` optionally selects the report directory for `history-archive-scale.json`; otherwise it uses the test output's TestResults directory. This is a focused archive fixture, separate from opt-in stress profiling.
 
-See the production [archive guide](../SchreisSimpleFactionFramework/Documentation/ECONOMY_HISTORY_ARCHIVE.md) and [verification report](../SchreisSimpleFactionFramework/Documentation/ECONOMY_HISTORY_ARCHIVE_2026-11-21.md). Tests use isolated Atlas data and do not archive live-world history. Run the entire two-stage `HistoryArchiveRestartScenarios` class together; its setup archives real transactions and its restarted stage checks the external files, native checkpoint and exactly-once outcome. Archival verification has passing outcomes for 121 selected current cases, including 22 new cases; normal discovery contains 659 cases.
+See the production [archive guide](../SchreisSimpleFactionFramework/Documentation/ECONOMY_HISTORY_ARCHIVE.md) and [verification report](../SchreisSimpleFactionFramework/Documentation/ECONOMY_HISTORY_ARCHIVE_2026-11-21.md). Tests use isolated Atlas data and do not archive live-world history. Run the entire two-stage `HistoryArchiveRestartScenarios` class together; its setup archives real transactions and its restarted stage checks the external files, native checkpoint and exactly-once outcome. The November 21 archival verification recorded passing outcomes for 121 selected cases, including 22 added at that milestone. The recorded discovery total was 659.
 
 ## Project review, 2026-11-21
 
-All 630 current cases have passing outcomes across `review-final-batch-1.trx` through `review-final-batch-4.trx` plus `review-final-corrections.trx` (56/56 overlapping follow-up checks). The complete batches initially passed 628 cases; two fixtures were corrected for native ownership-recovery timing and the removed province-specific fallback. Each class, including all restart stages, remained in one batch with its own test output/seed directories. Coverage was checked against discovery for gaps/overlap. Six new cases cover atomic configuration publication and stable-ID/name collisions; notebook recovery coverage was extended. See the production [review report](../SchreisSimpleFactionFramework/Documentation/PROJECT_REVIEW_2026-11-21.md) for scope and limits.
+All 630 cases present at that review have passing outcomes across `review-final-batch-1.trx` through `review-final-batch-4.trx` plus `review-final-corrections.trx` (56/56 overlapping follow-up checks). The complete batches initially passed 628 cases; two fixtures were corrected for native ownership-recovery timing and the removed province-specific fallback. Each class, including all restart stages, remained in one batch with its own test output/seed directories. Coverage was checked against discovery for gaps/overlap. Six new cases cover atomic configuration publication and stable-ID/name collisions; notebook recovery coverage was extended. See the production [review report](../SchreisSimpleFactionFramework/Documentation/PROJECT_REVIEW_2026-11-21.md) for scope and limits.
 
 ## Visual Studio
 

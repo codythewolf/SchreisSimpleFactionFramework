@@ -97,9 +97,9 @@ namespace FactionFramework
             var candidate = factionData.Copy();
             var changed = candidate.Factions.Single(f => f.Id == target.Id);
             var data = changed.RankData!;
+            string action = parts[0].ToLowerInvariant();
             try
             {
-                string action = parts[0].ToLowerInvariant();
                 if (action == "create" && parts.Length == 3)
                 {
                     if (!int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int precedence))
@@ -159,10 +159,12 @@ namespace FactionFramework
                                 return FactionOperationResult.Success($"Delete '{rank.Name}', replace with '{replacement.Name}'. Affected members: "
                                     + (members.Any() ? string.Join(", ", members) : "none")
                                     + DescribeRemovedTaxOverride(target.Id, rank.Id)
-                                    + ". Entry policy, child-leader minimum and assignment lists will be redirected and validated. Confirm current preview with:\n"
-                                    + $"/faction rank {FactionCommandArguments.Quote(target.Name)} delete {rank.Id} {replacement.Id} {token}");
+                                    + ". Entry policy, child-leader minimum and assignment lists will be redirected and validated."
+                                    + PolicyConfirmation(actor.PlayerUID, "delete", $"/faction rank {FactionCommandArguments.Quote(target.Name)} delete ",
+                                        $"{FactionCommandArguments.Quote(rank.Name)} {FactionCommandArguments.Quote(replacement.Name)}",
+                                        $"{rank.Id} {replacement.Id} {token}", token));
                             }
-                            if (!parts[3].Equals(token, StringComparison.OrdinalIgnoreCase))
+                            if (!MatchesPolicyConfirmation(actor.PlayerUID, "delete", token, parts[3]))
                                 return FactionOperationResult.Error("Deletion preview is stale or missing. Run previewdelete again.");
                             break;
                         default: return RankSyntax();
@@ -174,13 +176,15 @@ namespace FactionFramework
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
             { return FactionOperationResult.Error("Rank configuration unchanged: " + ex.Message); }
             var saved = SaveAndActivate(candidate);
-            return !saved.Succeeded ? saved : WithSynchronization("Rank configuration saved.");
+            if (!saved.Succeeded) return saved;
+            if (action == "delete") policyConfirmationCodes.Remove((actor.PlayerUID, "delete"));
+            return WithSynchronization("Rank configuration saved.");
         }
 
         private static FactionOperationResult RankSyntax() => FactionOperationResult.Error(
             "Use /faction rank \"faction\" create \"name\" precedence; rename/precedence \"rank\" \"value\"; "
             + "permission rank permission true/false; assignable rank rank1,rank2 or none; entry rank; "
-            + "previewdelete \"rank\" \"replacement\"; delete rank replacement preview-token. Quote every value containing spaces. Permission aliases: " + string.Join(", ", FactionPermissionAliases.Names) + ".");
+            + "previewdelete \"rank\" \"replacement\"; delete rank replacement quoteCodeOrToken. Quote every value containing spaces. Permission aliases: " + string.Join(", ", FactionPermissionAliases.Names) + ".");
 
         internal FactionOperationResult AssignRank(IPlayer actor, string factionName, string playerName, string rankName)
         {

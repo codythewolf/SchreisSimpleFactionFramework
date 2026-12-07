@@ -1,5 +1,7 @@
 # Economy journal and checkpoint prototype — 2026-11-22
 
+> Development milestone. This report preserves the activation state and measurements from its date. For the current default journal and operator procedures, see [backend selection](CONFIGURATION.md#economy-backend-for-development-worlds).
+
 This report records the original isolated experiment. Subsequent production record/serialization contracts and their non-staged test-project reference are reviewed in [the contract phase](ECONOMY_JOURNAL_CONTRACTS_2026-11-22.md); the current project contains those additional tests. The prototype measurements below remain historical and do not measure the richer production contracts.
 
 ## Outcome and scope

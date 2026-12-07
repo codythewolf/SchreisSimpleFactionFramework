@@ -77,8 +77,6 @@ public sealed partial class EconomyService
             throw new InvalidOperationException("Cannot remove a currency while a held tax payment references it.");
         previous.Validate(); nextCatalogue.Validate();
         CurrencyCatalogueMigration.ValidateTransition(previous, nextCatalogue);
-        bool idsOnly = previous.SchemaVersion == 1 && nextCatalogue.SchemaVersion == 2
-            && CurrencyCatalogueMigration.Equal(JsonSerializer.Serialize(CurrencyCatalogueMigration.NumericIds(previous)), JsonSerializer.Serialize(nextCatalogue));
         var next = original.Copy();
         foreach (var ledger in next.Ledgers)
         foreach (var h in ledger.Currencies.ToArray())
@@ -89,20 +87,15 @@ public sealed partial class EconomyService
                 ledger.Currencies.Remove(h); continue;
             }
             if (h.Coins.Count == 0) continue;
-            if (!idsOnly)
-            {
-                if (ledger.Frozen || ledger.Dissolution != null) throw new InvalidOperationException("Resolve frozen/dissolving ledgers before catalogue migration.");
-                Movable(ledger);
-            }
+            if (ledger.Frozen || ledger.Dissolution != null) throw new InvalidOperationException("Resolve frozen/dissolving ledgers before catalogue migration.");
+            Movable(ledger);
             var oldGroups = h.Coins.ToArray(); h.Coins.Clear(); long convert = 0;
             foreach (var group in oldGroups)
             {
                 var oldEntry = previous.Currencies.GetValueOrDefault(h.Tag)?.Items.SingleOrDefault(e => e.Id == group.EntryId)
                     ?? throw new InvalidOperationException("Stored coin group references an unknown previous catalogue entry; holdings were not converted.");
                 if (oldEntry.BaseUnits != group.UnitValue) throw new InvalidOperationException("Stored coin value differs from its previous catalogue entry; holdings require review before migration.");
-                string entryId = previous.SchemaVersion == 1 && nextCatalogue.SchemaVersion == 2
-                    ? definition.LegacyItemIds.GetValueOrDefault(group.EntryId, group.EntryId) : group.EntryId;
-                var entry = definition.Items.SingleOrDefault(e => e.Id == entryId);
+                var entry = definition.Items.SingleOrDefault(e => e.Id == group.EntryId);
                 if (entry == null) { convert = checked(convert + checked(group.Quantity * group.UnitValue)); continue; }
                 if (entry.BaseUnits is not > 0) throw new InvalidOperationException("An entry holding funds requires a positive value, even when disabled.");
                 group.EntryId = entry.Id;
@@ -118,15 +111,6 @@ public sealed partial class EconomyService
                 GiveValue(ledger, h.Tag, convert, usable);
             }
         }
-        if (idsOnly)
-            foreach (var ledger in next.Ledgers.Where(l => l.Dissolution != null))
-            {
-                var before = original.Ledgers.Single(l => l.Id == ledger.Id);
-                var disposition = before.Dissolution!.TaxDisposition;
-                var bills = ReadDissolutionBills(ledger.OwnerId, disposition);
-                if (before.Dissolution.Basis == TaxDissolutionBasis(DissolutionBasis(before, original.Catalogue), disposition, bills))
-                    ledger.Dissolution!.Basis = TaxDissolutionBasis(DissolutionBasis(ledger, JsonSerializer.Serialize(nextCatalogue)), disposition, bills);
-            }
         next.Catalogue = JsonSerializer.Serialize(nextCatalogue); next.Validate(); return next;
     }
 }

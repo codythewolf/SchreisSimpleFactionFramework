@@ -82,8 +82,7 @@ public sealed partial class ParcelService
                 if (JsonSerializer.Serialize(data) != registerBefore) throw new InvalidOperationException("Parcel register changed while native protection was being restored. Request a new preview.");
                 Store(candidate); data = candidate;
             });
-            try { api.Logger.Notification("{0}", $"[FactionFramework] Restored missing parcel protection: repair={repairId}; parcel={parcelId}; name={target.Stored.Name}; actor={audit.ActorUid}; area={target.Stored.Area}; gameDay={audit.GameTotalDays}."); }
-            catch { /* The world audit already committed with the repair. */ }
+            LogCommittedChange($"Restored missing parcel protection: repair={repairId}; parcel={parcelId}; name={target.Stored.Name}; actor={audit.ActorUid}; area={target.Stored.Area}; gameDay={audit.GameTotalDays}.");
             return FactionOperationResult.Success($"Restored native protection for '{target.Stored.Name}' (ID={parcelId}). Repair audit ID: {repairId}. No ownership transfer, boundary change or charge. Save and restart, then verify /parcel info {parcelId}.");
         }
         catch (Exception error)
@@ -122,11 +121,13 @@ public sealed class ParcelProtectionRepairService
             previews.Prune(now());
             if (arguments.Length == 2 && arguments[0] == "confirm")
             {
-                if (!previews.TryMatch(actor, arguments[1], actor, now(), out var preview)) throw new InvalidOperationException("Repair preview missing, expired or belongs to another administrator.");
+                if (!previews.TryGetValue(actor, out var preview)) throw new InvalidOperationException("Repair preview missing or expired.");
+                if (arguments[1] != preview.Token && parcels.PrepareProtectionRepair(caller, arguments[1]).Projected.Id != preview.ParcelId)
+                    throw new InvalidOperationException("Confirmation must match the parcel in your repair preview.");
                 previews.Remove(actor);
                 return parcels.RestoreProtection(caller, preview.ParcelId, preview.Basis, preview.Token);
             }
-            if (arguments.Length != 1) throw new InvalidOperationException("Use /parcel repair <parcel>, then /parcel repair confirm <token>. Quote names containing spaces.");
+            if (arguments.Length != 1) throw new InvalidOperationException("Use /parcel repair <parcel>, then /parcel repair confirm <parcelNameOrToken>. Quote names containing spaces.");
             previews.Remove(actor);
             var target = parcels.PrepareProtectionRepair(caller, arguments[0]); var parcel = target.Projected;
             string token = PreviewConfirmation.NewToken(); previews[actor] = new(token, parcel.Id, target.Basis, now().AddSeconds(60));
@@ -134,13 +135,14 @@ public sealed class ParcelProtectionRepairService
             {
                 var start = new BlockPos(s.MinX, 0, s.MinZ, parcel.DimensionId).ToLocalPosition(api);
                 var end = new BlockPos(s.MaxX, 0, s.MaxZ, parcel.DimensionId).ToLocalPosition(api);
-                return $"Subplot {s.Id}: Start [X: {start.X}, Z: {start.Z}] End [X: {end.X}, Z: {end.Z}]";
+                return $"Subplot {parcel.SubplotLabel(s)}: Start [X: {start.X}, Z: {start.Z}] End [X: {end.X}, Z: {end.Z}]";
             }));
             return FactionOperationResult.Success($"Restore MISSING native protection for '{parcel.Name}' (ID={parcel.Id})\nOwner: {parcels.OwnerDescription(parcel)} | Area: {parcel.Area} square blocks | Subplots: {parcel.Subplots.Count}\n"
                 + $"Full world height: Y 0 through {api.WorldManager.MapSizeY - 1}. Coordinates relative to world spawn.\n{bounds}\n"
                 + (parcel.OwnerKind == "unowned" ? "Access: public traversal only." : $"Access: current owner and {parcel.NativeInteractionAccess.Count} resolved rule grants.")
                 + "\nExisting overlapping claims will not be replaced. Parcel identity, boundaries, ownership history and copied policies are retained. No charge or refund."
-                + "\nConfirm within 60 seconds:\n/parcel repair confirm " + token);
+                + $"\nConfirm within 60 seconds by typing: /parcel repair confirm {FactionCommandArguments.Quote(parcel.Name)}"
+                + "\nFull-token confirmation:\n/parcel repair confirm " + token);
         }
         catch (Exception error) { return RecoveryRequiredException.Contains(error) ? FactionOperationResult.RecoveryRequired(error.Message) : FactionOperationResult.Error("Parcel protection repair rejected: " + error.Message); }
     }

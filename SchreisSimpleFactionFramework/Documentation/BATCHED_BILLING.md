@@ -1,6 +1,6 @@
 # Batched billing
 
-Billing still uses the shared transaction service as the only authority for money. Parcel taxes, membership dues and SoI upkeep retain their own policy, eligibility and assessment records. Each bill retains an independent charge/funding transaction, debit/credit legs, holding state and coin-group evidence.
+Parcel taxes, membership dues and SoI upkeep keep separate policy, eligibility and assessment records. The selected economy backend records their payments and held credits. In the default journal, the billing continuation and financial results are published through the journal's checkpoints and native save requests. The detached whole-economy batches described below apply to the legacy economy. The collection order and administrator controls apply to both backends. [Journal billing and save-barrier measurements](ECONOMY_BILLING_SAVE_2026-11-24.md)
 
 ## Processing and recovery
 
@@ -12,9 +12,9 @@ Held credits are attempted first, then players' bills with membership dues befor
 
 The scheduler finishes a cutoff's attempts and influence consequences before evaluating the next cutoff, returning between overdue cutoffs even when no payment attempts are needed. Financial consequences retain the cutoff's effective day, even when processing spans later ticks. Daily retries are also bounded. Unfreezing a creditor requests a bounded held-delivery retry; it does not independently bring unrelated debt collection forward.
 
-## Trial controls
+## Pacing settings
 
-`factionframework-economy.json` adds:
+`factionframework-economy.json` accepts these defaults.
 
 ```json
 {
@@ -23,7 +23,7 @@ The scheduler finishes a cutoff's attempts and influence consequences before eva
 }
 ```
 
-These are measurement candidates, pending review of the benchmark. The allowed ranges are 1–1024 attempts and 0–60000 milliseconds. Zero is useful for deterministic calendar-jump tests. Reload through administrator `/ledger reload`. The interval starts after an attempted batch, including a rejected save; the server thread never sleeps to enforce it. Insufficient-funds and skipped/already-funded candidates consume the attempt budget, preventing unsuccessful work from creating an unbounded tick.
+The allowed ranges are 1–1024 attempts and 0–60000 milliseconds. Zero is useful for deterministic calendar-jump tests. Reload through administrator `/ledger reload`. The interval starts after an attempted batch, including a rejected save; the server thread never sleeps to enforce it. Insufficient-funds and skipped/already-funded candidates consume the attempt budget, preventing unsuccessful work from creating an unbounded tick.
 
 This is an attempt limit, not a hard tick-time limit. A batch's detached copy, validation, serialization, native publication and Coffer refresh remain synchronous. Cutoff assessment and final influence updates also require measurement. Reducing batch size cannot guarantee a strict millisecond ceiling for those operations.
 
@@ -39,4 +39,4 @@ Inspection and deposits remain available. The shared transaction path rejects wi
 
 Affected membership, hierarchy, rank, parcel ownership/boundary and influence changes wait. Before the first cursor publication, assessment targets may still be incomplete, so these sensitive record changes wait across the register until the cohort is known. Currency catalogue edits also wait. Administrator freezing, inspection and recovery remain available, including pausing a cutoff whose first batch was rejected. Final influence consequences are applied before restrictions are released. Unpaid debt alone does not prolong these locks after the run's attempts finish.
 
-The initial adoption of these restrictions remains conditional on measured pauses and lock duration. The sustained profiler records individual batch times, native queue/tick observations, total cutoff time, unrelated-currency activity and affected ledger/currency restriction intervals. Headless Atlas evidence does not replace rendered-client or live multiplayer testing.
+The sustained profiler records individual batch times, native queue/tick observations, total cutoff time, unrelated-currency activity and affected ledger/currency restriction intervals. Headless Atlas evidence does not replace rendered-client or live multiplayer testing.

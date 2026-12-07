@@ -9,10 +9,11 @@ Player and faction parcels can be listed for currency. Sales credit the owning p
 /parcel sale <parcelNameOrId> info|cancel
 /parcel sale list
 /parcel buy <parcelNameOrId> [faction <recipientFaction>] [inventory | ledger <sourceLedger>]
+/parcel buy confirm "<parcelName>" <buy-code>
 /parcel buy confirm <token>
-/currency ledger [transactionId]
-/ledger history <ledger>
-/ledger transaction <transactionId>
+/currency ledger [transactionAliasOrId]
+/ledger history <ledger> [page]
+/ledger transaction <transactionAliasOrId>
 /ledger reconcilepayments
 ```
 
@@ -22,25 +23,25 @@ Quote references containing spaces. For example, `/parcel buy "River Estate" led
 
 Only a player owner or a faction's current Leader may list its parcel. Owners/Leaders and server administrators may cancel listings. Faction purchases require its Leader; selecting a funding ledger independently requires its `LedgerPay` permission (or owner/server administrator authority). That permission can fund a personal acquisition without granting ownership of the paying faction's ledger. A player cannot buy their own personal listing.
 
-The preview identifies recipient ownership, payment source, price, parcel geometry, currency and access reset. Confirm within 60 real seconds. Authorization, available funds, listing identity/ownership, currency, native protection, recipient leadership/default policy and parcel state are checked again. Disconnect/restart clears previews. Competing, expired or replayed confirmations do not charge twice. Ownership/geometry/listing changes invalidate previews; geometry operations clear sale listings.
+The preview identifies the parcel, recipient, price, funding source, and changes to access. For a ledger payment it also shows the ledger owner. Use the printed parcel name and short `buy-` code or its full token within 60 real seconds. Previewing another listed sale or unowned offer replaces your current purchase preview. Confirmation rechecks the listing, price, currency, funding, outstanding obligations, authorization, and native protection. Changing the parcel boundaries clears its sale listing. Changed inventory deduction or change requires a new preview. Disconnecting or restarting clears active previews. The full token remains usable to retrieve a recorded result without charging again.
 
-## New ledger proceeds
+## Ledger proceeds
 
-One shared transaction tracks each new sale under its confirmation ID. The parcel register commits the ownership transfer and its receipt together. The receipt binds the buyer, seller, parcel, listing and agreed price and survives later parcel release or assembly. The inventory journal keeps the slot and recovery evidence under the same ID.
+The parcel register commits ownership and the transfer receipt together. The receipt binds the buyer, seller, parcel, listing and agreed price, and survives later parcel release or assembly. The economy records funding and delivery under one transaction ID. In the default journal, the recorded parcel receipt and provider evidence allow a prepared transaction to be resumed. Legacy uses its saved reservation, inventory journal and seller credit record.
 
-Once the ownership receipt is verified, the transaction marks the funds held for the seller. Delivery credits the seller ledger and completes that same transaction in one world save. If the parcel receipt cannot be updated afterward, a retry repairs the receipt without crediting the seller again. Frozen, unavailable or unresolved destinations keep the proceeds held. Delivery works while the seller is offline and uses the current enabled denominations. Faction dissolution waits while sale proceeds are pending.
+Once the ownership outcome is proven, the seller receives a ledger credit. Frozen or unavailable destinations leave the proceeds held for retry, including when the seller is offline. A recorded credit is reused during recovery so a retry cannot pay the seller twice. Faction dissolution waits while proceeds remain pending.
 
-Reconciliation runs after purchase and every 15 seconds. Administrators can invoke `/ledger reconcilepayments` and inspect the full sale with `/ledger transaction <confirmationId>`. The buyer can replay the same confirmation to retrieve its recorded outcome. `/currency ledger` reports seller proceeds, and authorized users can inspect ledger movements with `/ledger history`.
+Administrators can run `/ledger reconcilepayments` and inspect the sale with `/ledger transaction <transactionAliasOrId>`. Buyers can retry the full confirmation token for their recorded outcome. The ledger history command shows movements for an authorized ledger.
 
 ## Development saves
 
-This build requires parcel sale credits to use ledger delivery. Use a fresh development world if a save contains old inventory-delivery credits or payout journals. The loader preserves those records for review.
+Seller proceeds use ledger delivery. The older inventory payout service is retired. The loader preserves incompatible legacy payout records for operator review. Existing economy backends remain bound to their saved worlds. [Backend selection](CONFIGURATION.md#economy-backend-for-development-worlds)
 
 ## Payment recovery
 
-A ledger-funded payment durably reserves/debits its exact value before the parcel action runs. Its inventory journal covers any carried item requirements and identifies the selected ledger. Saved parcel completion evidence determines whether to finalize the debit or restore the original stored coin groups. The source ledger rejects further fund movement, corrections and dissolution until an unresolved reservation is settled; catalogue changes are also blocked during reservations. Confirmed failure restores reserved funds. Unknown journal/inventory/world outcomes remain reserved for review.
+The selected backend reserves or debits the quoted funds before completing the parcel action. Inventory-backed portions retain provider evidence for the carried items that changed. Saved parcel completion evidence determines whether to finish the payment or return funds to their original source. Unresolved reservations can restrict further spending and incompatible ledger changes until recovery is complete.
 
-Retain matching world, player and inventory-journal evidence when restoring backups. `/ledger reconcilepayments` resumes known outcomes and leaves ambiguous evidence for review.
+Retain matching world, player and journal evidence when restoring backups. `/ledger reconcilepayments` resumes recognized outcomes and preserves ambiguous ones for review. [Backup and recovery](CONFIGURATION.md#unexpected-server-stops)
 
 ## Current integration verification
 

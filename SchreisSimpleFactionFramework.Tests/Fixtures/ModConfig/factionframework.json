@@ -1,5 +1,6 @@
 {
-  "SchemaVersion": 2,
+  "Format": "ssff-release",
+  "SchemaVersion": 1,
   "Types": {
     "town": {
       "Category": 0,

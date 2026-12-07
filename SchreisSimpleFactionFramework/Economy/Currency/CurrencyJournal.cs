@@ -37,6 +37,7 @@ public sealed class CurrencyTransaction
 // Recovery only patches an exact known snapshot; ambiguous state is never overwritten.
 public sealed class CurrencyJournal
 {
+    private static readonly JsonSerializerOptions ReadableJson = new() { WriteIndented = true };
     public const string ReceiptKey = "factionframeworkCurrencySequence";
     internal System.Func<CurrencyTransaction, bool>? InfluenceActionCommitted { get; set; }
     internal System.Func<string, bool>? ParcelActionCommitted { get; set; }
@@ -157,7 +158,7 @@ public sealed class CurrencyJournal
         if (directory == null || loadError != null) throw new InvalidOperationException(loadError ?? "Currency journal is not loaded.");
         string path = Path.Combine(directory, transaction.Id + ".json");
         string temporary = path + ".tmp";
-        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(transaction, new JsonSerializerOptions { WriteIndented = true });
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(transaction, ReadableJson);
         using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
         { stream.Write(bytes); stream.Flush(true); }
         File.Move(temporary, path, true);

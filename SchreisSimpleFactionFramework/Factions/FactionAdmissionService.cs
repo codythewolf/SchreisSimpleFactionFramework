@@ -93,7 +93,7 @@ public sealed partial class FactionService
                 ExpiresAtUnixSeconds = checked(now + faction.Admission.ApplicationLifetimeMinutes * 60L) };
             changed.Applications.Add(request);
             var saved = SaveAndActivate(candidate);
-            return saved.Succeeded ? FactionOperationResult.Success($"Application submitted to '{faction.Name}' (ID={request.Id}). Expires {DateTimeOffset.FromUnixTimeSeconds(request.ExpiresAtUnixSeconds):u}. Membership begins only after approval.") : saved;
+            return saved.Succeeded ? FactionOperationResult.Success($"Application submitted to '{faction.Name}' (ID={request.Id}). Alias: {RecordAlias.Format(RecordAlias.Application, request.Id)}. Expires {DateTimeOffset.FromUnixTimeSeconds(request.ExpiresAtUnixSeconds):u}. Membership begins only after approval.") : saved;
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or OverflowException)
         { return FactionOperationResult.Error(ex.Message); }
@@ -128,8 +128,9 @@ public sealed partial class FactionService
             bool approve = p[0] == "approve";
             if (approve && p.Length != 2) throw new InvalidOperationException("Use approve <playerOrApplicationId>.");
             RequireAdmissionPermission(actor, faction, approve ? FactionPermission.ApproveApplications : FactionPermission.RejectApplications);
-            var request = faction.Applications.SingleOrDefault(a => a.Id == p[1]);
-            if (request == null)
+            string applicationId = RecordAlias.Resolve(RecordAlias.Application, p[1], faction.Applications.Select(a => a.Id));
+            var request = faction.Applications.SingleOrDefault(a => a.Id == applicationId);
+            if (request == null && !RecordAlias.IsAlias(RecordAlias.Application, p[1]))
             {
                 string uid = AdmissionPlayer(p[1]);
                 request = faction.Applications.SingleOrDefault(a => a.PlayerUid == uid);
@@ -278,6 +279,6 @@ public sealed partial class FactionService
             + (page < pages ? $"\nNext: {command} {page + 1}" : ""));
     }
     private string DescribeApplication(FactionApplication a, long now)
-        => $"{a.Id} | {InspectionPlayerName(a.PlayerUid)} | {a.Status(now)} | Expires: {DateTimeOffset.FromUnixTimeSeconds(a.ExpiresAtUnixSeconds):u}"
+        => $"{InspectionPlayerName(a.PlayerUid)} | {RecordAlias.Format(RecordAlias.Application, a.Id)} (ID={a.Id}) | {a.Status(now)} | Expires: {DateTimeOffset.FromUnixTimeSeconds(a.ExpiresAtUnixSeconds):u}"
             + (a.Reason == null ? "" : " | " + a.Reason);
 }

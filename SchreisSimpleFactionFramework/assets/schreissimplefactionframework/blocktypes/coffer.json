@@ -4,12 +4,12 @@
   "entityclass": "EconomyCoffer",
   "drawtype": "json",
   "shape": { "base": "schreissimplefactionframework:block/coffer" },
-  "textures": { "wood": { "base": "game:block/wood/planks/oak1" } },
+  "textures": { "coffer-texturedraftv1": { "base": "schreissimplefactionframework:block/coffer" } },
+  "entityBehaviors": [{ "name": "Animatable" }],
   "blockmaterial": "Wood",
   "resistance": 2,
   "maxStackSize": 1,
   "lightAbsorption": 0,
   "creativeinventory": { "general": ["*"], "items": ["*"] },
-  "collisionBox": { "x1": 0.0625, "y1": 0, "z1": 0.0625, "x2": 0.9375, "y2": 0.6875, "z2": 0.9375 },
-  "selectionBox": { "x1": 0.0625, "y1": 0, "z1": 0.0625, "x2": 0.9375, "y2": 0.6875, "z2": 0.9375 }
+  "collisionSelectionBox": { "x1": 0.28125, "y1": 0, "z1": 0.15625, "x2": 0.71875, "y2": 0.375, "z2": 0.84375 }
 }

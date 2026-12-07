@@ -68,11 +68,13 @@ internal sealed class JournalParcelCommands : IDisposable
         runtime.Read();
         if (args is ["confirm", var token])
             return Format(runtime.Parcels!.Confirm(caller, token, now, order => order.Land == null));
+        if (args is ["confirm", var name, var code])
+            return Format(runtime.Parcels!.ConfirmBuy(caller, name, code, now));
 
         var options = ParcelPaymentService.Options(args);
         var values = options.Arguments;
         Require(values is [_] or [_, "faction", _],
-            "Use /parcel buy <parcel> [faction <faction>] [inventory | ledger <ledger>], then /parcel buy confirm <token>.");
+            "Use /parcel buy <parcel> [faction <faction>] [inventory | ledger <ledger>], then follow the printed confirmation.");
         var parcel = parcels.Find(caller, values[0]);
         Party recipient = values.Length == 1 ? new(PartyKind.Player, player.PlayerUID)
             : new(PartyKind.Faction, (findFaction(values[2]) ?? throw new InvalidOperationException("Unknown faction name or ID.")).Id);
@@ -83,7 +85,7 @@ internal sealed class JournalParcelCommands : IDisposable
         return FactionOperationResult.Success($"Purchase preview: '{parcel.Name}' (ID={parcel.Id}) | Area: {parcel.Area} square blocks\n"
             + RecipientDescription(recipient) + "\n" + Payment(quote)
             + (quote.Order.Unowned ? "\nConsumed fees go to the server." : "\nThe seller receives payment in their ledger. Existing parcel rights are cleared.")
-            + "\n" + parcels.DescribeTaxTransfer(taxes) + ConfirmLine("buy", quote.Id));
+            + "\n" + parcels.DescribeTaxTransfer(taxes) + ParcelBuyConfirmation.Prompt(parcel.Name, quote.Id));
     }
 
     internal (string Id, FactionOperationResult Result) PreviewLand(Caller caller, JournalLandKind kind, TerritoryLandSelection selection,
@@ -116,7 +118,7 @@ internal sealed class JournalParcelCommands : IDisposable
         string Value(long amount) => currency.FormatAmount(order.Currency, amount);
         string total = order.Amount == 0 ? "no currency charge" : Value(order.Amount) + " (equivalent: "
             + currency.FormatEquivalent(order.Currency, order.Amount) + ")";
-        string source = order.Source == null ? "carried inventory" : "ledger " + order.Source;
+        string source = order.Source == null ? "carried inventory" : DescribeLedger(order.Source);
         string items = order.Requirements is { IsEmpty: false } requirements
             ? "\nCarried item requirements: " + string.Join(", ", requirements.Select(r => $"{r.Quantity} x {r.Code} ({(r.Consume ? "consumed" : "kept")})")) : "";
         string carried = quote.CarriedPayment is { } payment
@@ -124,7 +126,17 @@ internal sealed class JournalParcelCommands : IDisposable
         return $"Payment source: {source} | Price: {total}" + carried + items;
     }
 
-    private static string ConfirmLine(string operation, string id) => $"\nConfirm within 60 seconds:\n/parcel {operation} confirm {id}";
+    private string DescribeLedger(string id)
+    {
+        var owner = runtime.Read().Ledger(id)!.Owner;
+        string label = owner.Kind switch
+        {
+            PartyKind.Player => PlayerDisplayName.Resolve(api, owner.Id) + " (personal)",
+            PartyKind.Faction => (findFaction(owner.Id)?.Name ?? owner.Id) + " (faction)",
+            _ => "server"
+        };
+        return $"ledger {id} | Ledger owner: {label}";
+    }
 
     internal FactionOperationResult ConfirmLand(Caller caller, JournalLandKind kind, string selection, string token, DateTimeOffset now)
     {
@@ -145,7 +157,7 @@ internal sealed class JournalParcelCommands : IDisposable
 
     private static FactionOperationResult Format(JournalParcelResult result)
     {
-        string reference = $" Transaction: {result.Id}.";
+        string reference = $"\nAlias: {RecordAlias.Format(RecordAlias.Transaction, result.Id)}. Transaction: {result.Id}.";
         return result.Status switch
         {
             JournalParcelStatus.Completed => FactionOperationResult.Success("Parcel transaction completed." + reference),
