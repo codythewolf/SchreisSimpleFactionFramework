@@ -128,7 +128,7 @@ Source builds include the diagnostic commands and fault switches only when built
 dotnet build SchreisSimpleFactionFramework.csproj -c Debug -p:EnableDeveloperDiagnostics=true
 ```
 
-Use `bin/Debug/DeveloperDiagnostics/Mods` as the game’s mod path for that build. The normal Visual Studio launch profiles load the ordinary mod folder. The package runner builds with diagnostics disabled and checks the DLL before creating the archive. Direct publishing with the diagnostic option enabled is rejected.
+Use `bin/Debug/DeveloperDiagnostics/Mods` as the game’s mod path for that build. The normal Visual Studio launch profiles load the ordinary mod folder. The package runner builds with diagnostics disabled, checks the DLL, and keeps symbol files with potentially embedded source out of the release archive. Direct publishing with the diagnostic option enabled is rejected.
 
 Genuine administrator membership recovery uses `/faction recovermembership <groupId>`. Use the account that started the removal.
 

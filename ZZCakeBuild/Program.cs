@@ -122,10 +122,14 @@ namespace CakeBuild
                             metadata.GetMethodDefinition(handle).Name, "RegisterFactionDiagnostics")))
                         throw new InvalidOperationException("The public package cannot contain developer diagnostics.");
                 }
-                context.CopyFiles($"{published}/*", staging.FullName);
+                // Portable PDBs can contain embedded source, including development-only code.
+                var releaseFiles = context.GetFiles($"{published}/*")
+                    .Where(file => !string.Equals(Path.GetExtension(file.FullPath), ".pdb", StringComparison.OrdinalIgnoreCase));
+                context.CopyFiles(releaseFiles, staging.FullName);
                 if (context.DirectoryExists($"{source}/assets"))
                     context.CopyDirectory($"{source}/assets", Path.Combine(staging.FullName, "assets"));
                 context.CopyFile($"{source}/modinfo.json", Path.Combine(staging.FullName, "modinfo.json"));
+                context.CopyFile("../LICENSE", Path.Combine(staging.FullName, "LICENSE"));
                 if (context.FileExists($"{source}/modicon.png"))
                     context.CopyFile($"{source}/modicon.png", Path.Combine(staging.FullName, "modicon.png"));
 
