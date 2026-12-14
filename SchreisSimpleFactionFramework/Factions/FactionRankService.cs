@@ -239,7 +239,7 @@ namespace FactionFramework
             if (!FactionAuthorization.Has(target, actor.PlayerUID, actor.HasPrivilege(Privilege.controlserver), permission))
                 return FactionOperationResult.Error("Your direct rank does not permit this configuration change.");
             // User-facing text is plain text, never client markup.
-            if (value.Length > 2000 || value.IndexOfAny(new[] { '<', '>', '\r', '\n' }) >= 0)
+            if (!FactionRanks.ValidOverride(value))
                 return FactionOperationResult.Error("Use at most 2000 characters of plain text without markup or line breaks.");
             var candidate = factionData.Copy();
             var changed = candidate.Factions.Single(f => f.Id == target.Id);

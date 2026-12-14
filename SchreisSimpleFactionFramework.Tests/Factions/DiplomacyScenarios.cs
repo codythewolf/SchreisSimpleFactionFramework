@@ -183,7 +183,10 @@ public sealed class DiplomacyScenarios : DiplomacyScenarioBase
         byte[] original = World.Api.WorldManager.SaveGame.GetData(key);
         var node = System.Text.Json.Nodes.JsonNode.Parse(original)!; node.AsObject().Remove("Diplomacy");
         byte[] broken = JsonSerializer.SerializeToUtf8Bytes(node); World.Api.WorldManager.SaveGame.StoreData(key, broken);
-        Factions.Load(); Assert.False(Factions.IsLoaded); Assert.Contains("Diplomacy register", Factions.LoadError);
+        Factions.Load();
+        Assert.False(Factions.IsLoaded);
+        // Release schema 1 rejects the missing required property during deserialization.
+        Assert.Contains("Diplomacy", Factions.LoadError);
         Assert.Equal(broken, World.Api.WorldManager.SaveGame.GetData(key));
         World.Api.WorldManager.SaveGame.StoreData(key, original); Factions.Load(); Assert.True(Factions.IsLoaded, Factions.LoadError);
         Assert.Equal(DiplomaticStatus.Allied, Status("Alpha", "Beta"));

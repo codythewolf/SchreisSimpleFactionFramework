@@ -8,17 +8,10 @@ using Xunit;
 
 namespace EconomyJournalPrototype;
 
-public sealed class InventoryProviderSeed : IDisposable
+public sealed class InventoryProviderSeed : JournalRestartSeed
 {
-    internal static string PathRoot => Path.Combine(AppContext.BaseDirectory, "InventoryProviderSeeds");
-    public InventoryProviderSeed() { Directory.CreateDirectory(PathRoot); Clear(); }
-    private static void Clear()
-    {
-        string root = Path.GetFullPath(PathRoot) + Path.DirectorySeparatorChar;
-        foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
-        { if (!Path.GetFullPath(file).StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Unsafe fixture path."); File.Delete(file); }
-    }
-    public void Dispose() => Clear();
+    internal static string PathRoot => SeedPath("InventoryProviderSeeds");
+    public InventoryProviderSeed() : base(PathRoot) { }
 }
 [AtlasDataFiles("InventoryProviderSeeds")]
 [TestCaseOrderer("EconomyJournalPrototype.StageOrderer", "EconomyJournal.Prototype.Tests")]

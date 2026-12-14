@@ -15,6 +15,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not build the packaged API tests.' }
     $framework = Join-Path $output 'SchreisSimpleFactionFramework.dll'
     $modList = Join-Path $output 'atlas-mods.generated.txt'
+    $manifest = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../../modinfo.json') | ConvertFrom-Json
 
     foreach ($role in @('owner', 'shared', 'outsider')) {
         $id = "ssffdata$role"
@@ -28,7 +29,7 @@ try {
             name = $id
             version = '1.0.0'
             side = 'Server'
-            dependencies = @{ schreissimplefactionframework = '1.0.0' }
+            dependencies = @{ schreissimplefactionframework = $manifest.version }
         } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $fixture 'modinfo.json')
         Add-Content -LiteralPath $modList -Value $fixture
     }

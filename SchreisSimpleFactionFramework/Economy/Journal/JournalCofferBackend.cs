@@ -136,15 +136,12 @@ internal sealed class JournalCofferBackend(ICoreServerAPI api, JournalCoordinato
     }
     private void Save(Caller caller, string id, string action, JournalCofferChange change)
     {
-        long before = bank.Read().Sequence;
-        try
+        policy.RunTracked(caller, bank, changed, () =>
         {
-            policy.Run(caller, () => {
-                capacity(1); return bank.Submit(new(id, id, EconomyService.Actor(caller), action, JournalLedgerAdapter.Json(change)), 0,
-                    [new TransactionOpened(Terms(bank.Read(), change.After)), new CofferChanged(change)], DateTimeOffset.UtcNow);
-            });
-        }
-        finally { if (bank.Read().Sequence != before) changed(); }
+            capacity(1);
+            return bank.Submit(new(id, id, EconomyService.Actor(caller), action, JournalLedgerAdapter.Json(change)), 0,
+                [new TransactionOpened(Terms(bank.Read(), change.After)), new CofferChanged(change)], DateTimeOffset.UtcNow);
+        });
     }
     internal string Bind(Caller caller, string ledger, string tag, BlockPos pos)
     {

@@ -12,12 +12,12 @@ namespace SchreisSimpleFactionFramework.Tests;
 
 public sealed class SustainedProfileSeed : IDisposable
 {
-    public static string SeedPath { get; } = Path.Combine(AppContext.BaseDirectory, "SustainedProfileSeeds");
+    public static string SeedPath { get; } = Path.Combine(FixtureConfiguration.OutputDirectory, "SustainedProfileSeeds");
     public SustainedProfileSeed()
     {
         Directory.CreateDirectory(SeedPath); Clear();
         Directory.CreateDirectory(Path.Combine(SeedPath, "ModConfig"));
-        FixtureConfiguration.CopyDefaults(Path.Combine(AppContext.BaseDirectory, "Fixtures", "ModConfig", "factionframework.json"), Path.Combine(SeedPath, "ModConfig", "factionframework.json"));
+        FixtureConfiguration.CopyDefaults(Path.Combine(FixtureConfiguration.OutputDirectory, "Fixtures", "ModConfig", "factionframework.json"), Path.Combine(SeedPath, "ModConfig", "factionframework.json"));
     }
     public void Dispose() => Clear();
     private static void Clear()
@@ -291,7 +291,7 @@ public sealed partial class StressProfilingScenarios : IClassFixture<SustainedPr
     }
     private void WriteSustained(string suffix, object value)
     {
-        string root = Environment.GetEnvironmentVariable("SSFF_PROFILE_OUTPUT") ?? Path.Combine(AppContext.BaseDirectory, "TestResults", "Profiling");
+        string root = Environment.GetEnvironmentVariable("SSFF_PROFILE_OUTPUT") ?? Path.Combine(FixtureConfiguration.OutputDirectory, "TestResults", "Profiling");
         Directory.CreateDirectory(root);
         File.WriteAllText(Path.Combine(root, "sustained-" + (PreparationOnly ? "preparation-" : StabilityPilot ? "pilot-" : "") + suffix + ".json"),
             JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true }));

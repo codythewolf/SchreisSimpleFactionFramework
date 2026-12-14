@@ -126,6 +126,13 @@ public sealed class PackagedFactionCustomDataScenarios(FactionCustomDataSeed see
         await Say(leader, "/faction remove DataTemporary", "has been removed");
         Assert.Equal(FactionDataStatus.NotFound, owner.Read(seed.Removed, owner.ModId, "removedKey").Status);
 
+        // A normal faction change or deletion must not export another mod's private namespace.
+        var audit = Directory.EnumerateFiles(World.Api.GetOrCreateDataPath("FactionFrameworkAudit"),
+            "audit-*.jsonl", SearchOption.AllDirectories).SelectMany(File.ReadLines).ToArray();
+        Assert.Contains(audit, line => line.Contains(seed.Removed, StringComparison.Ordinal));
+        Assert.DoesNotContain(audit, line => line.Contains("\"CustomData\"", StringComparison.Ordinal)
+            || line.Contains("never-share-this", StringComparison.Ordinal) || line.Contains("removedKey", StringComparison.Ordinal));
+
         leader.Player.Disconnect();
         await World.Until(() => !leader.IsConnected);
         await World.Ticks(3);
@@ -147,6 +154,7 @@ public sealed class PackagedFactionCustomDataScenarios(FactionCustomDataSeed see
         var saved = Success(owner.Read(seed.Parent, seed.Owner, "reputation"));
         Assert.Equal(seed.Revision, saved.Revision);
         Assert.Equal(5, saved.Value.GetInt32());
+        Assert.Equal("never-share-this", Success(owner.Read(seed.Parent, seed.Owner, "private")).Value.GetString());
         Assert.True(Success(owner.Read(seed.Child, seed.Owner, "newKey")).Value.GetBoolean());
         Assert.Equal(FactionDataStatus.NotFound, owner.Read(seed.Removed, owner.ModId, "removedKey").Status);
         owner.SetGrant(shared.ModId, FactionDataAccess.Read, keys: ["reputation"]);

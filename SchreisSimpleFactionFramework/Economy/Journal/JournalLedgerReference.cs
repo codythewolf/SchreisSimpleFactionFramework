@@ -15,8 +15,7 @@ internal static class JournalLedgerReference
             _ when reference.StartsWith("faction:", StringComparison.Ordinal) =>
                 new(PartyKind.Faction, (findFaction(reference[8..]) ?? throw new InvalidOperationException("Unknown faction.")).Id),
             _ when reference.StartsWith("player:", StringComparison.Ordinal) =>
-                new(PartyKind.Player, (api.PlayerData.GetPlayerDataByUid(reference[7..]) ?? api.PlayerData.GetPlayerDataByLastKnownName(reference[7..]))?.PlayerUID
-                    ?? throw new InvalidOperationException("Unknown player. They must have joined this server before.")),
+                new(PartyKind.Player, PlayerDisplayName.RequireUid(api, reference[7..])),
             _ => throw new InvalidOperationException("Use me, player:<nameOrUid>, faction:<nameOrId>, server, or a ledger ID. Quote references containing spaces.")
         };
 

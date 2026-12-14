@@ -20,8 +20,8 @@ public sealed partial class EconomyScenarios
         Assert.Contains("/ledger info me",await Reply(p,"/ledger balance coins"));
         await Reply(p,"/ledger info");await Reply(p,"/help ledger");await Reply(p,"/ledger");await Reply(p,"/ledger help");
         string adminHelp=await Reply(admin,"/ledger help");Assert.Contains("Administrator tools:",adminHelp);Assert.DoesNotContain("<catalogueId|groupId>",adminHelp);
-        Good(Currency.Edit(c=>c.Currencies["coins"].DisplayName="Owner's \"coins\" <font> & ledger"));
-        string info=await Reply(p,"/currency info coins");Assert.Contains("Owner's \"coins\"",info);Assert.DoesNotContain("&apos;",info);Assert.DoesNotContain("&quot;",info);Assert.DoesNotContain("<font> & ledger",info);
+        Good(Currency.Edit(c=>c.Currencies["coins"].DisplayName="Owner's \"coins\" {1:sample} <font> & ledger"));
+        string info=await Reply(p,"/currency info coins");Assert.Contains("Owner's \"coins\" {1:sample}",info);Assert.DoesNotContain("&apos;",info);Assert.DoesNotContain("&quot;",info);Assert.DoesNotContain("<font> & ledger",info);
         Hold(p,"game:gear-rusty",10);Good(Eco.Deposit(As(p),"me","coins"));var be=Place(p);Good(Eco.BindCoffer(As(p),"me","coins",be.Pos));using var capture=new ViewCapture(this);Packet(be,p,new(){Action="open"});
         var mouse=p.Player.InventoryManager.MouseItemSlot;mouse.Itemstack=new ItemStack(World.Api.World.GetItem(new AssetLocation("game:ingot-tin")),1);mouse.MarkDirty();
         int chatStart=p.Client.ChatLines().Count();Packet(be,p,Click(capture.Get(p)));string rejected=string.Join("\n",p.Client.ChatLines().Skip(chatStart));

@@ -145,11 +145,11 @@ public sealed class ParcelScenarios : StabilityScenarioBase
         Assert.Equal(subplotId,plot.Id); Assert.Equal(x+3,plot.MinX); Assert.Equal(z+4,plot.MinZ);
         Assert.Equal(x+5,plot.MaxX); Assert.Equal(z+6,plot.MaxZ); Assert.Equal(9,parcel.Area);
         await admin.Say("/parcel info \"Coordinate Parcel\""); await admin.Say("/parcel here");
-        Assert.Contains(admin.Client.ChatLines(),s=>s.Contains(plot.Id+": Start: [X: -7, Z: -16] End: [X: -5, Z: -14] - 9 sq. blocks"));
+        Assert.Contains(admin.Client.ChatLines(),s=>s.Contains($"s1 (ID={plot.Id}): Start: [X: -7, Z: -16] End: [X: -5, Z: -14] - 9 sq. blocks"));
         var stored=World.Api.WorldManager.SaveGame.GetData(ParcelService.DataKey);
         World.Api.WorldManager.SetDefaultSpawnPosition(x+30,y,z+40); await World.Ticks(2);
         await admin.Say("/parcel info \"Coordinate Parcel\"");
-        Assert.Contains(admin.Client.ChatLines(),s=>s.Contains(plot.Id+": Start: [X: -27, Z: -36] End: [X: -25, Z: -34] - 9 sq. blocks"));
+        Assert.Contains(admin.Client.ChatLines(),s=>s.Contains($"s1 (ID={plot.Id}): Start: [X: -27, Z: -36] End: [X: -25, Z: -34] - 9 sq. blocks"));
         Assert.Equal(stored,World.Api.WorldManager.SaveGame.GetData(ParcelService.DataKey));
         Assert.Equal(parcel.Id,Service.At(0,x+3,z+4)!.Id); Assert.Equal(9,Service.Find(parcel.Id).Area);
         NoEngineErrors();

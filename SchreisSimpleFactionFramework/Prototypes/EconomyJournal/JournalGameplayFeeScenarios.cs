@@ -11,21 +11,11 @@ using Xunit;
 
 namespace EconomyJournalPrototype;
 
-public sealed class GameplayFeeSeed : IDisposable
+public sealed class GameplayFeeSeed : JournalRestartSeed
 {
-    internal static string PathFor(string part) => Path.Combine(AppContext.BaseDirectory, "GameplayFeeSeeds", part);
-    public GameplayFeeSeed() => Clear();
-    public void Dispose() => Clear();
-    private static void Clear()
-    {
-        string root = Path.GetFullPath(PathFor("")) + Path.DirectorySeparatorChar;
-        Directory.CreateDirectory(root);
-        foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
-        {
-            if (!Path.GetFullPath(file).StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Invalid fee fixture path.");
-            File.Delete(file);
-        }
-    }
+    internal static string Root => SeedPath("GameplayFeeSeeds");
+    internal static string PathFor(string part) => Path.Combine(Root, part);
+    public GameplayFeeSeed() : base(Root) { }
 }
 
 [AtlasWorld(Mods = new[] { "Fixtures/GameplayFeeAssets" })]

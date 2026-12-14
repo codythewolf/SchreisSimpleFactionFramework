@@ -4,7 +4,7 @@ The shared initializer creates missing configuration after save-game data become
 
 ## Release and schema versions
 
-The first public beta is **v0.1.0**. The mod manifest stores the numeric version as `0.1.0`. Releases use `a.b.c`.
+The first public beta was **v0.1.0**. The [v0.1.1 patch](../CHANGELOG.md) keeps the same save and configuration formats. The mod manifest stores the numeric version as `0.1.1`. Releases use `a.b.c`.
 
 | Component | Meaning |
 | --- | --- |
@@ -14,7 +14,7 @@ The first public beta is **v0.1.0**. The mod manifest stores the numeric version
 
 Save and configuration schema numbers are independent of the release number. Versioned mod data starts at schema `1`. The faction and parcel registers, economy journal manifest, faction-type configuration and currency catalogue carry the public format marker `"Format": "ssff-release"`.
 
-Start v0.1.0 with a fresh world and its own Vintage Story data directory if that installation was used for closed development. The public mod rejects those development formats and preserves the original save and configuration files. Keep the corresponding development build and backups to reopen those worlds.
+When upgrading from **closed development**, start the public beta with a fresh world and its own Vintage Story data directory. The public mod rejects those development formats and preserves the original save and configuration files. Keep the corresponding development build and backups to reopen those worlds.
 
 ## Initialization and preservation
 

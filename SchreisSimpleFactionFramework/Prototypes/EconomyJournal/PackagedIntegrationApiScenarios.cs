@@ -11,6 +11,25 @@ namespace EconomyJournalPrototype;
 public sealed class PackagedIntegrationApiScenarios : AtlasScenarioBase
 {
     [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
+    public void TypeEditsNotifyAfterPublicationAndRejectedChangesStaySilent()
+    {
+        var types = World.Api.ModLoader.GetModSystem<FactionFrameworkModSystem>().FactionTypes!;
+        var observed = new List<string>();
+        void Observe() => observed.Add(types.GetTypes()["region"].DisplayName);
+        types.Changed += Observe;
+        try
+        {
+            Assert.True(types.SetProperty("region", "DisplayName", "Test Region").Succeeded);
+            Assert.Equal(new[] { "Test Region" }, observed);
+            Assert.False(types.SetProperty("region", "CharterTitle", "{missingTag}").Succeeded);
+            Assert.Single(observed);
+            Assert.True(types.Reload().Succeeded);
+            Assert.Equal(new[] { "Test Region", "Test Region" }, observed);
+        }
+        finally { types.Changed -= Observe; }
+    }
+
+    [AtlasScenario(FreshWorld = true, TimeoutMs = 120000)]
     public async Task ServerApiExposesFactionStandingParcelsAndConfiguredCurrency()
     {
         var game = World.Api;
@@ -35,6 +54,9 @@ public sealed class PackagedIntegrationApiScenarios : AtlasScenarioBase
 
         var leader = await World.JoinPlayer("ApiLeader");
         var member = await World.JoinPlayer("ApiMember");
+        Assert.Equal(member.Player.PlayerUID, PlayerDisplayName.RequireUid(game, "ApiMember"));
+        Assert.Equal(member.Player.PlayerUID, PlayerDisplayName.RequireUid(game, member.Player.PlayerUID));
+        Assert.Throws<InvalidOperationException>(() => PlayerDisplayName.RequireUid(game, "NoSuchPlayer"));
         game.Permissions.SetRole(leader.Player, "admin");
         game.Permissions.SetRole(member.Player, "suplayer");
         var slot = leader.Player.InventoryManager.ActiveHotbarSlot;

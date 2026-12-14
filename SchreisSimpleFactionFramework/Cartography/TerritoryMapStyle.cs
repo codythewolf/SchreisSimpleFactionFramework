@@ -6,6 +6,8 @@ namespace FactionFramework;
 
 internal sealed class TerritoryMapStyle
 {
+    private static readonly System.Buffers.SearchValues<char> HexDigits =
+        System.Buffers.SearchValues.Create("0123456789abcdefABCDEF");
     public const string AutomaticColour = "auto";
     public const int MinLineWidth = 2, MaxLineWidth = 16;
     private const int DefaultLineWidth = 3, DefaultLineOpacity = 94, DefaultFillOpacity = 12;
@@ -38,7 +40,7 @@ internal sealed class TerritoryMapStyle
         value = value?.Trim();
         if (string.Equals(value, AutomaticColour, StringComparison.OrdinalIgnoreCase)) return AutomaticColour;
         if (value is not { Length: 7 } || value[0] != '#'
-            || value.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") >= 0
+            || value.AsSpan(1).ContainsAnyExcept(HexDigits)
             || !int.TryParse(value.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int rgb)) return null;
         return $"#{rgb:X6}";
     }

@@ -539,7 +539,7 @@ namespace FactionFramework
                     $" beneath '{factions.GetFactions().Find(f => f.Id == record.ParentResidenceId)?.Name}'")
                 + " and became its leader. " +
                 "Your charter has been placed in your hotbar." +
-                (storageResult.Message.StartsWith("Action completed.") ? " " + storageResult.Message : ""));
+                (storageResult.Message.StartsWith("Action completed.", StringComparison.Ordinal) ? " " + storageResult.Message : ""));
         }
 
         /* END METHODS */

@@ -9,17 +9,10 @@ using Xunit;
 
 namespace EconomyJournalPrototype;
 
-public sealed class CofferSeed : IDisposable
+public sealed class CofferSeed : JournalRestartSeed
 {
-    internal static string Root => Path.Combine(AppContext.BaseDirectory, "JournalCofferSeeds");
-    public CofferSeed() { Directory.CreateDirectory(Root); Clear(); }
-    private static void Clear()
-    {
-        string root = Path.GetFullPath(Root) + Path.DirectorySeparatorChar;
-        foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
-        { if (!Path.GetFullPath(file).StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Unsafe fixture path."); File.Delete(file); }
-    }
-    public void Dispose() => Clear();
+    internal static string Root => SeedPath("JournalCofferSeeds");
+    public CofferSeed() : base(Root) { }
 }
 internal sealed class DepositEvidenceFailure(IJournalInventoryFiles inner) : IJournalInventoryFiles
 {

@@ -1,6 +1,8 @@
 # Feature status
 
-The first public beta is v0.1.0. Current persisted schemas start at 1. The dated milestones below describe development history. See the [release and schema policy](CONFIGURATION.md#release-and-schema-versions) for supported data formats.
+The current public beta build is [v0.1.1](../CHANGELOG.md). It keeps the data formats introduced with v0.1.0. Current persisted schemas start at 1. See the [release and schema policy](CONFIGURATION.md#release-and-schema-versions) for supported data formats.
+
+For details on the patch, see the [December review](PROJECT_REVIEW_2026-12-12.md) and [contributor guide](CONTRIBUTING.md). The [feature development log](FEATURE_DEVELOPMENT_LOG.md) records proposed work for discussion.
 
 This index records the current scope and earlier verification. Dated sections describe the build tested at the time. Start with [server configuration](CONFIGURATION.md), the [command reference](COMMAND-REFERENCE.md), and the [manual test checklist](COMMAND-TEST-CHECKLIST.md). The earlier [project review](PROJECT_REVIEW_2026-11-21.md) and [parcel milestone](PARCEL_MILESTONE_REVIEW.md) retain their historical findings.
 
@@ -12,7 +14,7 @@ All 101 targeted cases have a passing latest result across the legacy, journal a
 
 - **Journal startup.** A late initialization failure removes the framework's commands, aliases, and save listeners, restores the native command handlers, and leaves the server API unavailable. Atlas injects a failure after registration, saves the scratch world, and verifies that the same world starts normally with the journal on restart. [Journal startup](../SchreisSimpleFactionsJournalStartup.cs) · [Atlas scenario](../Prototypes/EconomyJournal/PackagedJournalStartupFailureScenarios.cs)
 - **Map traffic.** Request throttling and the response size limit constrain packets. The server still scans the available geometry and can recompute SoI unions for each viewport. Measure simultaneous map use before deciding where to cache results. [Territory map service](../Cartography/TerritoryMapService.cs)
-- **Public build.** Diagnostic commands and fault injectors are available only in opt-in source builds. Public packages exclude them. Author credit and the initial release version are release decisions. The real-client smoke checks cover the map settings, markers and Coffer model and lid. [Command reference](COMMAND-REFERENCE.md#factiongroupdebug) · [Test checklist](COMMAND-TEST-CHECKLIST.md) · [Manifest](../modinfo.json)
+- **Public build.** The public beta credits `Prinz_Schrei` and targets Vintage Story 1.22.7. Diagnostic commands and fault injectors require an opt-in source build. Public packages exclude them. The real-client smoke checks cover the map settings, markers and Coffer model and lid. [Command reference](COMMAND-REFERENCE.md#factiongroupdebug) · [Test checklist](COMMAND-TEST-CHECKLIST.md) · [Manifest](../modinfo.json)
 
 ## Blank Charter
 

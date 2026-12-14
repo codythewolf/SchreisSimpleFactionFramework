@@ -41,6 +41,8 @@ Defaults are 128 active entries, 256 KiB active bytes, 256 KiB checkpoint pages,
 
 Set `VINTAGE_STORY` to the game installation and use .NET 10. Cached dependencies match the existing sibling test project's pinned versions. The local runner needs its usual loopback test-host connection.
 
+Keep restart stages together and use a separate test output directory for each simultaneous run. Atlas can point `AppContext.BaseDirectory` at the game install once it starts. The [restart fixture](JournalRestartSeed.cs) stores its files relative to the test assembly so that replay uses the same path as `AtlasDataFiles`. Run the 24-player startup rehearsal on its own when investigating a failed reconnect.
+
 ```powershell
 dotnet restore Prototypes/EconomyJournal/EconomyJournal.Prototype.Tests.csproj --configfile ../SchreisSimpleFactionFramework.Tests/NuGet.Config
 dotnet build Prototypes/EconomyJournal/EconomyJournal.Prototype.Tests.csproj -c Release --no-restore
@@ -117,25 +119,25 @@ The coordinator fixtures use a synthetic `IJournalPolicy`; their templates, inve
 
 `JournalArchiveTests` and `JournalRetirementNativeScenarios` cover verified immutable JSON publication, retention/bounds/provider checks, failures and namespace-scoped cleanup. `JournalArchiveRestartScenarios` removes native audit copies, then performs duplicate/refund work across two real restarts. `JournalArchiveProfilingScenarios` measures 1,000 actual synthetic transfers through archive creation, native cleanup and saves. Both archive files and native scratch worlds are isolated from normal saves; archive files are never automatically removed. See the [archive/retirement review](../../Documentation/ECONOMY_JOURNAL_ARCHIVING_2026-11-22.md).
 
-## Inactive runtime and real ledger adapter coverage
+## Production runtime and ledger adapter coverage
 
 `JournalRuntimeScenarios` exercises the explicit production host, real native stack planning and actual caller/direct-rank authorization in scratch worlds. It covers maintenance scheduling, safe startup refusal, request/plan validation, explicit retries and page-capacity admission. `JournalRuntimeRestartScenarios` has three ordered stages and two actual restarts; run the whole class together. These cases do not start the legacy production mod. A separate case in the sibling active-mod suite confirms that the replacement refuses to run alongside its legacy writer.
 
-Run the focused cases with `--filter 'FullyQualifiedName~JournalRuntime'`. The main mod still does not construct this host. Opt-in inventory, Coffer and listed parcel-sale coverage is described below; wider domain adapters, billing and the all-path cutover remain future work. See the [runtime/adapter review](../../Documentation/ECONOMY_JOURNAL_RUNTIME_2026-11-22.md).
+Run the focused cases with `--filter 'FullyQualifiedName~JournalRuntime'`. The [journal startup path](../../SchreisSimpleFactionsJournalStartup.cs) enables inventory, Coffer, parcel, catalogue and billing integrations together. The isolated fixtures below select only the adapters they need. The dated reviews record the earlier development stages. See the [runtime/adapter review](../../Documentation/ECONOMY_JOURNAL_RUNTIME_2026-11-22.md).
 
 ## Native inventory provider coverage
 
-`JournalInventoryProviderScenarios` and `JournalInventoryCodecTests` cover the real inactive native provider, exact request/slot fingerprints, persistent receipts, currency-value checks, known-image recovery, journal/provider disagreement and file-publication faults. The fixture's intent/settlement authorization is explicitly synthetic; provider proof validation and the underlying coordinator are production code. The default ledger-only policy still refuses inventory actions; the explicit inventory opt-in is tested separately below.
+`JournalInventoryProviderScenarios` and `JournalInventoryCodecTests` cover the production native provider, exact request/slot fingerprints, persistent receipts, currency-value checks, known-image recovery, journal/provider disagreement and file-publication faults. The fixture's intent/settlement authorization is explicitly synthetic; provider proof validation and the underlying coordinator are production code. The ledger-only test policy refuses inventory actions. Separate integration cases enable inventory operations.
 
 `JournalInventoryRestartScenarios` runs three ordered stages across two real restarts. It deliberately saves an older known player inventory image alongside a settled world transaction, verifies reconciliation, then verifies that the saved receipt preserves later legitimate inventory use. The fixture carries provider files into Atlas's replacement scratch directory; a normal server keeps that directory. Run the whole class, not a later stage alone.
 
-Use `--filter 'FullyQualifiedName~JournalInventory'` for the focused cases. See [the inventory-provider review](../../Documentation/ECONOMY_JOURNAL_INVENTORY_2026-11-22.md). Production payment/withdrawal orchestration, login integration and gameplay cutover are not enabled by these tests.
+Use `--filter 'FullyQualifiedName~JournalInventory'` for the focused cases. See [the inventory-provider review](../../Documentation/ECONOMY_JOURNAL_INVENTORY_2026-11-22.md). The next group exercises payment orchestration and login recovery.
 
 ## Real inventory payment and withdrawal coverage
 
 `JournalInventoryPaymentScenarios` uses the real caller policy, host, native inventory provider and currency planner for carried payments, exact withdrawals, held delivery/refunds and faults. `JournalInventoryIntentTests` checks retained intent/checkpoint integrity. `JournalInventoryPaymentRestartScenarios` has three ordered stages across two actual restarts, exercising automatic login settlement of an already applied credit and preservation of later native inventory use. Run that complete class together.
 
-Use `--filter 'FullyQualifiedName~JournalInventoryPayment|FullyQualifiedName~JournalInventoryIntentTests'` for these 16 cases. This opts into `JournalRuntimeOptions.InventoryAdapters` only in scratch hosts; production startup and commands remain unchanged. See [the orchestration review](../../Documentation/ECONOMY_JOURNAL_INVENTORY_PAYMENTS_2026-11-22.md).
+Use `--filter 'FullyQualifiedName~JournalInventoryPayment|FullyQualifiedName~JournalInventoryIntentTests'` for these 16 cases. This opts into `JournalRuntimeOptions.InventoryAdapters` in the scratch hosts to match the inventory setting used in production. See [the orchestration review](../../Documentation/ECONOMY_JOURNAL_INVENTORY_PAYMENTS_2026-11-22.md).
 
 ## Exact deposits and Coffer backend coverage
 
@@ -143,7 +145,7 @@ Use `--filter 'FullyQualifiedName~JournalInventoryPayment|FullyQualifiedName~Jou
 
 `JournalCofferRestartScenarios` runs three ordered stages across two actual restarts. An applied cursor debit is settled on login without a live Coffer session, its exact attributes and detached reservation survive, and later inventory use is preserved. Run the whole class together. Build preparation creates restart seed directories before Atlas resolves them; fixture-owned JSON evidence is explicitly copied between scratch directories. After an interrupted test process, clear only these test-owned seed files before restarting the run.
 
-Use `--filter 'FullyQualifiedName~JournalCoffer'` for these 11 cases. `JournalRuntimeOptions.CofferAdapters` requires inventory adapters and remains disabled by default. Existing active-mod Coffer scenarios separately verify the physical block, native range/claim protections and legacy fallback. No new commands or gameplay activation are introduced. See [the deposit/Coffer review](../../Documentation/ECONOMY_JOURNAL_COFFERS_2026-11-22.md) for final verification and limitations.
+Use `--filter 'FullyQualifiedName~JournalCoffer'` for these 11 cases. `JournalRuntimeOptions.CofferAdapters` requires inventory adapters. Normal journal startup enables both. Existing active-mod Coffer scenarios separately verify the physical block, native range/claim protections and legacy fallback. See [the deposit/Coffer review](../../Documentation/ECONOMY_JOURNAL_COFFERS_2026-11-22.md) for final verification and limitations.
 
 Final verification: 220/220 in the complete isolated journal regression, including all 11 new Coffer cases and two native restarts; 17/17 in targeted active-mod compatibility. No cases were skipped. Release builds are clean and all tested production DLL copies match.
 
@@ -153,23 +155,23 @@ Final verification: 220/220 in the complete isolated journal regression, includi
 
 `JournalParcelReservationTests` adds four checks for gross coin reservations versus net charges, retained change, checkpoint/release integrity and tampered change. `JournalParcelRestartScenarios` has three ordered stages across two actual server restarts: ownership commits before journal observation, both players remain offline during seller settlement, and a later ownership change does not invalidate or repeat the original sale. Run the whole class together.
 
-Use `--filter 'FullyQualifiedName~JournalParcel'` for the parcel cases, including the later acquisitions below. `JournalRuntimeOptions.ParcelAdapters` is an internal opt-in requiring inventory recovery and a loaded parcel service. Existing chat commands still use the live economy. See [the parcel-sale review](../../Documentation/ECONOMY_JOURNAL_PARCEL_SALES_2026-11-23.md) for verification of the first 19 cases.
+Use `--filter 'FullyQualifiedName~JournalParcel'` for the parcel cases, including the later acquisitions below. `JournalRuntimeOptions.ParcelAdapters` requires inventory recovery and a loaded parcel service. Journal startup enables these before registering the parcel payment commands. See [the parcel-sale review](../../Documentation/ECONOMY_JOURNAL_PARCEL_SALES_2026-11-23.md) for verification of the first 19 cases.
 
-Final verification: 239/239 in the complete journal regression, 19/19 focused parcel cases with two actual restarts, and 60/60 in expanded active-mod parcel/economy compatibility. No cases were skipped; Release builds are clean and tested production DLL copies match.
+Historical verification of the initial parcel adapter recorded 239/239 in the complete journal regression, 19/19 focused parcel cases with two actual restarts, and 60/60 in expanded active-mod parcel/economy compatibility. No cases were skipped; Release builds are clean and tested production DLL copies match.
 
 ## Parcel acquisitions and startup catalogue changes
 
-`JournalParcelAcquisitionScenarios` tests unowned parcels with item and mixed funding sources, wilderness acquisition, expansion, and purchase recovery after a host reload. `JournalCatalogueScenarios` tests offline edits on load, references that prevent removal, conversion, revaluation, retained native receipts, and automatic retry after financial recovery. Both use the inactive replacement host and the native 1.22.7 server.
+`JournalParcelAcquisitionScenarios` tests unowned parcels with item and mixed funding sources, wilderness acquisition, expansion, and purchase recovery after a host reload. `JournalCatalogueScenarios` tests offline edits on load, references that prevent removal, conversion, revaluation, retained native receipts, and automatic retry after financial recovery. Both use the isolated journal host and the native 1.22.7 server.
 
 ## Gameplay fees
 
-`JournalGameplayFeeScenarios` exercises faction creation through the native group and charter workflow, SoI founding and relocation through the existing confirmation service, and Coffer acquisition with a test content asset. Run the whole class in order with `--filter 'FullyQualifiedName~JournalGameplayFeeScenarios'` for the native relocation restart. The fee adapter is enabled by passing the loaded faction service to the opt-in host. Normal mod startup has its own economy wiring.
+`JournalGameplayFeeScenarios` exercises faction creation through the native group and charter workflow, SoI founding and relocation through the existing confirmation service, and Coffer acquisition with a test content asset. Run the whole class in order with `--filter 'FullyQualifiedName~JournalGameplayFeeScenarios'` for the native relocation restart. The fee adapter is enabled by passing the loaded faction service to the test host. Normal mod startup has its own economy wiring.
 
 One transaction records carried requirements, the optional currency bundle reserved in one ledger, and the action outcome. Founding and SoI changes use saved faction records as proof. Coffer acquisition uses the native inventory receipt for both its costs and the issued block. Known failures release ledger reservations and reverse the exact carried slot images. If those slots changed during an interruption, recovery preserves the evidence for review.
 
 ## Ledger and carried-payment commands
 
-The opt-in host can register `/ledger info`, `deposit`, `withdraw` and `pay` alongside its billing routes, plus `/currency pay` and `confirm`. The host keeps the existing quoted arguments and checks the caller's right for each ledger operation. A recipient ledger can be created when a sender has authority over the source. Access to the recipient's ledger still requires its own permissions. Ledger statements list the stored coin-group IDs used by withdrawal and show reserved quantities where applicable.
+The test host can register `/ledger info`, `deposit`, `withdraw` and `pay` alongside its billing routes, plus `/currency pay` and `confirm`. The host keeps the existing quoted arguments and checks the caller's right for each ledger operation. A recipient ledger can be created when a sender has authority over the source. Access to the recipient's ledger still requires its own permissions. Ledger statements list the stored coin-group IDs used by withdrawal and show reserved quantities where applicable.
 
 Carried payments preview without touching either inventory. A confirmation lasts 60 seconds and belongs to the player who requested it and the accepted catalogue at preview time. Repeating a recorded confirmation reports its journal outcome. Normal mod startup still uses the existing economy.
 
@@ -177,15 +179,15 @@ Carried payments preview without touching either inventory. A confirmation lasts
 
 ## Coffer and parcel payment commands
 
-The opt-in host can also register the existing `/coffer create`, `bind`, `info`, `unbind`, `invalidate` and `confirm` routes. Acquisition uses the configured economy fee. The journal owns each assignment, and the native block entity keeps its reference. Unbinding and remote invalidation require a fresh confirmation and preserve the ledger balance.
+The test host can also register the existing `/coffer create`, `bind`, `info`, `unbind`, `invalidate` and `confirm` routes. Acquisition uses the configured economy fee. The journal owns each assignment, and the native block entity keeps its reference. Unbinding and remote invalidation require a fresh confirmation and preserve the ledger balance.
 
-The opt-in parcel routes are `/parcel sale`, `offer`, `buy`, `claim`, `wilderness`, `expand` and `expansion`. They use the existing names, quoted references, corner selection, offer controls and fee configuration files. Purchase previews disclose outstanding tax obligations. Buyers can use carried currency or an authorized journal ledger, and fixed item requirements still come from the player's inventory. Sales credit the seller, including while offline. Consumed acquisition and expansion fees go to the system. A parcel confirmation applies only to the operation that issued it. Repeating a recorded confirmation reports the prior outcome.
+The parcel payment routes under test are `/parcel sale`, `offer`, `buy`, `claim`, `wilderness`, `expand` and `expansion`. They use the existing names, quoted references, corner selection, offer controls and fee configuration files. Purchase previews disclose outstanding tax obligations. Buyers can use carried currency or an authorized journal ledger, and fixed item requirements still come from the player's inventory. Sales credit the seller, including while offline. Consumed acquisition and expansion fees go to the system. A parcel confirmation applies only to the operation that issued it. Repeating a recorded confirmation reports the prior outcome.
 
 Run `JournalParcelCommandScenarios`, `JournalParcelRestartScenarios` and `S06_CofferChatChargesFeeAndBindsInspectsAndInvalidatesTheNativeAssignment` for native command coverage. Atlas checks server chat, live inventory and the Coffer block entity. A connected game client is required to verify Coffer window rendering.
 
 ## Journal administrator commands
 
-The opt-in `/ledger` root accepts `freeze`, `adjust`, `transaction`, `export`, `recover`, `reconcilepayments`, `reload` and `archive` with their existing argument syntax. Corrections require a frozen, open ledger and a reason. Removal uses the exact stored coin group. Active reservations and pending inventory transactions block corrections.
+The journal `/ledger` root accepts `freeze`, `adjust`, `transaction`, `export`, `recover`, `reconcilepayments`, `reload` and `archive` with their existing argument syntax. Corrections require a frozen, open ledger and a reason. Removal uses the exact stored coin group. Active reservations and pending inventory transactions block corrections.
 
 `transaction` reads the current summary and verified commits for one ID. `export` writes the same record as JSON under `FactionFrameworkEconomyAudit/<world-hash>/<transaction-id>.json`. Archive preview reports the next eligible batch from checkpointed history. Archive run can start an incremental checkpoint first. Once that finishes, run it again to publish the archive batch.
 
@@ -195,7 +197,7 @@ Run `JournalAdministrationCommandScenarios` for permissions, exact adjustments, 
 
 ## Live currency catalogue
 
-The opt-in journal exposes the existing `/currency` commands and restrictions for inspecting currencies, capturing items, changing denominations and founding costs, and reloading the currency JSON. `/ledger reconcilecatalogue` also reloads that file. An accepted edit records its administrator and reason in the journal and takes effect for balances, payments, and founding requirements. The existing payment and reference checks can block changes while funds are pending or a currency is still in use.
+The journal exposes the existing `/currency` commands and restrictions for inspecting currencies, capturing items, changing denominations and founding costs, and reloading the currency JSON. `/ledger reconcilecatalogue` also reloads that file. An accepted edit records its administrator and reason in the journal and takes effect for balances, payments, and founding requirements. The existing payment and reference checks can block changes while funds are pending or a currency is still in use.
 
 The host queues a command edit for native save and updates the JSON when the save confirms the journal entry. If the server restarts after the save but before the file update, startup can finish the update. If an operator edits the JSON in the meantime, their changes are preserved for reload. Validated offline edits continue to apply automatically on startup. Owners can withdraw the exact coins already stored in a disabled currency.
 
@@ -203,7 +205,7 @@ Run `JournalLiveCatalogueScenarios` for the native command, publication, and pen
 
 ## Creditor logs and tax notebooks
 
-The opt-in billing host supports `/faction taxlog <faction> [parcel|membership|both] [full|incoming] [page]`. The existing tax registers provide billing periods and assessments. The journal supplies payment postings, held funds, grouped retry outcomes and refund history. The incoming view includes amounts credited to the creditor and orders them by real delivery time. Server treasury reporting includes parcel maintenance and SoI upkeep.
+The billing test host supports `/faction taxlog <faction> [parcel|membership|both] [full|incoming] [page]`. The existing tax registers provide billing periods and assessments. The journal supplies payment postings, held funds, grouped retry outcomes and refund history. The incoming view includes amounts credited to the creditor and orders them by real delivery time. Server treasury reporting includes parcel maintenance and SoI upkeep.
 
 The inventory-enabled host also supports `/faction taxnotebook <faction> [parcel|membership|both] <full|incoming>` and `/parcel taxnotebook [page]`. The authority to issue a notebook and its saved scope follow the existing rules. Its holder may read the current entries for that scope after a handover or restart. The server uses the same log for chat pages and notebook requests.
 
@@ -225,11 +227,11 @@ Run both `JournalDissolutionReceivableScenarios` stages together to verify the r
 
 For active-mod compatibility tests, keep the test and mod build outputs separate. Atlas reads absolute mod paths from `atlas-mods.generated.txt`. If relocating a test build, update that manifest to point to the relocated mod package.
 
-`JournalBillingCalendarScenarios` runs the real calendar and faction, parcel and SoI services under the opt-in journal host. It saves a cutoff before publishing the influence consequences, restarts the native server and verifies the restored cursor and later settlement.
+`JournalBillingCalendarScenarios` runs the real calendar and faction, parcel and SoI services under the isolated journal host. It saves a cutoff before publishing the influence consequences, restarts the native server and verifies the restored cursor and later settlement.
 
 `JournalBillingSettlementScenarios` covers carried authorization and stale slot images, recovery after a native debit, and both administrator dispositions for a held payment. The calendar scenarios also exercise an unfreeze on the day of payment and during preparation of a cutoff.
 
-`S04_ChatRoutesPaymentsUpkeepAndAdministrativeResolutionToTheJournal` sends real chat commands to the opt-in server. `JournalBillingPublicationProfiling` times the native calendar and save barrier with 24 or 96 upkeep bills, checks spending restrictions for affected factions, and executes unrelated ledger payments while publication is pending.
+`S04_ChatRoutesPaymentsUpkeepAndAdministrativeResolutionToTheJournal` sends real chat commands to the isolated server. `JournalBillingPublicationProfiling` times the native calendar and save barrier with 24 or 96 upkeep bills, checks spending restrictions for affected factions, and executes unrelated ledger payments while publication is pending.
 
 ## Matched economy benchmark
 

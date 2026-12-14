@@ -65,6 +65,8 @@ With enabled wilderness acquisition and enough configured materials, run these c
 
 ## Factions and membership
 
+- [ ] **Faction inspection aliases.** Compare `/faction info`, `/faction myfaction` and `/faction factioninfo` for the same member. Repeat with a quoted faction name. Confirm that the three replies resolve the same record and show the same charter overrides.
+
 - [ ] **Founding and listing.** Check `requirements` and `reqs`. Found a region with `create` or `found`, then found a compatible child with `createchild`. Try a missing material, a duplicate name and an incompatible parent type on throwaway names. Verify the charter, native chat group name, funds and items used, and the `list` result.
 - [ ] **Blank Charter.** Issue one with `/faction charter issue settlement` as an administrator and verify a regular player cannot issue one. Check that the item is absent from the creative inventory and that the tooltip shows its type. Copy an issued charter with one parchment in non-adjacent grid slots. Check that the original stays, only one parchment is consumed, and the copy has the same type. Select and right-click the charter, confirm the type is fixed, and review a name with spaces. Wait more than a minute before confirming a valid review. On separate attempts, try closing before confirmation, changing the name, missing costs, a duplicate name, and a changed hotbar selection. Verify a successful founding creates the native chat group and replaces the blank in the original slot with signed parchment. Save and restart to verify the faction and charter persist.
 - [ ] **Founder approval.** Try `approvechild` followed by child founding from the approved account. Exercise `revokechildapproval` and retry. Confirm the wrong player, parent or type cannot use the approval.
@@ -87,6 +89,8 @@ With enabled wilderness acquisition and enough configured materials, run these c
 - [ ] **Charter tags.** Use `/factiontag list`, `set`, `bind` and `remove`. Use a literal containing spaces and a supported dynamic source. Verify the issued charter with the valid definitions and test an unknown tag in a disposable template.
 
 ## Parcels
+
+- [ ] **Gift history.** After a player accepts a gift, run `/parcel history <parcel>`. Check the offer ID, the giver's displayed name and the recipient's displayed name. Reopen the world and repeat while one participant is offline.
 
 - [x] **Existing-world parcel outline.** Confirmed in-game on 2026-12-05. The full map showed a yellow wireframe along the parcel boundary in an existing world.
 - [ ] **World map and minimap.** Toggle **Parcels** and **Spheres of Influence** independently on the full map. Pan and zoom across a parcel with adjacent subplots and a hole. Check that only the true boundary edges appear and that the hole stays empty. Hover over overlapping SoIs and check that both factions appear. Disable an SoI and check that its coverage disappears. Check that the minimap uses the same toggles and displays outlines. Pan into unexplored terrain and check that public boundaries remain visible.
@@ -120,6 +124,8 @@ With enabled wilderness acquisition and enough configured materials, run these c
 
 ## Currency, ledger and Coffer
 
+- [ ] **Literal text.** Give a test currency a display name containing braces, quotes, an ampersand and angle brackets. Check `/currency info` and `/currency list` for the original characters. Check the server log for translation warnings. On the legacy backend, also try `/ledger archive preview` from a data path containing braces.
+
 - [ ] **Catalogue reads.** Run `/currency list`, `presets`, `info`, `held`, `balance`, `amount` and `equivalent`. Compare formatted singular/plural names, captured attribute display, entry ID versus position and carried totals. Include no preset, a matching preset if installed, an empty slot and a missing currency.
 - [ ] **Catalogue changes.** In a scratch world, run `create`, `capture`, `name`, `plural`, `units`, `attributes`, `value … confirm`, `enableitem`, `enable`, `move`, `removeitem`, `remove` and `reload`. Include a duplicate capture and an attempt to enable a currency without a one-unit entry. Run `cost` and `clearcost` for a disposable faction type and verify the resulting founding requirements.
 - [ ] **Carried payment and history.** With two players, use `/currency pay` and `confirm`, then `ledger` with and without a transaction ID, and the administrator's `transactions` and `transaction`. Include exact payment, change if configured, insufficient funds, invalid recipient and a replay after restart. Record the before-and-after inventories for both players.
@@ -136,7 +142,14 @@ Use this section with a disposable world and an opt-in source build. For the pub
 - [ ] **Group inspection.** On a disposable world run `/factiongroupdebug`, `/fgd` and `/fgdebug`. Use its `checknativechange` and `checkremovalrecovery` with a known group ID. Verify player and administrator requirements.
 - [ ] **Temporary group lifecycle.** Exercise `create`, `remove` and `confirmremove`. Run `testmembership` or `testmemb`, `capturemembership`, `restoremembership`, `testfactionaccess` and `testofflinecleanup` in the corresponding fixtures. Capture the behavior at least once with an out-of-range access argument.
 - [ ] **Invitation/departure paths.** Exercise `testinvitejoin`, `testinviterollback`, `testinviterecovery`, `testleaverollback` and `testleaverecovery` in their test group. Compare membership and verify the next ordinary faction command works.
-- [ ] **Fault switches.** Arm, cancel and then independently trigger `failnextcreation`, `failnextadminremove`, `failnextremovalcompletion` and `failnextmembershiprestore` using their corresponding cancellation commands between cases. Use `recovermembership` with the recorded native group ID where restoration remains pending. Confirm that only the intended next operation is affected and that recovery or a second attempt behaves as described.
+- [ ] **Fault switches.** For each pair below, arm the fault and cancel it. Check that the next operation succeeds. Arm it again and check that only the intended operation is affected. Use `/faction recovermembership` with the recorded native group ID where restoration remains pending.
+
+| Arm under `/factiongroupdebug` | Cancel under `/factiongroupdebug` |
+| --- | --- |
+| `failnextcreation` | `cancelfailure` |
+| `failnextadminremove` | `canceladminremovefailure` |
+| `failnextremovalcompletion <factionName>` | `cancelremovalcompletionfailure <factionName>` |
+| `failnextmembershiprestore` | `cancelmembershiprestorefailure` |
 
 ## Review summary
 

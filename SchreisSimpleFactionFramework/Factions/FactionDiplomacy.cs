@@ -58,20 +58,25 @@ public sealed class FactionDiplomacyData
     public FactionDiplomacyData Copy() => JsonSerializer.Deserialize<FactionDiplomacyData>(JsonSerializer.Serialize(this))!;
 
     public static string Root(IEnumerable<FactionRecord> factions, string id)
+        => RootOf(factions.ToDictionary(f => f.Id, StringComparer.Ordinal), id);
+
+    internal static string RootOf(IReadOnlyDictionary<string, FactionRecord> records, string id)
     {
-        var records = factions.ToDictionary(f => f.Id, StringComparer.Ordinal);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        while (true)
+        // A valid chain reaches its root after visiting at most records.Count factions.
+        for (int remaining = records.Count; remaining > 0; remaining--)
         {
-            if (!records.TryGetValue(id, out var faction) || !seen.Add(id))
-                throw new InvalidOperationException("Diplomacy hierarchy contains a missing faction or a cycle.");
+            if (!records.TryGetValue(id, out var faction)) break;
             if (faction.ParentResidenceId == null) return id;
             id = faction.ParentResidenceId;
         }
+        throw new InvalidOperationException("Diplomacy hierarchy contains a missing faction or a cycle.");
     }
 
     public DiplomaticStatus Between(IEnumerable<FactionRecord> factions, string a, string b)
-        => BetweenRoots(Root(factions, a), Root(factions, b));
+    {
+        var records = factions.ToDictionary(f => f.Id, StringComparer.Ordinal);
+        return BetweenRoots(RootOf(records, a), RootOf(records, b));
+    }
     public DiplomaticStatus BetweenRoots(string a, string b)
         => a == b ? DiplomaticStatus.Neutral : Relationships.SingleOrDefault(r => r.EndedUtc == null && r.Connects(a, b))?.Status ?? DiplomaticStatus.Neutral;
 
@@ -126,6 +131,7 @@ public sealed class FactionDiplomacyData
         bool Id(string id) => Guid.TryParseExact(id, "N", out _) && ids.Add(id);
         bool Utc(long value) => value > 0 && value <= DateTimeOffset.MaxValue.ToUnixTimeSeconds();
         var pairs = new HashSet<string>(StringComparer.Ordinal);
+        Dictionary<string, FactionRecord>? records = null;
         foreach (var r in Relationships)
         {
             if (r == null || !Id(r.Id) || !Guid.TryParseExact(r.FirstId, "N", out _) || !Guid.TryParseExact(r.SecondId, "N", out _)
@@ -134,7 +140,8 @@ public sealed class FactionDiplomacyData
                 throw new InvalidOperationException("Invalid diplomatic relationship evidence.");
             if (r.EndedUtc == null)
             {
-                if (Root(factions, r.FirstId) != r.FirstId || Root(factions, r.SecondId) != r.SecondId
+                records ??= factions.ToDictionary(f => f.Id, StringComparer.Ordinal);
+                if (RootOf(records, r.FirstId) != r.FirstId || RootOf(records, r.SecondId) != r.SecondId
                     || !pairs.Add(string.Join(":", new[] { r.FirstId, r.SecondId }.OrderBy(x => x, StringComparer.Ordinal))))
                     throw new InvalidOperationException("Active diplomacy must connect distinct independent factions, once per pair.");
             }

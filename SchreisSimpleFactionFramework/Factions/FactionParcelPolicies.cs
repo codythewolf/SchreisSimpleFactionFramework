@@ -26,10 +26,7 @@ public sealed partial class FactionService
         return parcelRelationshipContext!;
     }
     internal string ParcelPlayerUid(string reference)
-    {
-        var player = api.PlayerData.GetPlayerDataByUid(reference) ?? api.PlayerData.GetPlayerDataByLastKnownName(reference);
-        return player?.PlayerUID ?? throw new InvalidOperationException("Unknown player name or UID. The player must have joined this server before.");
-    }
+        => PlayerDisplayName.ParcelPolicyUid(api, reference);
     public FactionOperationResult ConfigureParcelPolicy(Caller caller, string reference, string[] p)
     {
         try

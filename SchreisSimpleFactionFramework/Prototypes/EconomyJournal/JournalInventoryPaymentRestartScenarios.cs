@@ -20,17 +20,10 @@ internal sealed class PaymentEvidenceFailure(IJournalInventoryFiles inner, Evide
         { failed = true; throw new IOException("controlled stop after applied inventory evidence"); }
     }
 }
-public sealed class InventoryPaymentSeed : IDisposable
+public sealed class InventoryPaymentSeed : JournalRestartSeed
 {
-    internal static string Root => Path.Combine(AppContext.BaseDirectory, "InventoryPaymentSeeds");
-    public InventoryPaymentSeed() { Directory.CreateDirectory(Root); Clear(); }
-    private static void Clear()
-    {
-        string root = Path.GetFullPath(Root) + Path.DirectorySeparatorChar;
-        foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
-        { if (!Path.GetFullPath(file).StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Unsafe fixture path."); File.Delete(file); }
-    }
-    public void Dispose() => Clear();
+    internal static string Root => SeedPath("InventoryPaymentSeeds");
+    public InventoryPaymentSeed() : base(Root) { }
 }
 [AtlasDataFiles("InventoryPaymentSeeds")]
 [TestCaseOrderer("EconomyJournalPrototype.StageOrderer", "EconomyJournal.Prototype.Tests")]

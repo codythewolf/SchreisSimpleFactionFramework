@@ -33,7 +33,7 @@ public sealed partial class StressProfilingScenarios : StabilityScenarioBase
     private string caseName="";
     private void Progress(string phase)
     {
-        string folder=Environment.GetEnvironmentVariable("SSFF_PROFILE_OUTPUT")??Path.Combine(AppContext.BaseDirectory,"TestResults","Profiling");Directory.CreateDirectory(folder);
+        string folder=Environment.GetEnvironmentVariable("SSFF_PROFILE_OUTPUT")??Path.Combine(FixtureConfiguration.OutputDirectory,"TestResults","Profiling");Directory.CreateDirectory(folder);
         File.AppendAllText(Path.Combine(folder,"progress.jsonl"),JsonSerializer.Serialize(new{Case=caseName,Phase=phase,Utc=DateTimeOffset.UtcNow})+Environment.NewLine);
     }
 
@@ -477,7 +477,7 @@ public sealed partial class StressProfilingScenarios : StabilityScenarioBase
     }
     private void WriteReport(int layout,int currencies,double setup,FactionWorldData w,ParcelWorldData p,string? focus,bool completed)
     {
-        string folder=Environment.GetEnvironmentVariable("SSFF_PROFILE_OUTPUT")??Path.Combine(AppContext.BaseDirectory,"TestResults","Profiling");Directory.CreateDirectory(folder);
+        string folder=Environment.GetEnvironmentVariable("SSFF_PROFILE_OUTPUT")??Path.Combine(FixtureConfiguration.OutputDirectory,"TestResults","Profiling");Directory.CreateDirectory(folder);
         var result=new{Layout=layout,CurrencyProfile=currencies,Focus=focus,Completed=completed,Seed=220711+layout,Players=64,SetupSeconds=setup,Factions=w.Factions.Count,Parcels=p.Parcels.Count,Subplots=p.Parcels.Sum(p=>p.Subplots.Count),SoIs=w.Influence.Records.Count,
             MeasuredUtc=DateTimeOffset.UtcNow,Build="Release",ClockFrequency=Stopwatch.Frequency,Processor=Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER"),Architecture=System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(),ServerGC=System.Runtime.GCSettings.IsServerGC,Runtime=System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,OS=System.Runtime.InteropServices.RuntimeInformation.OSDescription,ProcessorCount=Environment.ProcessorCount,Server=World.Api.World.GetType().Assembly.GetName().Version?.ToString(),
             Phases=phases,Counters=counters,Samples=samples,Summary=samples.GroupBy(s=>s.Workload).Select(g=>new{Workload=g.Key,Count=g.Count(),MedianMs=Percentile(g.Select(s=>s.Milliseconds),0.5),P95Ms=Percentile(g.Select(s=>s.Milliseconds),0.95),MaxMs=g.Max(s=>s.Milliseconds),MedianAllocatedBytes=Percentile(g.Select(s=>(double)s.AllocatedBytes),0.5),Gen0=g.Sum(s=>s.Gen0),Gen1=g.Sum(s=>s.Gen1),Gen2=g.Sum(s=>s.Gen2)})};

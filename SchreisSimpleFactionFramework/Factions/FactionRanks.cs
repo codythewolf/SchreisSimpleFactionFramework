@@ -57,6 +57,12 @@ namespace FactionFramework
 
     public static class FactionRanks
     {
+        private static readonly System.Buffers.SearchValues<char> InvalidTextCharacters =
+            System.Buffers.SearchValues.Create("<>\r\n");
+
+        internal static bool ValidOverride(string value) =>
+            value.Length <= 2000 && !value.AsSpan().ContainsAny(InvalidTextCharacters);
+
         public static FactionRank Rank(FactionRecord faction, string uid)
         {
             var data = faction.RankData ?? throw new InvalidOperationException("Rank data is missing.");
@@ -125,9 +131,10 @@ namespace FactionFramework
                     throw new InvalidOperationException("Exactly the faction leader must hold the Leader rank.");
             if (faction.InvitationLifetimeMinutes is < 1 or > 10080)
                 throw new InvalidOperationException("Invitation lifetime must be between 1 and 10080 minutes.");
-            foreach (string? text in new[] { faction.Description, faction.CharterTitle, faction.CharterText })
-                if (text != null && (text.Length > 2000 || text.IndexOfAny(new[] { '<', '>', '\r', '\n' }) >= 0))
-                    throw new InvalidOperationException("Faction text overrides must be plain text of at most 2000 characters.");
+            if (faction.Description is { } description && !ValidOverride(description)
+                || faction.CharterTitle is { } title && !ValidOverride(title)
+                || faction.CharterText is { } text && !ValidOverride(text))
+                throw new InvalidOperationException("Faction text overrides must be plain text of at most 2000 characters.");
         }
     }
 }

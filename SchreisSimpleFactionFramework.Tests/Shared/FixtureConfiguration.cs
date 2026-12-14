@@ -3,9 +3,12 @@ namespace SchreisSimpleFactionFramework.Tests;
 // Every restart starts with the explicit fixture profile, then preserves live settings between stages.
 internal static class FixtureConfiguration
 {
+    // Atlas can change AppContext.BaseDirectory to the game install after startup.
+    internal static string OutputDirectory => Path.GetDirectoryName(typeof(FixtureConfiguration).Assembly.Location)!;
+
     internal static void CopyDefaults(string source, string destination, bool overwrite = false)
     {
-        string assembly = Path.GetFullPath(Path.GetDirectoryName(typeof(FixtureConfiguration).Assembly.Location)!) + Path.DirectorySeparatorChar;
+        string assembly = OutputDirectory + Path.DirectorySeparatorChar;
         string target = Path.GetFullPath(destination);
         string fixture = Path.GetFullPath(Path.Combine(assembly, "Fixtures", "ModConfig")) + Path.DirectorySeparatorChar;
         if (!target.StartsWith(assembly, StringComparison.OrdinalIgnoreCase) || !Path.GetFullPath(source).StartsWith(fixture, StringComparison.OrdinalIgnoreCase))

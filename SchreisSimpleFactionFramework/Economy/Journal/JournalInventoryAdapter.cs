@@ -41,10 +41,7 @@ internal sealed class JournalInventoryAdapter(JournalCoordinator bank, JournalLe
         provider.LoadCrashRecovery();
     }
     private T Run<T>(Caller caller, System.Func<T> action)
-    {
-        long before = bank.Read().Sequence;
-        try { return policy.Run(caller, action); } finally { if (bank.Read().Sequence != before) changed(); }
-    }
+        => policy.RunTracked(caller, bank, changed, action);
     private JournalInventoryPaymentResult Result(string id, string? detail = null)
     {
         var t = bank.Read().Transaction(id)!; var order = JournalInventoryPayments.Order(bank.Read(), id); var progress = t.Currencies[order.Currency];

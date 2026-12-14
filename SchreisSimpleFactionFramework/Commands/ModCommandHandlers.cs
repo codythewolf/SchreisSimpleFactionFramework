@@ -52,9 +52,20 @@ internal sealed class ModCommandHandlers(
     }
 
     private static TextCommandResult EscapedResponse(FactionOperationResult result)
+        => PlainResponse(result.Message, result.Succeeded);
+
+    private static TextCommandResult PlainResponse(string text, bool succeeded = true)
     {
-        string message = NativeChatText.Escape(result.Message);
-        return result.Succeeded ? TextCommandResult.Success(message) : TextCommandResult.Error(message);
+        string message = NativeChatText.Escape(text);
+        var result = succeeded ? TextCommandResult.Success(message) : TextCommandResult.Error(message);
+        // The command dispatcher translates StatusMessage as a composite format string.
+        // A path, JSON record or display name can contain literal placeholders.
+        if (message.Contains('{'))
+        {
+            result.StatusMessage = "{0}";
+            result.MessageParams = [message];
+        }
+        return result;
     }
 
     private static long PositiveAmount(string input, string error)
@@ -119,7 +130,7 @@ internal sealed class ModCommandHandlers(
         }
         catch (Exception ex)
         {
-            return TextCommandResult.Error(NativeChatText.Escape(ex.Message));
+            return PlainResponse(ex.Message, false);
         }
     }
 
@@ -197,7 +208,7 @@ internal sealed class ModCommandHandlers(
                         (t.Utc, Line: $"{t.Id}: {t.State}; {t.Operation}; payer={PlayerDisplayName.Actor(api, t.Actor)}; destination={PlayerDisplayName.Resolve(api, t.WalletPayment!.RecipientUid)}; {t.WalletPayment.Amount} {t.WalletPayment.Currency}; {t.Utc}{RecordAlias.TransactionHint(t.Id)}"));
                     var journalLines = currency.Journal.Transactions.Where(t => !t.EvidenceOnly).Select(t =>
                         (Utc: t.CreatedUtc, Line: $"{t.Id}: {t.State}; {t.Kind}; payer={PlayerDisplayName.Actor(api, t.PayerUid)}; destination={(t.RecipientUid == null ? "consumed server fee" : PlayerDisplayName.Resolve(api, t.RecipientUid))}; {(t.Costs == null ? $"{t.Cost?.BaseUnits ?? 0} {t.Cost?.CurrencyId}" : string.Join(", ", t.Costs.Select(c => $"{c.BaseUnits} {c.CurrencyId}")))}; {t.CreatedUtc}{RecordAlias.TransactionHint(t.Id)}"));
-                    result = FactionOperationResult.Success(NativeChatText.Escape(string.Join("\n", walletLines.Concat(journalLines).OrderByDescending(t => t.Utc).Take(20).Select(t => t.Line))));
+                    result = FactionOperationResult.Success(string.Join("\n", walletLines.Concat(journalLines).OrderByDescending(t => t.Utc).Take(20).Select(t => t.Line)));
                     break;
                 case "transaction":
                     string reference = p[0];
@@ -217,17 +228,18 @@ internal sealed class ModCommandHandlers(
                 default:
                     result = OnCurrencyCatalogue(api, args.Caller, operation, p, currency.Snapshot, currency.Edit, currency.Load,
                         id => types.TryGetType(id, out _), currency.IsLoaded);
-                    if (operation == "info" && result.Succeeded) result = FactionOperationResult.Success(NativeChatText.Escape(result.Message));
                     break;
             }
 
             if (result.Succeeded && args.Caller.HasPrivilege(Privilege.controlserver))
                 api.Logger.Notification($"[FactionFramework] Currency command: {args.Caller.Player?.PlayerUID ?? "server"} {operation} {string.Join(" ", p)}");
-            return result.Succeeded ? TextCommandResult.Success(string.IsNullOrEmpty(result.Message) ? "No currency records." : result.Message) : TextCommandResult.Error(result.Message);
+            return result.Succeeded && string.IsNullOrEmpty(result.Message)
+                ? TextCommandResult.Success("No currency records.")
+                : EscapedResponse(result);
         }
         catch (Exception ex)
         {
-            return TextCommandResult.Error(ex.Message);
+            return PlainResponse(ex.Message, false);
         }
     }
 
@@ -252,7 +264,11 @@ internal sealed class ModCommandHandlers(
             case "presets":
                 if (!loaded)
                     throw new InvalidOperationException("No currency catalogue is loaded. Fix the file and run /currency reload.");
-                var presets = snapshot().CapturePresets.OrderBy(d => d.Key, StringComparer.Ordinal).SelectMany(d => d.Value.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => $"{d.Key}:{v.Key} ({(v.Key.EndsWith("-*") ? "prefix" : "exact")}); required attributes: " + (v.Value.RequiredAttributes.Count == 0 ? "none (item code only)" : string.Join(", ", v.Value.RequiredAttributes)))).ToArray();
+                var presets = snapshot().CapturePresets.OrderBy(d => d.Key, StringComparer.Ordinal)
+                    .SelectMany(d => d.Value.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v =>
+                        $"{d.Key}:{v.Key} ({(v.Key.EndsWith("-*", StringComparison.Ordinal) ? "prefix" : "exact")}); required attributes: "
+                        + (v.Value.RequiredAttributes.Count == 0 ? "none (item code only)" : string.Join(", ", v.Value.RequiredAttributes))))
+                    .ToArray();
                 result = FactionOperationResult.Success(presets.Length == 0 ? "No capture presets are configured." : "Loaded capture presets:\n" + string.Join("\n", presets));
                 break;
             case "list":
@@ -501,7 +517,7 @@ internal sealed class ModCommandHandlers(
         string id = (string)args[0];
         if (!types.TryGetType(id, out var type))
         {
-            return TextCommandResult.Error(NativeChatText.Escape($"Faction type '{id}' does not exist."));
+            return PlainResponse($"Faction type '{id}' does not exist.", false);
         }
 
         //If checks pass, runs faction requirements checker and sends its output to chat.
@@ -652,7 +668,7 @@ internal sealed class ModCommandHandlers(
         stack.Attributes.SetString(ItemBlankFactionCharter.TypeAttribute, typeId);
         if (!player.InventoryManager.TryGiveItemstack(stack, slotNotifyEffect: true))
             return TextCommandResult.Error("Make room in your inventory to receive the Blank Charter.");
-        return TextCommandResult.Success($"Issued a Blank Charter for {NativeChatText.Escape(type.DisplayName)} ({typeId}).");
+        return PlainResponse($"Issued a Blank Charter for {type.DisplayName} ({typeId}).");
     }
 
     internal TextCommandResult OnKickDescendants(TextCommandCallingArgs args) => OnKickMember(args, true);
@@ -708,7 +724,7 @@ internal sealed class ModCommandHandlers(
             lines.Add($"{faction.Name} | Type: {faction.TypeId}" + $" | Members: {faction.MemberUids.Count}");
         }
 
-        return TextCommandResult.Success(NativeChatText.Escape(string.Join("\n", lines)));
+        return PlainResponse(string.Join("\n", lines));
     }
 
     internal TextCommandResult OnListInvitations(TextCommandCallingArgs args)
@@ -817,13 +833,13 @@ internal sealed class ModCommandHandlers(
     internal TextCommandResult OnApply(TextCommandCallingArgs args)
         => EscapedResponse(factions.ApplyForMembership(args.Caller.Player, (string)args[0]));
     internal TextCommandResult OnBlockAdmission(TextCommandCallingArgs args)
-        => EscapedResponse(factions.BlockAdmissionCommand(args.Caller.Player, (string)args[0], new[] { "block" }.Concat((string[])args[1]).ToArray()));
+        => EscapedResponse(factions.BlockAdmissionCommand(args.Caller.Player, (string)args[0], ["block", .. (string[])args[1]]));
     internal TextCommandResult OnJoinOpen(TextCommandCallingArgs args)
         => EscapedResponse(factions.JoinOpenFaction(args.Caller.Player, (string)args[0]));
     internal TextCommandResult OnListAdmissionBlocks(TextCommandCallingArgs args)
-        => EscapedResponse(factions.BlockAdmissionCommand(args.Caller.Player, (string)args[0], new[] { "list" }.Concat((string[])args[1]).ToArray()));
+        => EscapedResponse(factions.BlockAdmissionCommand(args.Caller.Player, (string)args[0], ["list", .. (string[])args[1]]));
     internal TextCommandResult OnUnblockAdmission(TextCommandCallingArgs args)
-        => EscapedResponse(factions.BlockAdmissionCommand(args.Caller.Player, (string)args[0], new[] { "unblock" }.Concat((string[])args[1]).ToArray()));
+        => EscapedResponse(factions.BlockAdmissionCommand(args.Caller.Player, (string)args[0], ["unblock", .. (string[])args[1]]));
 
     #endregion
 
@@ -856,7 +872,7 @@ internal sealed class ModCommandHandlers(
         }
 
         FactionOperationResult result = groups.ArmAdminRemovalFailure(player);
-        return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
+        return EscapedResponse(result);
     }
 
     internal TextCommandResult OnArmMembershipRestoreFailure(TextCommandCallingArgs args)
@@ -867,7 +883,7 @@ internal sealed class ModCommandHandlers(
         }
 
         FactionOperationResult result = groups.ArmMembershipRestoreFailure(player);
-        return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
+        return EscapedResponse(result);
     }
 
     internal TextCommandResult OnCancelAdminRemovalFailure(TextCommandCallingArgs args)
@@ -878,7 +894,7 @@ internal sealed class ModCommandHandlers(
         }
 
         FactionOperationResult result = groups.CancelAdminRemovalFailure(player);
-        return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
+        return EscapedResponse(result);
     }
 
     internal TextCommandResult OnCancelCreationFailure(TextCommandCallingArgs args) => TextCommandResult.Success(factions.CancelCreationFailureTest(args.Caller.Player.PlayerUID).Message);
@@ -890,7 +906,7 @@ internal sealed class ModCommandHandlers(
         }
 
         FactionOperationResult result = groups.CancelMembershipRestoreFailure(player);
-        return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
+        return EscapedResponse(result);
     }
 
     internal TextCommandResult OnCancelRemovalCompletionFailure(TextCommandCallingArgs args) => OnSetRemovalCompletionFailure(args, false);
@@ -936,13 +952,13 @@ internal sealed class ModCommandHandlers(
         }
 
         FactionOperationResult result = factions.CheckDirectNativeGroupChange(groupId);
-        return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
+        return EscapedResponse(result);
     }
 
     internal TextCommandResult OnCheckRemovalRecovery(TextCommandCallingArgs args)
     {
         FactionOperationResult result = factions.CheckPlayerMembershipRecoveries((int)args[0]);
-        return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
+        return EscapedResponse(result);
     }
 
     internal TextCommandResult OnConfirmTestGroupRemoval(TextCommandCallingArgs args) => OnRemoveTestGroup(args, true);
@@ -964,7 +980,7 @@ internal sealed class ModCommandHandlers(
     internal TextCommandResult OnFailNextCreation(TextCommandCallingArgs args)
     {
         FactionOperationResult result = factions.ArmCreationFailureTest(args.Caller.Player.PlayerUID);
-        return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
+        return EscapedResponse(result);
     }
 
     internal TextCommandResult OnFailRemovalCompletion(TextCommandCallingArgs args) => OnSetRemovalCompletionFailure(args, true);
@@ -995,7 +1011,7 @@ internal sealed class ModCommandHandlers(
             lines.Add($"  Registered name: {group.Name}" + $" | Owner is you: {callerIsOwner}" + $" | Join policy: {group.JoinPolicy}");
         }
 
-        return TextCommandResult.Success(NativeChatText.Escape(string.Join("\n", lines)));
+        return PlainResponse(string.Join("\n", lines));
     }
 
     internal TextCommandResult OnRemoveTestGroup(TextCommandCallingArgs args, bool confirm)
@@ -1059,7 +1075,7 @@ internal sealed class ModCommandHandlers(
 
         string name = (string)args[0];
         FactionOperationResult result = factions.SetRemovalCompletionFailureTest(name, enabled);
-        return result.Succeeded ? TextCommandResult.Success(result.Message) : TextCommandResult.Error(result.Message);
+        return EscapedResponse(result);
     }
 
     internal TextCommandResult OnTestAcceptanceRecovery(TextCommandCallingArgs args)
@@ -1482,7 +1498,7 @@ internal sealed class ModCommandHandlers(
             }
         }
 
-        return TextCommandResult.Success(NativeChatText.Escape(string.Join("\n", lines)));
+        return PlainResponse(string.Join("\n", lines));
     }
 
     internal TextCommandResult OnRemoveFactionTag(TextCommandCallingArgs args) => EscapedResponse(types.RemoveCharterTag((string)args[0]));
@@ -1501,7 +1517,7 @@ internal sealed class ModCommandHandlers(
         string id = (string)args[0];
         if (!types.TryGetType(id, out var type))
         {
-            return TextCommandResult.Error(NativeChatText.Escape($"Faction type '{id}' does not exist."));
+            return PlainResponse($"Faction type '{id}' does not exist.", false);
         }
 
         return EscapedResponse(requirements.CheckConfiguredItems(id, type));
@@ -1529,7 +1545,7 @@ internal sealed class ModCommandHandlers(
             lines.Add($"{entry.Key}: {type.DisplayName}" + $" | Max members: {type.MaxMembers}" + $" | {status}");
         }
 
-        return TextCommandResult.Success(NativeChatText.Escape(string.Join("\n", lines)));
+        return PlainResponse(string.Join("\n", lines));
     }
 
     internal TextCommandResult OnReloadFactionTypes(TextCommandCallingArgs args) => EscapedResponse(types.Reload());
@@ -1546,7 +1562,7 @@ internal sealed class ModCommandHandlers(
         string id = (string)args[0];
         if (!types.TryGetType(id, out var type))
         {
-            return TextCommandResult.Error(NativeChatText.Escape($"Faction type '{id}' does not exist. Use /factiontype list to see available IDs."));
+            return PlainResponse($"Faction type '{id}' does not exist. Use /factiontype list to see available IDs.", false);
         }
 
         var lines = new List<string>
@@ -1585,7 +1601,7 @@ internal sealed class ModCommandHandlers(
         var currencyCost = fees == null ? requirements.Currency?.FoundingCost(id) : fees.FoundingCost(id);
         if (currencyCost != null)
             lines.Add($"Currency founding cost: {(fees == null ? requirements.Currency!.FormatAmount(currencyCost.CurrencyId, currencyCost.BaseUnits) : fees.FormatAmount(currencyCost.CurrencyId, currencyCost.BaseUnits))} (consumed).");
-        return TextCommandResult.Success(NativeChatText.Escape(string.Join("\n", lines)));
+        return PlainResponse(string.Join("\n", lines));
     }
 
     #endregion
@@ -1691,7 +1707,7 @@ internal sealed class ModCommandHandlers(
                 help += "\nFor unpaid taxes owed to a dissolving faction: /ledger dissolve <faction-ledger> forgive|treasury.";
                 if (caller.HasPrivilege(Privilege.controlserver))
                     help += "\nHeld tax payments: /ledger taxresolve list|info|confirm or /ledger taxresolve <billIdOrAlias> treasury|refund <reason>.";
-                return TextCommandResult.Success(NativeChatText.Escape(help));
+                return PlainResponse(help);
             }
 
             switch (p[0])
@@ -1833,7 +1849,7 @@ internal sealed class ModCommandHandlers(
         }
         catch (Exception ex)
         {
-            return TextCommandResult.Error(NativeChatText.Escape(ex.Message));
+            return PlainResponse(ex.Message, false);
         }
     }
 
@@ -1889,8 +1905,7 @@ internal sealed class ModCommandHandlers(
 
     internal TextCommandResult OnParcelSale(TextCommandCallingArgs a, ParcelSaleService service)
     {
-        var r = service.List(a.Caller, (string[])a[0]);
-        return r.Succeeded ? TextCommandResult.Success(NativeChatText.Escape(r.Message)) : TextCommandResult.Error(NativeChatText.Escape(r.Message));
+        return EscapedResponse(service.List(a.Caller, (string[])a[0]));
     }
 
     #endregion
@@ -1899,9 +1914,7 @@ internal sealed class ModCommandHandlers(
 
     internal TextCommandResult OnParcelMaintenance(TextCommandCallingArgs args, ParcelTaxCommands service)
     {
-        var result = service.HandleMaintenance(args.Caller, (string[])args[0]);
-        string message = NativeChatText.Escape(result.Message);
-        return result.Succeeded ? TextCommandResult.Success(message) : TextCommandResult.Error(message);
+        return EscapedResponse(service.HandleMaintenance(args.Caller, (string[])args[0]));
     }
 
     internal TextCommandResult OnParcelTaxNotice(TextCommandCallingArgs args, ParcelTaxCommands service)
@@ -1921,7 +1934,7 @@ internal sealed class ModCommandHandlers(
         }
         catch (Exception ex)
         {
-            return TextCommandResult.Error(NativeChatText.Escape(ex.Message));
+            return PlainResponse(ex.Message, false);
         }
     }
 
@@ -2053,10 +2066,10 @@ internal sealed class ModCommandHandlers(
                 case "repairhistory":
                     var repairsHistory = parcels.ProtectionRepairHistory(args.Caller, (string)args[0]);
                     string auditText = repairsHistory.Count == 0 ? "No protection repairs recorded for this parcel." : "Protection repair audit (latest 20):\n" + string.Join("\n", repairsHistory.TakeLast(20).Reverse().Select(e => $"{e.Id} | Parcel: {e.ParcelId} | Actor: {PlayerDisplayName.Actor(api, e.ActorUid)} [UID: {e.ActorUid}] | UTC: {e.CompletedUtc} | In-game day: {e.GameTotalDays:0.###}"));
-                    return TextCommandResult.Success(NativeChatText.Escape(auditText));
+                    return PlainResponse(auditText);
                 case "sync":
                     var sync = parcels.ReconcileProtection();
-                    return sync.Succeeded ? TextCommandResult.Success(sync.Message) : TextCommandResult.Error(sync.Message);
+                    return EscapedResponse(sync);
                 case "list":
                     var records = parcels.Snapshot().Parcels;
                     message = records.Count == 0 ? "No parcels are registered." : "Parcels:\n" + string.Join("\n", records.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Select(p => $"{p.Name} ({p.Id}): {Status(p)}; {parcels.OwnerDescription(p)}; {p.Area} square blocks; {p.Subplots.Count} subplot(s)."));
@@ -2160,11 +2173,11 @@ internal sealed class ModCommandHandlers(
                     throw new InvalidOperationException("Unknown parcel command.");
             }
 
-            return TextCommandResult.Success(NativeChatText.Escape(message));
+            return PlainResponse(message);
         }
         catch (Exception ex)
         {
-            return TextCommandResult.Error(NativeChatText.Escape(ex.Message));
+            return PlainResponse(ex.Message, false);
         }
     }
 

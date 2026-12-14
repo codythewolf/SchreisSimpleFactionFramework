@@ -1,9 +1,21 @@
+using System;
 using Vintagestory.API.Server;
 
 namespace FactionFramework;
 
 internal static class PlayerDisplayName
 {
+    // Only for commands that accept both forms. Stable IDs take priority over names.
+    internal static IServerPlayerData? Find(ICoreServerAPI api, string reference)
+        => api.PlayerData.GetPlayerDataByUid(reference) ?? api.PlayerData.GetPlayerDataByLastKnownName(reference);
+
+    internal static string RequireUid(ICoreServerAPI api, string reference,
+        string message = "Unknown player. They must have joined this server before.")
+        => Find(api, reference)?.PlayerUID ?? throw new InvalidOperationException(message);
+
+    internal static string ParcelPolicyUid(ICoreServerAPI api, string reference)
+        => RequireUid(api, reference, "Unknown player name or UID. The player must have joined this server before.");
+
     internal static string Resolve(ICoreServerAPI api, string? uid)
     {
         if (string.IsNullOrWhiteSpace(uid)) return "Unknown player";

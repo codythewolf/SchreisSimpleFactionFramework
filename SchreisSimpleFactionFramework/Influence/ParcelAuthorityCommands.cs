@@ -17,7 +17,7 @@ public sealed partial class ParcelAuthorityService
     {
         if (kind == "faction") return Faction(reference).Id;
         if (kind != "player") throw new InvalidOperationException("Owner kind must be player or faction.");
-        return (api.PlayerData.GetPlayerDataByUid(reference) ?? api.PlayerData.GetPlayerDataByLastKnownName(reference))?.PlayerUID ?? throw new InvalidOperationException("Unknown player name or UID.");
+        return PlayerDisplayName.RequireUid(api, reference, "Unknown player name or UID.");
     }
     private ParcelAuthorityWorldData Data() { EnsureReady(); return parcels.AuthoritySnapshot().Authority; }
     private static string ChoiceBasis(ParcelRecord parcel, ParcelTerritorialState state)

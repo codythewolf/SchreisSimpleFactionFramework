@@ -167,10 +167,7 @@ namespace FactionFramework
                     + " faction type(s)."
                 );
 
-                if (Changed != null)
-                    foreach (Action listener in Changed.GetInvocationList())
-                        try { listener(); } catch (Exception ex) { api.Logger.Warning("[FactionFramework] Configuration projection update pending: " + ex.Message); }
-
+                NotifyChanged();
                 return true;
             }
             catch (Exception exception)
@@ -183,6 +180,16 @@ namespace FactionFramework
                 );
 
                 return false;
+            }
+        }
+
+        private void NotifyChanged()
+        {
+            if (Changed == null) return;
+            foreach (Action listener in Changed.GetInvocationList())
+            {
+                try { listener(); }
+                catch (Exception ex) { api.Logger.Warning("[FactionFramework] Configuration projection update pending: " + ex.Message); }
             }
         }
 
@@ -248,11 +255,6 @@ namespace FactionFramework
             FactionHierarchyRules.ValidateTypes(candidate.Types);
             ValidateCharterTags(candidate.CharterTags);
 
-            if (candidate.Types == null)
-            {
-                throw new Exception("The Types collection cannot be null.");
-            }
-
             foreach (var entry in candidate.Types)
             {
                 if (string.IsNullOrWhiteSpace(entry.Key)
@@ -269,15 +271,8 @@ namespace FactionFramework
 
                 FactionTypeDefinition type = entry.Value;
 
-                if (type == null)
-                {
-                    throw new Exception(
-                        $"Faction type '{entry.Key}' has no definition."
-                    );
-                }
-
                 (type.Influence ?? InfluenceSettings.Defaults(entry.Key)).Validate();
-                if (!Enum.IsDefined(typeof(FactionCategory), type.Category))
+                if (!Enum.IsDefined(type.Category))
                     throw new Exception("Unknown faction category.");
 
                 if (string.IsNullOrWhiteSpace(type.DisplayName))
@@ -491,7 +486,7 @@ namespace FactionFramework
             switch (property)
             {
                 case "category":
-                    if (!Enum.TryParse<FactionCategory>(value, true, out var category) || !Enum.IsDefined(typeof(FactionCategory), category))
+                    if (!Enum.TryParse<FactionCategory>(value, true, out var category) || !Enum.IsDefined(category))
                         return FactionOperationResult.Error("Category must be Residence or Association.");
                     edited.Category = category;
                     break;
@@ -676,7 +671,7 @@ namespace FactionFramework
             }
 
             config = candidate;
-
+            NotifyChanged();
             return FactionOperationResult.Success(successMessage);
         }
 

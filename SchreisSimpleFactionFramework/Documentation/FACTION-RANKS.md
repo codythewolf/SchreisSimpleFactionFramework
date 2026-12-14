@@ -1,27 +1,28 @@
-# Faction ranks: agreed design and implementation stages
+# Faction ranks and permissions
 
 Each faction owns its rank definitions, names, precedence and direct-member assignments. Stable IDs survive renaming. Exactly one Leader exists. Mandatory types are Initiate, Member, Officer and Leader; optional custom ranks sit strictly between Member and Officer and may be peers. Permissions are explicit, not inherited from precedence. Administrative powers apply only in the faction granting them.
 
-Rank IDs are scoped to the faction: the pair of faction ID and rank ID is the permanent identity. Mandatory default IDs are `initiate`, `member`, `officer`, `leader`; custom IDs are generated. Rank names cannot shadow another rank's ID. Initiate and Member remain free of administrative permissions, so automatic recognition and future automatic promotion cannot confer administration.
+The faction ID and rank ID together identify a rank. The four built-in IDs are `initiate`, `member`, `officer` and `leader`. The framework generates IDs for custom ranks. Rank names cannot shadow another rank's ID. Initiate and Member carry no administrative permissions, so automatic recognition and promotion cannot confer administration.
 
-Initiates count for eligibility, capacity and conflicts but their membership grants no native chat or ancestor benefits. Member and higher qualify for ordinary benefits up residential ancestors. Affiliations grant none. Qualifying sources combine; administration never inherits. Full descendant standing raises existing direct ancestor Initiates to Member permanently. Direct admission to an ancestor grants at least Member when qualifying descendant standing exists, otherwise the configured entry rank (default Initiate). Entry ranks cannot contain administrative permissions or be Officer/Leader. Founders are Leader. Legacy direct members migrate to Member. Former Leaders become Officer on leadership transfer.
+Initiates count for eligibility, capacity and conflicts but their membership grants no native chat or ancestor benefits. Member and higher qualify for ordinary benefits up residential ancestors. Affiliations grant none. Full descendant standing raises existing direct ancestor Initiates to Member permanently. Direct admission to an ancestor grants at least Member when qualifying descendant standing exists, otherwise the configured entry rank (default Initiate). Entry ranks cannot contain administrative permissions or be Officer or Leader. Founders receive Leader. On a voluntary leadership transfer the former Leader becomes Officer. [Compulsory transfer during secession](FACTION-SEPARATION.md) removes the former owner from the affected faction.
 
 Delegated invite, revoke, kick, promote and demote permissions are separate. Both the target's current and assigned rank must be strictly below the actor; no delegated self-assignment. Assignment also requires an explicit destination-rank allowlist. Officer defaults: invite, revoke and kick only. Kickdown, rank configuration, leadership, hierarchy, affiliations and dissolution remain Leader/server-administrator powers. Entry policy and rank permission edits are validated together. Rank deletion requires an explicit replacement and review of affected members and references; mandatory ranks cannot be deleted. Configuration changes are atomic.
 
-Delegable faction settings in stage one: name, description, faction-specific charter title/text, invitation lifetime (within server limits). These never modify the shared faction type. New configuration privileges default off. Audit reading is a separate permission. Future admission/visibility/claim settings require their own design.
+Leaders can delegate editing the faction name, description, charter title and text, and invitation lifetime. These edits leave the shared faction type unchanged. Audit reading requires a separate permission.
 
-## Stages
+## How ranks affect other systems
 
-1. Rank storage and schema migration; configuration, assignment, entry ranks, delegated membership and configuration permissions; rank-aware native Member/Owner chat synchronization; inspection and global faction-tagged audit history. No native Op authority is granted. Existing saves need no manual edits.
-2. Owner-configured automatic Initiate-to-Member promotion, disabled by default, all conditions required: uninterrupted faction duration, first-server-join tenure, explicitly submitted item requirements. Time is elapsed UTC including offline time; check login and periodically. Rejoining resets faction duration. Payment must not double-charge or partially complete.
-3. Parent-record minimum rank for immediate child leaders: reference exact parent rank ID, Member default, never Leader. Equal/higher precedence satisfies standing; initial grants are exact and parent-approved. Child leadership transfer needs parent consent if successor lacks standing. Prevent demotion below floor. Review promotions when raising floor. Former child leadership retains parent standing. Separation may remove conflicting memberships through explicit friendly departure or the unilateral loyalty rules; retained memberships keep their ranks.
-4. Claims: distinguish ordinary member benefits, Initiate restrictions and per-claim individual exceptions; verify native claim behavior before enforcement. Native ranks alone do not implement these policies. Future tax configuration separates policy, collection, financial inspection and spending.
+- [Admission](FACTION-ADMISSION.md) uses the entry policy for invitations, open joining and approved applications. Leaders and server administrators configure the policy. Application review and admission blocks can be delegated separately.
+- [Automatic promotion](#automatic-promotion) can raise Initiates to Member. [Child-leader minimum ranks](#child-leader-minimum-ranks) apply to leaders of immediate child factions.
+- Native group synchronization grants Member or Owner chat standing. An Officer does not receive native Op authority.
+- [Parcel rules](PARCEL_ACCESS_RULES.md) evaluate interaction and management separately. Direct rank can authorize management on a faction parcel. Inherited benefits alone cannot.
+- [Tax administration](TAX_OBLIGATION_SPECIFICATION.md) and [ledger access](#ledger-delegation) have distinct permissions. Several permission names containing `ParcelTax` apply to membership dues too.
 
-Invitation-only, open and application-based player admission use the configured entry policy and shared membership commit path. Application review and admission-block permissions are independently assignable; only Leaders/server administrators configure admission policy. See [admission policies](FACTION-ADMISSION.md). Automatic promotion and child-leader minimum ranks are implemented below.
+See [release and schema versions](CONFIGURATION.md#release-and-schema-versions) before opening a world from an earlier development build.
 
 Audit: one server-wide, world-separated rotating JSON-lines history outside faction save records. Record successful state changes (not read-only commands), event ID, UTC, actor UID/name, administrator use, affected faction IDs and before/after data. Leaders and delegated audit readers see only their own faction's portion; administrators see all. Retention is server-configured. Audit-write failure must not reverse or misreport committed gameplay state.
 
-## Stage one commands
+## Rank commands
 
 All `/faction` commands use space-separated arguments. Enclose each faction/rank name or value containing spaces in double quotes; see `COMMAND-SYNTAX.md`. Rank references accept the stable ID or current name, ignoring case. Faction names use their current display name. Only Leader/server administrators can configure the rank system.
 

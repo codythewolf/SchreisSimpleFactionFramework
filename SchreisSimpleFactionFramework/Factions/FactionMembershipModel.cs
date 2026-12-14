@@ -40,7 +40,7 @@ namespace FactionFramework
             foreach (var faction in records.Values)
             {
                 var category = Category(faction);
-                if (!Enum.IsDefined(typeof(FactionCategory), category))
+                if (!Enum.IsDefined(category))
                     throw new InvalidOperationException("Unknown faction category.");
                 if (faction.MemberUids == null || faction.MemberUids.Any(string.IsNullOrWhiteSpace)
                     || faction.MemberUids.Distinct(StringComparer.Ordinal).Count() != faction.MemberUids.Count)
@@ -58,8 +58,6 @@ namespace FactionFramework
                     if (!FactionHierarchyRules.CanParent(types, faction.TypeId, parent.TypeId))
                         throw new InvalidOperationException($"Type '{faction.TypeId}' cannot have parent type '{parent.TypeId}'.");
                 }
-                // Walking every chain also detects cycles in otherwise empty factions.
-                Ancestors(faction).ToList();
                 if (faction.AffiliatedResidenceIds == null
                     || faction.AffiliatedResidenceIds.Distinct(StringComparer.Ordinal).Count()
                         != faction.AffiliatedResidenceIds.Count)
@@ -80,15 +78,27 @@ namespace FactionFramework
         public List<ResidentialMembershipConflict> ResidentialConflicts()
         {
             var conflicts = new List<ResidentialMembershipConflict>();
-            // Inspect complete chains even when a player has only one residence.
-            foreach (var faction in records.Values) Ancestors(faction).ToList();
-            foreach (var uid in records.Values.SelectMany(f => f.MemberUids).Distinct(StringComparer.Ordinal))
+            // Validate every chain once, including factions whose members have no other residence.
+            // Build these indexes per check so a staged hierarchy edit is always visible.
+            var ancestors = records.Values.ToDictionary(f => f.Id,
+                f => Ancestors(f).Select(parent => parent.Id).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+            var memberships = new Dictionary<string, List<FactionRecord>>(StringComparer.Ordinal);
+            foreach (var faction in records.Values)
             {
-                var residences = Direct(uid).Where(f => Category(f) == FactionCategory.Residence).ToList();
+                bool residence = Category(faction) == FactionCategory.Residence;
+                foreach (var uid in faction.MemberUids)
+                {
+                    if (!memberships.TryGetValue(uid, out var list)) memberships.Add(uid, list = new());
+                    if (residence && (list.Count == 0 || list[^1] != faction)) list.Add(faction);
+                }
+            }
+            foreach (var (uid, residences) in memberships)
+            {
                 for (int i = 0; i < residences.Count; i++)
                     for (int j = i + 1; j < residences.Count; j++)
-                        if (!IsAncestor(residences[i], residences[j]) && !IsAncestor(residences[j], residences[i])
-                            && !OwnershipAllowsSiblings(uid, residences[i], residences[j]))
+                        if (!ancestors[residences[j].Id].Contains(residences[i].Id)
+                            && !ancestors[residences[i].Id].Contains(residences[j].Id)
+                            && !OwnershipAllowsSiblings(uid, residences[i], residences[j], ancestors))
                             conflicts.Add(new ResidentialMembershipConflict
                             {
                                 PlayerUid = uid, FirstFactionId = residences[i].Id, SecondFactionId = residences[j].Id,
@@ -152,12 +162,12 @@ namespace FactionFramework
         private bool IsAncestor(FactionRecord ancestor, FactionRecord child) => Ancestors(child).Any(f => f.Id == ancestor.Id);
         // Ownership supports sibling residences and the ancestor memberships needed to lead them.
         // It does not allow ordinary sibling memberships or memberships in independent trees.
-        private bool OwnershipAllowsSiblings(string uid, FactionRecord first, FactionRecord second)
+        private bool OwnershipAllowsSiblings(string uid, FactionRecord first, FactionRecord second,
+            Dictionary<string, HashSet<string>> ancestors)
         {
             bool Supports(FactionRecord side) => records.Values.Any(owned => owned.LeaderUid == uid
-                && (owned.Id == side.Id || IsAncestor(side, owned)));
-            return Supports(first) && Supports(second)
-                && Ancestors(first).Select(f => f.Id).Intersect(Ancestors(second).Select(f => f.Id)).Any();
+                && (owned.Id == side.Id || ancestors[owned.Id].Contains(side.Id)));
+            return ancestors[first.Id].Overlaps(ancestors[second.Id]) && Supports(first) && Supports(second);
         }
         private IEnumerable<FactionRecord> Ancestors(FactionRecord faction)
         {

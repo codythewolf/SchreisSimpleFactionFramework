@@ -14,7 +14,7 @@ public sealed class ParcelRelationshipContext
     public ParcelRelationshipContext(IEnumerable<FactionRecord> factions, FactionDiplomacyData? diplomacy = null)
     {
         records = factions.ToDictionary(f => f.Id);
-        roots = records.Keys.ToDictionary(id => id, id => FactionDiplomacyData.Root(records.Values, id));
+        roots = records.Keys.ToDictionary(id => id, id => FactionDiplomacyData.RootOf(records, id));
         foreach (var r in diplomacy?.Relationships.Where(r => r.EndedUtc == null) ?? Enumerable.Empty<DiplomaticRelationship>())
         {
             this.diplomacy.Add((r.FirstId, r.SecondId), r.Status);

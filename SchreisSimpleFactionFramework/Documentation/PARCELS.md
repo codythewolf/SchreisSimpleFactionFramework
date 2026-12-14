@@ -121,7 +121,7 @@ See [PARCEL_POLICIES.md](PARCEL_POLICIES.md) for commands, rank selectors, scope
 
 ## Unowned parcel purchases
 
-See [PARCEL_PURCHASES.md](PARCEL_PURCHASES.md) for explicit administrator offers, per-parcel prices and item requirements, personal/faction buying, confirmation and payment recovery. Existing parcels have no offer by default. Successful ownership changes clear the old offer and rules. Purchase completion IDs are retained separately in the world register; historical purchase entries link to them by transaction ID. Do not remove those IDs when implementing future release/deletion operations, since they protect journal recovery from duplicate refunds or charges.
+See [PARCEL_PURCHASES.md](PARCEL_PURCHASES.md) for explicit administrator offers, per-parcel prices and item requirements, personal/faction buying, confirmation and payment recovery. Existing parcels have no offer by default. Successful ownership changes clear the old offer and rules. Purchase completion IDs are retained separately in the world register; historical purchase entries link to them by transaction ID. Releasing a parcel removes its active record. The world register retains transaction IDs so recovery can recognize completed purchases and avoid repeating a charge or refund.
 
 ## Wilderness
 

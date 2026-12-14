@@ -60,25 +60,45 @@ internal sealed partial class JournalCurrencyPlanner(IWorldAccessor world)
     {
         Amount(amount); Id(requestId); RequireMovable(state, source);
         var entries = Enabled(state, tag); var sourceCoins = state.Account(source, tag)?.Coins ?? Empty();
-        foreach (var coin in sourceCoins.Values) ValidateCoin(state, tag, coin);
-        long[] available = entries.Select(e => sourceCoins.Values.Where(c => c.EntryId == e.Id)
-            .Sum(c => checked(c.Quantity - state.Reserved(source, tag, c.Id)))).ToArray();
-        var selection = CurrencyMath.Select(entries.Select(e => e.BaseUnits!.Value).ToArray(), available, amount);
+        var selection = SelectDebit(state, source, tag, amount, entries, sourceCoins);
         var nextSource = sourceCoins;
-        for (int i = 0; i < entries.Length; i++)
-        {
-            long remaining = selection.Counts[i];
-            foreach (var coin in sourceCoins.Values.Where(c => c.EntryId == entries[i].Id))
-            {
-                long take = Math.Min(remaining, coin.Quantity - state.Reserved(source, tag, coin.Id));
-                if (take == 0) continue;
-                remaining -= take; nextSource = take == coin.Quantity ? nextSource.Remove(coin.Id) : nextSource.SetItem(coin.Id, coin with { Quantity = coin.Quantity - take });
-            }
-        }
+        foreach (var (coin, take) in selection.Taken)
+            nextSource = take == coin.Quantity ? nextSource.Remove(coin.Id)
+                : nextSource.SetItem(coin.Id, coin with { Quantity = coin.Quantity - take });
         nextSource = Give(state, requestId, source, tag, nextSource, entries, selection.Change);
         return new([new(new(EndpointKind.Ledger, source), tag, -amount), new(destination, tag, amount)],
             Changes(source, tag, sourceCoins, nextSource).ToImmutableArray(), [], [Expected(state, source, tag)], state.CatalogueHash);
     }
+
+    // Immediate payments and reservations must choose the same groups. Catalogue order
+    // breaks denomination ties and the sorted account supplies the order within each entry.
+    private (List<(CoinState Coin, long Quantity)> Taken, long Change) SelectDebit(
+        JournalReadView state, string ledger, string tag, long amount, CurrencyItemDefinition[] entries,
+        ImmutableSortedDictionary<string, CoinState> coins)
+    {
+        foreach (var coin in coins.Values) ValidateCoin(state, tag, coin);
+        var groups = coins.Values.ToLookup(c => c.EntryId,
+            c => (Coin: c, Available: checked(c.Quantity - state.Reserved(ledger, tag, c.Id))), StringComparer.Ordinal);
+        var selection = CurrencyMath.Select(entries.Select(e => e.BaseUnits!.Value).ToArray(),
+            entries.Select(e => groups[e.Id].Sum(g => g.Available)).ToArray(), amount);
+        var taken = new List<(CoinState, long)>();
+        for (int i = 0; i < entries.Length; i++)
+        {
+            long remaining = selection.Counts[i];
+            if (remaining == 0) continue;
+            foreach (var (coin, available) in groups[entries[i].Id])
+            {
+                long take = Math.Min(remaining, available);
+                if (take == 0) continue;
+                taken.Add((coin, take));
+                remaining -= take;
+                if (remaining == 0) break;
+            }
+            Require(remaining == 0, "Selected currency is no longer available.");
+        }
+        return (taken, selection.Change);
+    }
+
     internal MoneyMovement CreditHeld(JournalReadView state, string requestId, string root, string target, string tag, long amount)
         => AddCredit(state, new([new(new(EndpointKind.Held, root), tag, -amount), new(new(EndpointKind.Ledger, target), tag, amount)],
             [], [], [], state.CatalogueHash), requestId, target, tag, amount);

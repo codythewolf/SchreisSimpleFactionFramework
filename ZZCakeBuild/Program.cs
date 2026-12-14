@@ -133,7 +133,17 @@ namespace CakeBuild
                 if (context.FileExists($"{source}/modicon.png"))
                     context.CopyFile($"{source}/modicon.png", Path.Combine(staging.FullName, "modicon.png"));
 
-                context.Zip(staging.FullName, pendingArchive);
+                // Cake expands the staging path as a glob. A literal temp path with
+                // special characters can silently produce an empty ZIP.
+                System.IO.Compression.ZipFile.CreateFromDirectory(staging.FullName, pendingArchive);
+                using (var archive = System.IO.Compression.ZipFile.OpenRead(pendingArchive))
+                {
+                    foreach (string required in new[] { BuildContext.ProjectName + ".dll", "modinfo.json", "LICENSE" })
+                        if (archive.GetEntry(required) is not { Length: > 0 })
+                            throw new InvalidDataException($"Package is missing {required}.");
+                    if (!archive.Entries.Any(e => e.FullName.StartsWith("assets/", StringComparison.Ordinal) && e.Length > 0))
+                        throw new InvalidDataException("Package has no game assets.");
+                }
                 File.Move(pendingArchive, Path.Combine(releases, packageName), overwrite: true);
             }
             finally

@@ -249,8 +249,7 @@ public sealed partial class FactionService
             ?? throw new InvalidOperationException("Unknown faction.");
     }
     private string AdmissionPlayer(string reference)
-        => (api.PlayerData.GetPlayerDataByUid(reference) ?? api.PlayerData.GetPlayerDataByLastKnownName(reference))?.PlayerUID
-            ?? throw new InvalidOperationException("Unknown player. They must have joined this server before.");
+        => PlayerDisplayName.RequireUid(api, reference);
     private static void RequireAdmissionLeader(IPlayer actor, FactionRecord faction)
     {
         FactionAuthorization.RequireAvailable(faction);

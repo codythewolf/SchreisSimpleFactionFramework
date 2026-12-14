@@ -77,7 +77,7 @@ public sealed partial class EconomyScenarios
             Batches=runs,ArchiveMilliseconds=clock.Elapsed.TotalMilliseconds,BeforePaymentMilliseconds=beforePay,
             AfterPaymentMilliseconds=afterPay,Receipts=Data.ArchivedTransactions.Count,
             ArchiveBytes=Data.ArchiveBatches.Sum(b=>b.Bytes),Utc=DateTimeOffset.UtcNow };
-        string folder=Environment.GetEnvironmentVariable("SSFF_ARCHIVE_PROFILE_OUTPUT")??Path.Combine(AppContext.BaseDirectory,"TestResults");
+        string folder=Environment.GetEnvironmentVariable("SSFF_ARCHIVE_PROFILE_OUTPUT")??Path.Combine(FixtureConfiguration.OutputDirectory,"TestResults");
         Directory.CreateDirectory(folder);File.WriteAllText(Path.Combine(folder,"history-archive-scale.json"),JsonSerializer.Serialize(report,new JsonSerializerOptions{WriteIndented=true}));
         Data.Validate();NoEngineErrors();
         double[] MeasurePayments()

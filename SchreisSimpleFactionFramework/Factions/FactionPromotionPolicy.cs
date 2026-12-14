@@ -17,13 +17,14 @@ namespace FactionFramework
 
     public static class FactionPromotionRules
     {
+        private static readonly string[] FirstJoinFormats = ["d.M.yyyy H:mm:ss", "dd.MM.yyyy HH:mm:ss"];
         public const int MaximumMinutes = 5256000; // Ten years; elapsed UTC time, not play time.
         public static bool TryFirstJoin(string? value, out long seconds)
         {
             seconds = 0;
             var style = DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal;
             if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, style, out var parsed)
-                && !DateTimeOffset.TryParseExact(value, new[] { "d.M.yyyy H:mm:ss", "dd.MM.yyyy HH:mm:ss" },
+                && !DateTimeOffset.TryParseExact(value, FirstJoinFormats,
                     CultureInfo.InvariantCulture, style, out parsed)) return false;
             seconds = parsed.ToUnixTimeSeconds();
             // The engine's UTC first-join string stores only minutes. Use the end

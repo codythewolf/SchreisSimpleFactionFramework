@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -84,12 +85,19 @@ namespace FactionFramework
 
         private void WriteAuditCore(FactionWorldData before, FactionWorldData after)
         {
+            // Only gameplay fields belong in the operator log. Namespace data stays in the save.
+            static FactionRecord? AuditView(FactionRecord? record) =>
+                record?.CustomData == null ? record : record.Copy();
+
+            var previous = before.Factions.ToDictionary(f => f.Id, StringComparer.Ordinal);
+            var current = after.Factions.ToDictionary(f => f.Id, StringComparer.Ordinal);
             var changes = new List<FactionAuditChange>();
-            foreach (string id in before.Factions.Select(f => f.Id).Union(after.Factions.Select(f => f.Id)))
+            foreach (string id in previous.Keys.Union(current.Keys, StringComparer.Ordinal))
             {
-                var old = before.Factions.SingleOrDefault(f => f.Id == id);
-                var next = after.Factions.SingleOrDefault(f => f.Id == id);
-                if (JsonSerializer.Serialize(old) != JsonSerializer.Serialize(next))
+                var old = AuditView(previous.GetValueOrDefault(id));
+                var next = AuditView(current.GetValueOrDefault(id));
+                if (old == null || next == null || !JsonSerializer.SerializeToUtf8Bytes(old).AsSpan()
+                        .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(next)))
                     changes.Add(new() { FactionId = id, Before = old, After = next });
             }
             var diplomacyChanges = DiplomacyAuditChange.Between(before.Diplomacy, after.Diplomacy);
@@ -102,9 +110,9 @@ namespace FactionFramework
             var affected = changes.Select(c => c.FactionId).ToHashSet(StringComparer.Ordinal);
             foreach (var change in diplomacyChanges) affected.UnionWith(change.FactionIds);
             foreach (var f in before.Factions)
-                if (affected.Contains(FactionDiplomacyData.Root(before.Factions, f.Id))) affected.Add(f.Id);
+                if (affected.Contains(FactionDiplomacyData.RootOf(previous, f.Id))) affected.Add(f.Id);
             foreach (var f in after.Factions)
-                if (affected.Contains(FactionDiplomacyData.Root(after.Factions, f.Id))) affected.Add(f.Id);
+                if (affected.Contains(FactionDiplomacyData.RootOf(current, f.Id))) affected.Add(f.Id);
             foreach (var change in changes)
             {
                 var old = change.Before;
@@ -175,7 +183,7 @@ namespace FactionFramework
                     if (File.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddDays(-auditSettings.RetentionDays)) File.Delete(old);
                 string? file = Directory.GetFiles(directory, "audit-*.jsonl").OrderByDescending(f => f, StringComparer.Ordinal).FirstOrDefault();
                 if (file == null || new FileInfo(file).Length >= auditSettings.MaxFileBytes)
-                    file = Path.Combine(directory, "audit-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfffffff") + "-" + Guid.NewGuid().ToString("N") + ".jsonl");
+                    file = Path.Combine(directory, "audit-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfffffff", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N") + ".jsonl");
                 File.AppendAllText(file, JsonSerializer.Serialize(entry) + Environment.NewLine, Encoding.UTF8);
                 auditWarning = null;
             }
@@ -212,6 +220,7 @@ namespace FactionFramework
                 if (page > pages) return FactionOperationResult.Error("Page out of range. Last page: " + pages);
                 var lines = new List<string> { $"Audit for '{name}' — Page {page}/{pages}; {entries.Count} events" };
                 if (auditWarning != null) lines.Add(auditWarning);
+                var root = faction == null ? null : FactionDiplomacyData.Root(factionData.Factions, faction.Id);
                 foreach (var entry in entries.Skip((page - 1) * 5).Take(5))
                 {
                     lines.Add($"{entry.Utc:yyyy-MM-dd HH:mm:ss} UTC — {entry.ActorName} [{entry.ActorUid}]; {entry.Action}; admin: {entry.Administrator}; event {entry.EventId}");
@@ -220,7 +229,7 @@ namespace FactionFramework
                     if (faction == null && entry.SeparationPolicyAfter != null)
                         lines.Add("Secession policy: " + JsonSerializer.Serialize(entry.SeparationPolicyBefore) + " → " + JsonSerializer.Serialize(entry.SeparationPolicyAfter));
                     foreach (var change in entry.DiplomacyChanges.Where(c => faction == null || c.FactionIds.Contains(faction.Id)
-                        || c.FactionIds.Contains(FactionDiplomacyData.Root(factionData.Factions, faction.Id))))
+                        || c.FactionIds.Contains(root!)))
                     {
                         string State(JsonElement? element) => element is not { } e ? "none"
                             : e.TryGetProperty("State", out var state) ? state.GetString() ?? "unknown"

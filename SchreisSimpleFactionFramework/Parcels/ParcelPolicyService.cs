@@ -40,10 +40,7 @@ public sealed partial class ParcelService
         return result;
     }
     private string ReferencedPlayer(string reference)
-    {
-        var player = api.PlayerData.GetPlayerDataByUid(reference) ?? api.PlayerData.GetPlayerDataByLastKnownName(reference);
-        return player?.PlayerUID ?? throw new InvalidOperationException("Unknown player name or UID. The player must have joined this server before.");
-    }
+        => PlayerDisplayName.ParcelPolicyUid(api, reference);
     private string ExplainInteraction(ParcelRecord parcel, FactionRecord? faction, string uid)
     {
         if (ResolveOwnerAccess(parcel.OwnerKind, parcel.OwnerId) == uid) return "ownership";

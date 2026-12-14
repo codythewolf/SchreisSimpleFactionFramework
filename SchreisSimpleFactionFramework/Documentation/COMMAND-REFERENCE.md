@@ -894,7 +894,7 @@ Subcommands appear beneath their parent. Where a branch shows a syntax template,
 
     Type properties include `category` (`Residence` or `Association`), `allowedparenttypeids` (comma-separated type IDs or `none`), `displayname`, `enabled` (`true` or `false`), `maxmembers`, `chartertitle`, `chartertext`, `admissionmode` and the minute-based `applicationlifetimeminutes`, `kickblockminutes`, `invitationlifetimeminutes`, `childfoundingapprovallifetimeminutes`, `affiliationapprovallifetimeminutes`, `parentadmissionapprovallifetimeminutes` and `leadershipnominationlifetimeminutes`.
 
-    Validates and saves one configurable type property. See accepted properties below.
+    Validates and saves one of the properties above. After a successful edit the framework notifies configuration listeners.
 
   - **`show`** — `/factiontype show <id>`
 
@@ -906,7 +906,7 @@ Subcommands appear beneath their parent. Where a branch shows a syntax template,
 
   - **`bind`** — `/factiontag bind <name> <source>`
 
-    Supported charter sources are `faction.name`, `founder.name`, `type.displayName` and `faction.id`. [Configuration guide](CONFIGURATION.md)
+    Supported charter sources are `faction.name`, `founder.name`, `type.displayName` and `faction.id`. The resolver matches these names exactly. Adding a JSON field such as `Description` does not register a new source. [Configuration guide](CONFIGURATION.md) · [Source registry](../Factions/CharterTagSources.cs)
 
     Binds a charter substitution to a configured dynamic source, such as `faction.name`.
 

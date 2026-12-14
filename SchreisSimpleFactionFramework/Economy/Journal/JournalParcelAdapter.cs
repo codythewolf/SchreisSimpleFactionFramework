@@ -23,10 +23,7 @@ internal sealed partial class JournalParcelAdapter(ICoreServerAPI api, ParcelSer
     internal Action<string>? Stage;
     private static Caller Server => new() { Type = EnumCallerType.Console, CallerPrivileges = [Privilege.controlserver] };
     private T Run<T>(Caller caller, System.Func<T> action)
-    {
-        long before = bank.Read().Sequence;
-        try { return policy.Run(caller, action); } finally { if (bank.Read().Sequence != before) changed(); }
-    }
+        => policy.RunTracked(caller, bank, changed, action);
     private IServerPlayer Online(string uid) => api.Server.Players.FirstOrDefault(p => p.PlayerUID == uid && p.ConnectionState == EnumClientState.Playing)
         ?? throw new InvalidOperationException("The buyer must be online for carried funds.");
     internal JournalParcelQuote Preview(Caller caller, string reference, Party recipient, string? source, DateTimeOffset utc)

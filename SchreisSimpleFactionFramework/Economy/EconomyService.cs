@@ -168,7 +168,8 @@ public sealed partial class EconomyService : IDisposable
             else if (reference == "server") { kind = "server"; owner = "server"; }
             else if (reference.StartsWith("player:", StringComparison.Ordinal))
             {
-                kind = "player"; string name = reference[7..]; owner = (api.PlayerData.GetPlayerDataByUid(name) ?? api.PlayerData.GetPlayerDataByLastKnownName(name))?.PlayerUID ?? throw new InvalidOperationException("Unknown player. They must have joined this server before.");
+                kind = "player";
+                owner = PlayerDisplayName.RequireUid(api, reference[7..]);
             }
             else if (reference.StartsWith("faction:", StringComparison.Ordinal))
             {

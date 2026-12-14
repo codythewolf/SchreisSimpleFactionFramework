@@ -31,11 +31,7 @@ internal sealed class JournalLedgerAdapter(JournalCoordinator bank, JournalLedge
     internal static T Input<T>(JournalRequest request) => JsonSerializer.Deserialize<T>(request.PayloadJson, InputOptions) ?? throw new InvalidOperationException("Missing ledger request.");
     internal static string AttemptId(string requestId) => JournalPersistence.Hash(new { requestId, purpose = "ledger-payment-attempt" })[..32].ToLowerInvariant();
     private T Run<T>(Caller caller, System.Func<T> action)
-    {
-        long before = bank.Read().Sequence;
-        try { return policy.Run(caller, action); }
-        finally { if (bank.Read().Sequence != before) changed(); }
-    }
+        => policy.RunTracked(caller, bank, changed, action);
     internal RequestReceipt Register(Caller caller, string requestId, string transactionId, string ledger, Party owner, DateTimeOffset utc,
         EconomyRight? right = null, string? payingLedger = null)
         => Run(caller, () => {

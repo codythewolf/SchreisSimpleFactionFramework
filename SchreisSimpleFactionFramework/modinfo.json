@@ -7,7 +7,7 @@
         "Prinz_Schrei"
     ],
     "description": "Configurable factions, parcels, spheres of influence, and a ledger-based economy for Vintage Story.",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "dependencies": {
         "game": "1.22.7"
     }

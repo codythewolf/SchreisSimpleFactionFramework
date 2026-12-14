@@ -74,7 +74,14 @@ public sealed class ParcelGiftScenarios : StabilityScenarioBase
         var after=Parcels.Find(id);Assert.Equal(recipient.Player.PlayerUID,after.OwnerId);Assert.Equal(before.CreatedGameTotalDays,after.CreatedGameTotalDays);Assert.Equal(before.Area,after.Area);Assert.Equal(before.Subplots.Select(s=>s.Id),after.Subplots.Select(s=>s.Id));Assert.Empty(after.PrivilegeRules);Assert.Null(after.LastAppliedPolicyId);Assert.Equal(before.OwnershipHistory.Count+1,after.OwnershipHistory.Count);
         var history=after.OwnershipHistory[^1];Assert.Equal(offer,history.Gift!.OfferId);Assert.Equal(giver.Player.PlayerUID,history.Gift.GiverUid);Assert.Equal(recipient.Player.PlayerUID,history.ActorUid);Assert.Equal(recipient.Player.PlayerUID,Assert.Single(Native(id).PermittedPlayerUids).Key);
         Scope(giver,100,ParcelInteractionScope.None);Scope(guest,100,ParcelInteractionScope.None);Scope(recipient,100,ParcelInteractionScope.Build);Assert.False(Gifts.Handle(CallerFor(recipient),["accept",offer]).Succeeded);Assert.Equal(after.OwnershipHistory.Count,Parcels.Find(id).OwnershipHistory.Count);Assert.Equal(20,Balance(giver));Assert.Empty(Currency.Journal.Transactions);
-        await recipient.Say($"/parcel history {id}");Assert.Contains(recipient.Client.ChatLines(),s=>s.Contains(offer)&&s.Contains(giver.Player.PlayerUID)&&s.Contains(recipient.Player.PlayerUID));NoEngineErrors();
+        int priorMessages = recipient.Client.ChatLines().Count();
+        await recipient.Say($"/parcel history {id}");
+        string reply = string.Join("\n", recipient.Client.ChatLines().Skip(priorMessages));
+        Assert.Contains($"Gift: {offer} | Offered by: {giver.Player.PlayerName}", reply);
+        Assert.Contains($"Owner: player: {recipient.Player.PlayerName}", reply);
+        Assert.DoesNotContain(giver.Player.PlayerUID, reply);
+        Assert.DoesNotContain(recipient.Player.PlayerUID, reply);
+        NoEngineErrors();
     }
     [AtlasScenario(FreshWorld=true,TimeoutMs=120000)]
     public async Task FactionGiftsRequireLeadersApplyIndependentDefaultAndResetAgainForPlayerRecipients()

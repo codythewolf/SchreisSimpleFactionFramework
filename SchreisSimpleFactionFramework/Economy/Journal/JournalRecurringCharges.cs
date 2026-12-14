@@ -184,11 +184,7 @@ internal sealed class JournalRecurringCharges(JournalCoordinator bank, JournalLe
     private T Run<T>(System.Func<T> action) => Run(Console(), action);
 
     private T Run<T>(Caller caller, System.Func<T> action)
-    {
-        long sequence = bank.Read().Sequence;
-        try { return policy.Run(caller, action); }
-        finally { if (sequence != bank.Read().Sequence) changed(); }
-    }
+        => policy.RunTracked(caller, bank, changed, action);
 
     private static JournalRequest Request(string id, string bill, string action) => new(id, bill, EconomyService.Actor(Console()), action, "{}");
     private static TransactionSummary Existing(JournalReadView read, string bill)

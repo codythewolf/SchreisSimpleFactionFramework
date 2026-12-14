@@ -203,11 +203,7 @@ internal sealed class JournalBillingInventory(JournalCoordinator bank, JournalLe
     }
 
     private void Run(Caller caller, Action action)
-    {
-        long before = bank.Read().Sequence;
-        try { policy.Run(caller, () => { action(); return true; }); }
-        finally { if (bank.Read().Sequence != before) changed(); }
-    }
+        => policy.RunTracked(caller, bank, changed, () => { action(); return true; });
 
     private RequestReceipt Submit(JournalRequest request, JournalPayload payload, DateTimeOffset utc)
     {

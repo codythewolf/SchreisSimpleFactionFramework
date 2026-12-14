@@ -298,11 +298,7 @@ internal sealed class JournalDissolutionAdapter(ICoreServerAPI api, JournalCoord
         && factions(l.Owner.Id)?.RemovalPending == true);
 
     private T Run<T>(Caller caller, System.Func<T> action)
-    {
-        long sequence = bank.Read().Sequence;
-        try { return policy.Run(caller, action); }
-        finally { if (bank.Read().Sequence != sequence) changed(); }
-    }
+        => policy.RunTracked(caller, bank, changed, action);
 
     private static string PostingId(string factionId) => JournalInventoryPayments.IdFor(factionId, "faction-dissolution");
     private FactionRecord Faction(string id) => factions(id) ?? throw new InvalidOperationException("Unknown faction.");

@@ -134,7 +134,7 @@ public sealed class CurrencyCatalogue
         if (separator < 1 || !CapturePresets.TryGetValue(code[..separator], out var patterns)) return null;
         string path = code[(separator + 1)..];
         if (patterns.TryGetValue(path, out var exact)) return (code, exact);
-        foreach (var pair in patterns.Where(p => p.Key.EndsWith("-*")
+        foreach (var pair in patterns.Where(p => p.Key.EndsWith("-*", StringComparison.Ordinal)
             && path.StartsWith(p.Key[..^1], StringComparison.Ordinal)).OrderByDescending(p => p.Key.Length))
             return (code[..(separator + 1)] + pair.Key, pair.Value);
         return null;
@@ -157,41 +157,30 @@ public static class CurrencyMath
     public const long MaxValue = 1_000_000_000_000;
     private const int SearchBudget = 100000;
 
+    private static bool ValidDenominations(ReadOnlySpan<long> values)
+    {
+        long previous = MaxValue;
+        foreach (long value in values)
+        {
+            if (value < 1 || value > previous) return false;
+            previous = value;
+        }
+        return !values.IsEmpty;
+    }
+
     public static CurrencySelection Select(long[] values, long[] available, long cost)
     {
-        if (cost < 1 || cost > MaxValue || values.Length != available.Length || values.Length == 0
-            || values.Any(v => v < 1 || v > MaxValue) || available.Any(n => n < 0)
-            || values.Zip(values.Skip(1), (a, b) => a < b).Any(b => b))
+        if (cost < 1 || cost > MaxValue || values.Length != available.Length
+            || !ValidDenominations(values) || available.Any(n => n < 0))
             throw new InvalidOperationException("Invalid payment amount or denomination order.");
-        long total = 0;
-        for (int i = 0; i < values.Length; i++) total = checked(total + checked(values[i] * available[i]));
-        if (total < cost) throw new InvalidOperationException($"Insufficient currency: need {cost}, carrying {total} base units.");
+        // Limit stack use to 512 bytes even for an arbitrarily large modded catalogue.
+        Span<long> suffix = values.Length < 64 ? stackalloc long[values.Length + 1] : new long[values.Length + 1];
+        suffix[^1] = 0;
+        for (int i = values.Length - 1; i >= 0; i--)
+            suffix[i] = checked(suffix[i + 1] + values[i] * available[i]);
+        if (suffix[0] < cost) throw new InvalidOperationException($"Insufficient currency: need {cost}, carrying {suffix[0]} base units.");
         var counts = new long[values.Length];
-        int budget = SearchBudget;
-        bool exhausted = false;
-        bool Exact(int index, long remaining)
-        {
-            if (remaining == 0) return true;
-            if (index == values.Length) return false;
-            long suffix = 0;
-            for (int j = index; j < values.Length; j++) suffix = checked(suffix + values[j] * available[j]);
-            if (suffix < remaining) return false;
-            long max = Math.Min(available[index], remaining / values[index]);
-            if (index == values.Length - 1)
-            {
-                if (remaining % values[index] != 0 || remaining / values[index] > available[index]) return false;
-                counts[index] = remaining / values[index]; return true;
-            }
-            for (long n = max; n >= 0; n--)
-            {
-                if (--budget < 0) { exhausted = true; return false; }
-                counts[index] = n;
-                if (Exact(index + 1, remaining - n * values[index])) return true;
-                if (exhausted) return false;
-            }
-            counts[index] = 0; return false;
-        }
-        if (Exact(0, cost)) return new CurrencySelection { Counts = counts, Paid = cost };
+        if (TryExact(values, available, suffix, counts, cost)) return new CurrencySelection { Counts = counts, Paid = cost };
         // No exact combination found within the budget: highest-first deduction, including the coin that crosses the price.
         Array.Clear(counts);
         long paid = 0;
@@ -204,11 +193,45 @@ public static class CurrencyMath
         return new CurrencySelection { Counts = counts, Paid = paid, Change = paid - cost };
     }
 
+    // Depth-first, highest first. The counts double as the search stack so a large
+    // catalogue cannot exhaust the server thread's call stack. Spend one budget
+    // step per non-terminal choice, including zero, as in the original search.
+    private static bool TryExact(long[] values, long[] available, ReadOnlySpan<long> suffix, long[] counts, long remaining)
+    {
+        int index = 0, budget = SearchBudget;
+        while (true)
+        {
+            if (remaining == 0) return true;
+            if (remaining <= suffix[index])
+            {
+                if (index < values.Length - 1)
+                {
+                    if (--budget < 0) return false;
+                    counts[index] = Math.Min(available[index], remaining / values[index]);
+                    remaining -= counts[index] * values[index];
+                    index++;
+                    continue;
+                }
+                if (remaining % values[index] == 0)
+                {
+                    counts[index] = remaining / values[index];
+                    return true;
+                }
+            }
+
+            // No solution below this choice. Return one coin at the nearest
+            // earlier nonzero choice and retry all smaller denominations.
+            do { index--; } while (index >= 0 && counts[index] == 0);
+            if (index < 0 || --budget < 0) return false;
+            counts[index]--;
+            remaining += values[index];
+            index++;
+        }
+    }
+
     public static long[] MakeChange(long[] values, long amount)
     {
-        if (amount < 0 || amount > MaxValue || values.Length == 0 || !values.Contains(1L)
-            || values.Any(v => v < 1 || v > MaxValue)
-            || values.Zip(values.Skip(1), (a, b) => a < b).Any(b => b))
+        if (amount < 0 || amount > MaxValue || !ValidDenominations(values) || values[^1] != 1)
             throw new InvalidOperationException("Invalid change denominations or amount.");
         var result = new long[values.Length];
         for (int i = 0; i < values.Length; i++) { result[i] = amount / values[i]; amount %= values[i]; }

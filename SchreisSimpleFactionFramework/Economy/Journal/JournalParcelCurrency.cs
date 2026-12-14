@@ -29,20 +29,12 @@ internal sealed partial class JournalCurrencyPlanner
     {
         SaleMovable(read, ledger); Amount(amount); var entries = Enabled(read, tag); var coins = read.Account(ledger, tag)?.Coins ?? Empty();
         Require(read.Ledger(ledger)!.DissolutionApproval == null, "Ledger is reserved for dissolution.");
-        foreach (var coin in coins.Values) ValidateCoin(read, tag, coin);
-        var selection = CurrencyMath.Select(entries.Select(e => e.BaseUnits!.Value).ToArray(), entries.Select(e => coins.Values.Where(c => c.EntryId == e.Id)
-            .Sum(c => checked(c.Quantity - read.Reserved(ledger, tag, c.Id)))).ToArray(), amount);
-        var reserved = ImmutableArray.CreateBuilder<ReservedCoin>();
-        for (int i = 0; i < entries.Length; i++)
-        {
-            long remaining = selection.Counts[i];
-            foreach (var coin in coins.Values.Where(c => c.EntryId == entries[i].Id))
-            {
-                long take = Math.Min(remaining, coin.Quantity - read.Reserved(ledger, tag, coin.Id)); if (take == 0) continue;
-                remaining -= take; reserved.Add(new(ledger, tag, coin.Id, take, coin.UnitValue, JournalPersistence.Hash(coin.Template), read.Account(ledger, tag)!.Revision));
-            }
-        }
-        return new(JournalInventoryPayments.IdFor(root, "parcel-reservation"), reserved.ToImmutable()) {
+        var selection = SelectDebit(read, ledger, tag, amount, entries, coins);
+        var reserved = ImmutableArray.CreateBuilder<ReservedCoin>(selection.Taken.Count);
+        var revision = read.Account(ledger, tag)!.Revision;
+        foreach (var (coin, take) in selection.Taken)
+            reserved.Add(new(ledger, tag, coin.Id, take, coin.UnitValue, JournalPersistence.Hash(coin.Template), revision));
+        return new(JournalInventoryPayments.IdFor(root, "parcel-reservation"), reserved.MoveToImmutable()) {
             Change = selection.Change == 0 ? null : ImmutableSortedDictionary<string, long>.Empty.WithComparers(StringComparer.Ordinal).Add(tag, selection.Change) };
     }
     internal MoneyMovement CollectReservation(JournalReadView read, string root)

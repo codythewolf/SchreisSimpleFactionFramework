@@ -29,6 +29,16 @@ internal sealed class JournalLedgerPolicy(ICoreServerAPI api, System.Func<string
     private int thread;
     private JournalRequest? approved;
     private readonly object bindGate = new();
+
+    // Notify after unbinding the caller, even when a later stage failed after a durable change.
+    // Pure validation and idempotent replays do not advance the sequence.
+    internal T RunTracked<T>(Caller actual, JournalCoordinator bank, Action changed, System.Func<T> action)
+    {
+        long before = bank.Read().Sequence;
+        try { return Run(actual, action); }
+        finally { if (bank.Read().Sequence != before) changed(); }
+    }
+
     internal T Run<T>(Caller actual, System.Func<T> action)
     {
         lock (bindGate)

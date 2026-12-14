@@ -41,7 +41,7 @@ public sealed class ParcelAdministratorTransferService
     {
         if (kind == "player")
         {
-            var player = api.PlayerData.GetPlayerDataByUid(reference) ?? api.PlayerData.GetPlayerDataByLastKnownName(reference);
+            var player = PlayerDisplayName.Find(api, reference);
             return player == null ? null : (player.PlayerUID,
                 string.IsNullOrWhiteSpace(player.LastKnownPlayername) ? player.PlayerUID : player.LastKnownPlayername);
         }

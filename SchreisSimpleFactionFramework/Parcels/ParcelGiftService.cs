@@ -59,9 +59,8 @@ public sealed class ParcelGiftService : IDisposable
     {
         if (kind == "player")
         {
-            var player = api.PlayerData.GetPlayerDataByUid(reference) ?? api.PlayerData.GetPlayerDataByLastKnownName(reference)
-                ?? throw new InvalidOperationException("Unknown player. The recipient must have joined this server before.");
-            return (kind, player.PlayerUID, player.PlayerUID);
+            var uid = PlayerDisplayName.RequireUid(api, reference, "Unknown player. The recipient must have joined this server before.");
+            return (kind, uid, uid);
         }
         if (kind == "faction") { var faction = Faction(reference); return (kind, faction.Id, faction.LeaderUid); }
         throw new InvalidOperationException("Recipient type must be player or faction.");
